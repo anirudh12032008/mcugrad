@@ -9,8 +9,10 @@ from __future__ import annotations
 import array
 import math
 import random
+import sys
 
 DTYPE = "f"  # set to 'd' by mcugrad.gradcheck for float64 finite-difference checks
+TRACE: list | None = None  # ir.trace sets a list; result() appends (backward_fn, parents, out, op_locals)
 
 
 def new(n: int, fill: float = 0.0) -> array.array:
@@ -193,6 +195,8 @@ class Tensor:
 def result(data: array.array, shape, parents, backward, layout: str = "NCHW") -> Tensor:
     """Build an op output; attaches the tape entry when any parent needs grad."""
     out = Tensor(data, shape, layout=layout)
+    if TRACE is not None:
+        TRACE.append((backward, tuple(parents), out, dict(sys._getframe(1).f_locals)))
     if any(p.requires_grad for p in parents):
         out.requires_grad = True
         out._ctx = (tuple(parents), backward)
