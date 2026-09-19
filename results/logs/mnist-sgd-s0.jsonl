@@ -1,0 +1,6 @@
+{"ts": 1789808831.866861, "header": true, "meta": {"seed": 0, "git": "b7779989808e5b183055dffae4a186ea18e48bd2", "dataset": "mnist", "model": "mnist_cnn", "dataset_hash": "d18cfd466eb143ac1097fde604dba9eec4116885869d04cc648b510949f9e88c", "param_count": 9122, "layout": "NCHW", "opt": "sgd", "lr": 0.05, "weight_decay": 0.0, "batch": 64, "epochs": 5, "augment": false, "argv": ["bench/train.py", "--dataset", "mnist", "--epochs", "5"]}}
+{"ts": 1789809605.424268, "epoch": 1, "train_loss": 0.16797215959553918, "train_acc": 0.9510166666666666, "val_acc": 0.9787, "wall_s": 773.5766526669977}
+{"ts": 1789810363.647578, "epoch": 2, "train_loss": 0.06284225183228652, "train_acc": 0.9804666666666667, "val_acc": 0.9837, "wall_s": 1531.7968072919975}
+{"ts": 1789811043.3432488, "epoch": 3, "train_loss": 0.045626725073282914, "train_acc": 0.9858666666666667, "val_acc": 0.9863, "wall_s": 2211.4871998750023}
+{"ts": 1789811979.439481, "epoch": 4, "train_loss": 0.035608145143277946, "train_acc": 0.98935, "val_acc": 0.9867, "wall_s": 3147.574285374998}
+{"ts": 1789812623.606312, "epoch": 5, "train_loss": 0.03088010595968614, "train_acc": 0.9908666666666667, "val_acc": 0.987, "wall_s": 3791.7410093750004}

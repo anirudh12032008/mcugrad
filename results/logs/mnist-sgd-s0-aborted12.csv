@@ -1,0 +1,3 @@
+run,dataset,model,seed,epoch,train_loss,train_acc,val_acc,wall_s
+mnist-sgd-s0,mnist,mnist_cnn,0,1,0.16894558099284768,0.9505666666666667,0.9778,601.9803486660021
+mnist-sgd-s0,mnist,mnist_cnn,0,2,0.06509859628602863,0.9797333333333333,0.9811,1197.082807083003
