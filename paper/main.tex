@@ -1,0 +1,216 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../results/figures/}}
+
+% Figures are produced by bench/make_figures.py; a missing one prints a placeholder box.
+\newcommand{\figorpending}[2]{%
+  \IfFileExists{../results/figures/#1.pdf}%
+    {\includegraphics[width=#2]{#1.pdf}}%
+    {\fbox{\parbox[c][3cm][c]{#2}{\centering PENDING: \texttt{results/figures/#1.pdf}}}}}
+
+\begin{document}
+
+\title{mcugrad: A From-Scratch Deep Learning Framework and Ahead-of-Time Compiler for
+Int8 CNN Inference on Sub-\$1 Microcontrollers}
+
+\author{\IEEEauthorblockN{TODO Author}
+\IEEEauthorblockA{TODO Affiliation\\ TODO email}}
+
+\maketitle
+
+\begin{abstract}
+Deploying convolutional networks on microcontrollers with a few hundred kilobytes of SRAM
+usually means chaining a large training framework, a converter, and an interpreter-based
+runtime. We present mcugrad, a dependency-free framework that covers the entire path in one
+codebase: a tape-based autograd engine on flat float arrays, a small graph IR with
+constant folding, batch-norm folding, operator fusion and layout passes, a lifetime-aware
+static memory planner, post-training int8 quantization with a bit-exact simulator, and a
+code generator that emits a single self-contained C99 file with one static arena and no
+dynamic allocation. We evaluate on the RP2040 (Cortex-M0+) and ESP32-S3 (Xtensa LX7) against
+TensorFlow Lite Micro on identical int8 models, reporting latency, RAM, flash and accuracy.
+All numbers in this paper are generated from committed measurement CSVs;
+cells marked PENDING have not yet been measured.
+\end{abstract}
+
+\begin{IEEEkeywords}
+TinyML, microcontrollers, deep learning compilers, int8 quantization, memory planning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Microcontroller inference is dominated by interpreter-style runtimes such as TensorFlow
+Lite Micro (TFLM)~\cite{david2021tflm}, which parse a flatbuffer at start-up, dispatch
+kernels through a registry, and plan tensor memory at run time. This is flexible but costs
+flash for the interpreter, RAM for the graph metadata, and cycles for dispatch. Compiler
+approaches~\cite{chen2018tvm,microtvm,lin2020mcunet} move this work offline, but they sit
+on top of large training frameworks and converters, making it hard to reason about, or
+verify, the whole chain from gradient to generated C.
+
+mcugrad is a research vehicle for the question: how small can the whole pipeline be while
+matching, or beating, the deployed footprint of production runtimes? The core package
+depends only on the Python standard library plus a small C kernel library for fp32
+training; the emitted artifact is one C99 file with a single static arena.
+
+Contributions:
+\begin{itemize}
+  \item A minimal tensor library with reverse-mode autograd, verified by finite-difference
+        tests in float64 for every operator (Sec.~\ref{sec:autograd}).
+  \item A graph IR with constant folding, BatchNorm folding, conv--BN--ReLU fusion,
+        dead-code elimination and layout selection (Sec.~\ref{sec:ir}).
+  \item A static memory planner that reproduces TFLM's greedy-by-size strategy and adds
+        best-fit and hill-climbing variants, reported against a per-model lower bound
+        (Sec.~\ref{sec:planner}).
+  \item Post-training int8 quantization with a bit-exact simulator, so that host-side
+        accuracy equals on-device accuracy by construction (Sec.~\ref{sec:quant}).
+  \item A C99 code generator and an apples-to-apples comparison with TFLM on two boards
+        (Sec.~\ref{sec:results}).
+\end{itemize}
+
+\section{Related Work}
+\textbf{TensorFlow Lite Micro}~\cite{david2021tflm} is the reference interpreter runtime
+for MCUs; it uses a greedy memory planner~\cite{pisarchyk2020efficient} and optionally
+CMSIS-NN kernels. \textbf{CMSIS-NN}~\cite{lai2018cmsisnn} provides hand-optimised
+int8 kernels for Cortex-M; our kernels are plain C loops so that the same source builds on
+Xtensa. \textbf{microTVM}~\cite{microtvm,chen2018tvm} compiles models ahead of time
+through TVM's IR stack. \textbf{TinyEngine / MCUNet}~\cite{lin2020mcunet,lin2021mcunetv2}
+co-design the network and a code-generating runtime, and later extend it to on-device
+training~\cite{lin2022ondevice}. \textbf{MicroNets}~\cite{banbury2021micronets} studies
+architecture search under MCU constraints. General deep learning
+compilers~\cite{chen2018tvm} and frameworks~\cite{paszke2019pytorch} target servers and
+are used as upstream producers by most of the above; mcugrad instead owns training,
+quantization~\cite{jacob2018quantization,krishnamoorthi2018quantizing} and code generation
+in one small codebase, trading generality for end-to-end verifiability.
+
+\section{Method}
+
+\subsection{Tensor and Autograd}\label{sec:autograd}
+Tensors are flat \texttt{array('f')} buffers with an explicit shape, strides and, for
+4-D tensors, an explicit \texttt{NCHW}/\texttt{NHWC} layout. Every operator defines
+\texttt{forward} and \texttt{backward} in the same file and is checked by a
+finite-difference test in float64 with $\text{rtol}=10^{-3}$, $\text{atol}=10^{-4}$.
+Training uses SGD with momentum and Adam; fp32 kernels are plain C loops called via ctypes.
+
+\subsection{Graph IR and Passes}\label{sec:ir}
+A trained module is traced into a static graph of nodes. Passes run in order: constant
+folding; BatchNorm folding into the preceding convolution~\cite{ioffe2015batchnorm};
+conv--BN--ReLU fusion; dead-code elimination; and layout selection, which chooses the
+memory layout per tensor and inserts transposes only where necessary. A verifier
+re-executes the graph after each pass and compares against the traced fp32 reference.
+
+\subsection{Memory Planner}\label{sec:planner}
+Liveness analysis assigns each intermediate tensor an interval
+$[\mathit{first\_use}, \mathit{last\_use}]$ in topological order. Buffers whose intervals
+overlap must not share addresses. We implement (i) \emph{greedy}: TFLM's size-descending
+first-fit; (ii) \emph{best-fit} by lifetime; and (iii) \emph{hill-climb}: random swaps of
+the placement order, accepting non-worsening peaks. The lower bound is the maximum over
+time of the sum of live, alignment-rounded sizes. The planner output is a static arena and
+per-tensor offsets baked into the generated C.
+
+\subsection{Int8 Quantization}\label{sec:quant}
+We use asymmetric uint8/int8 affine quantization for activations and symmetric per-channel
+(or per-tensor, for ablation) weights, following~\cite{jacob2018quantization}. Scales come
+from a calibration set of $n$ images. Requantization uses integer multiply and shift; the
+simulator implements exactly the integer arithmetic emitted in C, so simulator accuracy is
+the on-device accuracy, verified by host bit-exact tests (Table~\ref{tab:bitexact}).
+
+\subsection{Code Generation}\label{sec:codegen}
+The emitter writes one C99 file: quantized weights as \texttt{static const} arrays, one
+static \texttt{uint8\_t} arena, and a straight-line \texttt{run()} that calls fused kernels
+with compile-time shapes. There is no \texttt{malloc}, no VLA, and the int8 path never
+links \texttt{libm}. The output builds warning-free with host gcc/clang,
+\texttt{arm-none-eabi-gcc} and \texttt{xtensa-esp32s3-elf-gcc}.
+
+\section{Experimental Setup}
+\textbf{Boards.} Raspberry Pi RP2040 (dual Cortex-M0+, 264\,KB SRAM, no hardware
+multiply-accumulate beyond 32-bit multiply) and Espressif ESP32-S3 (Xtensa LX7,
+512\,KB SRAM). Clock frequencies are recorded per measurement (\texttt{clock\_hz}).
+\textbf{Models.} LeNet-5-class CNNs trained in mcugrad on MNIST~\cite{lecun1998gradient}
+and a small CNN on CIFAR-10~\cite{krizhevsky2009cifar}; exact architectures are listed in
+\texttt{results/MILESTONE\_8.md}. \textbf{Baseline.} The same int8 model exported to a
+TFLite flatbuffer and run under TFLM with its reference kernels and greedy planner, with
+identical calibration data. \textbf{Measurement.} Latency is the median over $n$
+inferences from the cycle counter; RAM and flash are read from the linker map; stack is a
+painted high-water mark. Training curves are in Fig.~\ref{fig:train}.
+
+\section{Results}\label{sec:results}
+
+\begin{table}[t]
+\centering\caption{On-device latency and accuracy (fusion and planner on).}
+\label{tab:latency}
+\resizebox{\columnwidth}{!}{\input{tables/device_latency}}
+\end{table}
+
+\begin{table}[t]
+\centering\caption{On-device memory footprint.}
+\label{tab:memory}
+\resizebox{\columnwidth}{!}{\input{tables/device_memory}}
+\end{table}
+
+\begin{table}[t]
+\centering\caption{Post-training int8 quantization accuracy (bit-exact simulator).}
+\label{tab:quant}
+\resizebox{\columnwidth}{!}{\input{tables/quant_accuracy}}
+\end{table}
+
+\begin{table}[t]
+\centering\caption{Memory planner peak arena vs.\ lower bound.}
+\label{tab:planner}
+\resizebox{\columnwidth}{!}{\input{tables/planner_peaks}}
+\end{table}
+
+\begin{table}[t]
+\centering\caption{Host bit-exactness: generated C vs.\ int8 simulator.}
+\label{tab:bitexact}
+\input{tables/host_bitexact}
+\end{table}
+
+\begin{figure}[t]\centering\figorpending{latency}{\columnwidth}
+\caption{Latency per inference, mcugrad vs.\ TFLM, per board and model.}\label{fig:latency}\end{figure}
+
+\begin{figure}[t]\centering\figorpending{memory}{\columnwidth}
+\caption{RAM (arena, static, stack) and flash per configuration.}\label{fig:memory}\end{figure}
+
+\begin{figure}[t]\centering\figorpending{quant_layers}{\columnwidth}
+\caption{Accuracy drop when quantizing a single layer to int8.}\label{fig:quant}\end{figure}
+
+\begin{figure}[t]\centering\figorpending{planner}{\columnwidth}
+\caption{Arena peak per planner strategy; dashed line is the lower bound.}\label{fig:planner}\end{figure}
+
+\begin{figure}[t]\centering\figorpending{train_curves}{\columnwidth}
+\caption{Training loss and validation accuracy per run.}\label{fig:train}\end{figure}
+
+Table~\ref{tab:latency} reports latency and accuracy; Table~\ref{tab:memory} the memory
+footprint; Fig.~\ref{fig:latency} and Fig.~\ref{fig:memory} plot the same data.
+Table~\ref{tab:quant} and Fig.~\ref{fig:quant} give quantization accuracy overall and per
+layer; Table~\ref{tab:planner} and Fig.~\ref{fig:planner} the planner peaks.
+Discussion of the numbers is deferred until the corresponding CSVs are populated.
+
+\section{Ablations}
+\begin{table}[t]
+\centering\caption{Effect of fusion and memory planning (mcugrad only).}
+\label{tab:ablations}
+\resizebox{\columnwidth}{!}{\input{tables/ablations}}
+\end{table}
+Table~\ref{tab:ablations} disables fusion and the planner independently; the quantization
+scheme ablation (per-channel vs.\ per-tensor) is in Table~\ref{tab:quant}.
+
+\section{Limitations}
+mcugrad targets small CNNs with static shapes; there is no support for dynamic control
+flow, recurrent models or attention. Kernels are portable scalar C, so the comparison is
+against TFLM's reference kernels rather than CMSIS-NN or ESP-NN optimised paths. Training is
+host-side only. Results cover two boards and two datasets.
+
+\section{Conclusion}
+A complete train-to-C99 pipeline for MCU inference fits in a stdlib-only Python package
+with a small C kernel library, and every stage from gradients to on-device integer
+arithmetic is testable in isolation. Populated tables will quantify the footprint and
+latency relative to TFLM.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
