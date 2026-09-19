@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.so
+*.dylib
+*.o
+.pytest_cache/
+data/*
+!data/.gitignore
