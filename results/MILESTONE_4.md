@@ -1,0 +1,114 @@
+# Milestone 4 — Static memory planner
+
+Python 3.14.5, macOS.
+
+## Scope delivered
+- `mcugrad.planner.liveness`: IR-independent `Buffer(name, size, first_use, last_use)` +
+  `Plan(offsets, peak, alignment)`; `intervals_from_uses` turns producer/consumer op indices
+  into buffer lifetimes; `check_plan` validates a plan (alignment, in-bounds, no lifetime-overlapping
+  buffers assigned overlapping address ranges).
+- Algorithms, all placing into a single fixed arena:
+  - `greedy_by_size` (`mcugrad/planner/greedy.py`) — the TFLite Micro `GreedyMemoryPlanner`
+    strategy: sort buffers largest-first (ties broken by first-use then name), place each in
+    the lowest-offset gap that fits among already-placed buffers with overlapping lifetime
+    (first fit).
+  - `best_fit_by_lifetime` (`mcugrad/planner/heuristic.py`) — same size-desc order, but picks
+    the least-waste gap instead of the first that fits.
+  - `hill_climb` (`mcugrad/planner/heuristic.py`) — starts from the greedy order, does random
+    pairwise swaps of *processing order* (2000 iters, seeded), keeps a swap iff peak doesn't
+    get worse, stops early once it hits the lower bound.
+  - `lower_bound` (`mcugrad/planner/heuristic.py`) — max over op indices `t` of the sum of
+    (alignment-rounded) sizes of buffers live at `t`; a valid lower bound because those buffers
+    must all be resident simultaneously.
+- `mcugrad.planner.memmap`: `render_ascii` (rows = buffers, columns = op index, `#` = live) and
+  `render_svg` (x = op index, y = address, one rect per buffer) diagrams of a `Plan`.
+- `mcugrad.planner.compare(buffers)` runs every registered strategy plus the lower bound and
+  returns `{strategy: peak_bytes}`.
+
+## Verification
+
+```
+python3 -m pytest -q tests/test_planner.py
+......................................                                   [100%]
+38 passed in 0.29s
+```
+
+Covers: every strategy validated (`check_plan`) and checked `peak >= lower_bound` and
+alignment on 8 seeds of 40 random buffers each; hill_climb never worse than greedy on those
+same seeds; a hand-built CNN activation chain with a known-optimal peak (largest adjacent pair
+of activations) where the lower bound, hill_climb, and greedy are all checked against it;
+alignment round-up; overlap/misalignment detection in `check_plan`; `intervals_from_uses`
+(including the "consumed before produced" error path); unknown-strategy error; and that
+`render_ascii`/`render_svg` produce well-formed, bounded-width output including on an empty
+buffer list.
+
+## Bench: two target networks
+
+`bench/bench_planner.py` hand-derives buffer lifetimes from the two target networks' layer
+shapes (NHWC int8 activations, batch 1; each op consumes one input buffer and produces one
+output buffer; `flatten`/reshape-to-fc is a pure alias and adds no buffer). This is a
+stand-in for a real IR: once `mcugrad/ir/trace.py` + codegen build `Buffer`s from a traced
+graph, this hand-built list is replaced by that IR-driven planner input.
+
+- **mnist_cnn**: `28x28x1` input -> conv `28x28x8` -> pool `14x14x8` -> conv `14x14x16` ->
+  pool `7x7x16` -> flatten (alias) -> fc `10`. 6 buffers.
+- **cifar_mobilenet**: `32x32x3` input -> conv `32x32x16` -> six `[depthwise, pointwise]`
+  blocks (channels `16->32` stride2 `16x16`, `32->32`, `32->64` stride2 `8x8`, `64->64`,
+  `64->128` stride2 `4x4`, `128->128`) -> avgpool `1x1x128` -> fc `10`. 16 buffers.
+
+```
+== mnist_cnn (6 buffers) ==
+strategy      peak bytes   % over LB
+best_fit            7840        0.0%
+greedy              7840        0.0%
+hill_climb          7840        0.0%
+lower_bound          7840        0.0%
+
+== cifar_mobilenet (16 buffers) ==
+strategy      peak bytes   % over LB
+best_fit           20480        0.0%
+greedy             20480        0.0%
+hill_climb          20480        0.0%
+lower_bound         20480        0.0%
+```
+
+Both networks are a single linear op chain (each buffer overlaps only its immediate neighbor),
+so the theoretical lower bound is just the largest adjacent-pair sum, and every strategy
+(including plain size-desc greedy) reaches it — there's no fragmentation to avoid when at most
+two buffers are ever live at once. The gap between greedy/best-fit/hill-climb should widen once
+the IR has real branchy graphs (e.g. residual/skip connections) with more concurrently-live
+buffers; `bench/bench_planner.py` and `tests/test_planner.py::test_cnn_chain_known_optimum`
+already exercise a case (the 7-buffer chain in the test suite) that behaves the same way, and
+`test_random_plans_valid`/`test_hill_climb_never_worse_than_greedy` cover 8 seeds of 40 buffers
+with randomized, overlapping lifetimes where greedy is not automatically optimal.
+
+Raw numbers: [`results/planner.csv`](planner.csv) (schema: [`schema.md`](schema.md#plannercsv)).
+
+## Diagrams
+
+Memory maps for `hill_climb` and `greedy` on both networks (x = op index, y = address):
+
+- [`results/figures/memmap_mnist_cnn_hill_climb.svg`](figures/memmap_mnist_cnn_hill_climb.svg)
+- [`results/figures/memmap_mnist_cnn_greedy.svg`](figures/memmap_mnist_cnn_greedy.svg)
+- [`results/figures/memmap_cifar_mobilenet_hill_climb.svg`](figures/memmap_cifar_mobilenet_hill_climb.svg)
+- [`results/figures/memmap_cifar_mobilenet_greedy.svg`](figures/memmap_cifar_mobilenet_greedy.svg)
+
+ASCII map, `mnist_cnn` / `hill_climb` (identical to `greedy` here — see above):
+
+```
+peak=7840 align=16 ops=0..6
+                 0123456
+buf1     0-6272 |.##....|
+buf3     0-3136 |...##..|
+buf5     0-10   |.....##|
+buf4  3136-3920 |....##.|
+buf0  6272-7056 |##.....|
+buf2  6272-7840 |..##...|
+```
+
+## Notes
+- `check_plan` is an O(n^2) pairwise overlap scan (`mcugrad/planner/liveness.py`); fine for the
+  few hundred buffers a real network traces to, would need an interval-tree if that changes.
+- `lower_bound` assumes byte-alignment padding of each buffer independently, which is what the
+  strategies also do, so it's a tight bound for this planner (not a bound on some hypothetical
+  unaligned packer).

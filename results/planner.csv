@@ -1,0 +1,7 @@
+model,strategy,peak_bytes,lower_bound_bytes
+mnist_cnn,best_fit,7840,7840
+mnist_cnn,greedy,7840,7840
+mnist_cnn,hill_climb,7840,7840
+cifar_mobilenet,best_fit,20480,20480
+cifar_mobilenet,greedy,20480,20480
+cifar_mobilenet,hill_climb,20480,20480
