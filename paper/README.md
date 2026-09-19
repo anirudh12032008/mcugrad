@@ -1,7 +1,10 @@
 # paper/
 
-IEEE conference paper. `main.tex` contains no numeric literals: every number is
-`\input` from `tables/*.tex`, which `bench/make_tables.py` regenerates from `results/*.csv`.
+IEEE conference paper. `main.tex` contains no numeric literals: every table is
+`\input` from `tables/*.tex`, and every scalar cited in prose is a macro from
+`tables/numbers.tex` (e.g. `\QuantFpAcc`, `\ArenaMnistCnn`); both are regenerated from
+`results/*.csv` by `bench/make_tables.py`. A macro whose CSV is missing is simply absent,
+so the build fails loudly rather than printing a stale number.
 Figures are `\includegraphics` from `../results/figures/` (`bench/make_figures.py`).
 
 Build: `make` (runs `make_tables.py`, then `latexmk -pdf` if present, else `pdflatex`+`bibtex`).

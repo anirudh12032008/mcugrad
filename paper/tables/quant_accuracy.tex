@@ -2,6 +2,7 @@
 \toprule
 Model & Dataset & Scheme & Calib. $n$ & fp32 (\%) & int8 (\%) & Drop (pp) \\
 \midrule
-PENDING &  &  &  &  &  &  \\
+mnist\_cnn & mnist & per\_channel & 512 & 98.70 & 98.69 & 0.01 \\
+mnist\_cnn & mnist & per\_tensor & 512 & 98.70 & 98.71 & -0.01 \\
 \bottomrule
 \end{tabular}
