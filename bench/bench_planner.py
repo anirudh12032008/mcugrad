@@ -17,7 +17,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mcugrad.planner import STRATEGIES, Buffer, compare, plan, render_ascii, render_svg  # noqa: E402
+from mcugrad.planner import (  # noqa: E402
+    STRATEGIES,
+    Buffer,
+    compare,
+    plan,
+    render_ascii,
+    render_svg,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CSV_PATH = ROOT / "results" / "planner.csv"

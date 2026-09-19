@@ -19,7 +19,7 @@ def render_ascii(buffers: list[Buffer], plan: Plan, width: int = 80) -> str:
     addr_w = len(str(plan.peak))
     prefix_w = name_w + 2 * addr_w + 5  # "name  off-end |"
     cols = max(1, min(width - prefix_w - 1, t_max))
-    col = lambda t: min(cols - 1, t * cols // t_max)
+    col = lambda t: min(cols - 1, t * cols // t_max)  # noqa: E731
     lines = [f"peak={plan.peak} align={plan.alignment} ops=0..{t_max - 1}"]
     lines.append(" " * prefix_w + "".join(str(t % 10) if col(t) == c else "" for c in range(cols) for t in [c * t_max // cols]))
     for b in _rows(buffers, plan):

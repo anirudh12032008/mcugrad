@@ -1,8 +1,8 @@
 """Matrix multiply: 2-D, or batched over one leading dim of ``a`` (``b`` 2-D or 3-D)."""
 from __future__ import annotations
 
-from mcugrad import tensor as T
 from mcugrad import _kernels as _K
+from mcugrad import tensor as T
 from mcugrad.ops.conv import use_c
 
 USE_C = True  # tests flip this to force the pure-Python path

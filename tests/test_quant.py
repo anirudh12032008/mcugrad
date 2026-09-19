@@ -5,8 +5,15 @@ from array import array
 import numpy as np
 
 from mcugrad.ir import Graph, Node, infer_shapes, interp
-from mcugrad.quant import collect_ranges, dequantize, layer_sensitivity, quantize, quantize_input, run_int8
-from mcugrad.quant import int8ops
+from mcugrad.quant import (
+    collect_ranges,
+    dequantize,
+    int8ops,
+    layer_sensitivity,
+    quantize,
+    quantize_input,
+    run_int8,
+)
 
 IN_SHAPE = (1, 8, 8, 3)
 

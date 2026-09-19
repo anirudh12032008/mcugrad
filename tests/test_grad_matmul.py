@@ -1,6 +1,6 @@
 import numpy as np
-
 from conftest import rand, to_np
+
 from mcugrad import ops
 from mcugrad.gradcheck import gradcheck
 from mcugrad.ops.matmul import matmul_forward

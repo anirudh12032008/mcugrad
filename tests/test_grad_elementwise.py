@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-
 from conftest import rand, to_np
+
 from mcugrad import ops
 from mcugrad.gradcheck import gradcheck
 from mcugrad.tensor import Tensor

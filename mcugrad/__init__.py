@@ -1,9 +1,8 @@
 """mcugrad: stdlib-only tensors, autograd and ops."""
 import random as _random
 
-from mcugrad import tensor
+from mcugrad import ops, tensor
 from mcugrad.tensor import Tensor
-from mcugrad import ops
 
 
 def seed(n: int) -> None:

@@ -131,3 +131,27 @@ def test_unrecoverable_ops_are_errors():
             return ops.log_softmax(x)
     with pytest.raises(ValueError, match="no IR equivalent"):
         trace(M(), Tensor.randn((2, 4)))
+
+
+@pytest.mark.parametrize("name", ["mnist", "cifar10"])
+def test_trace_reference_models(name):
+    """M3: the real `mcugrad.models` graphs trace, optimize to one fused conv per block, and verify."""
+    from mcugrad import models
+    from mcugrad.ir.passes import PIPELINE
+
+    _, build = models.MODELS[name]
+    model = build()
+    _randomize_bn(model)
+    layout = model.modules[0].layout
+    shape = (2, 1, 28, 28) if name == "mnist" else (2, 32, 32, 3)
+    inputs = _inputs(shape, layout, n=2)
+    g = trace(model, inputs[0])
+    assert verify_bit_identical(model, g, inputs) == (0, 0)
+    n_conv = sum(n.op == "conv2d" for n in g.nodes)
+    for p in PIPELINE:
+        g = p(g)
+        g.validate()
+    ops_out = [n.op for n in g.nodes]
+    assert ops_out.count("conv2d_fused") == n_conv and "batchnorm" not in ops_out
+    assert all(n.attrs["layout"] == "NHWC" for n in g.nodes if n.op in ("conv2d_fused", "maxpool2d", "avgpool2d"))
+    assert verify_close(model, g, inputs, rtol=1e-4, atol=1e-5) < 1e-4

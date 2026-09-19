@@ -1,8 +1,8 @@
 """2-D convolution with stride, padding, groups; layouts NCHW (weights OIHW) and NHWC (OHWI)."""
 from __future__ import annotations
 
-from mcugrad import tensor as T
 from mcugrad import _kernels as K
+from mcugrad import tensor as T
 
 USE_C = True  # tests flip this to force the pure-Python path
 _c_ok: bool | None = None  # cached _kernels.available(); None = not yet probed

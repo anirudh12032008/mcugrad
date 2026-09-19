@@ -4,8 +4,8 @@ from __future__ import annotations
 import array
 import math
 
-from mcugrad import tensor as T
 from mcugrad import _kernels as K
+from mcugrad import tensor as T
 from mcugrad.ops.conv import c_dims, out_hw, use_c
 
 USE_C = True  # tests flip this to force the pure-Python path

@@ -14,8 +14,6 @@ def reshape(a, *shape, layout=None):
         shape = tuple(n // known if d == -1 else d for d in shape)
     if T.prod(shape) != n:
         raise ValueError(f"cannot reshape {a.shape} to {shape}")
-    in_shape = a.shape
-
     def backward(g):
         return (g,)
     return T.result(T.array.array(T.DTYPE, a.data), shape, (a,), backward,

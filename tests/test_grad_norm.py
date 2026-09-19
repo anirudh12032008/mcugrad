@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-
 from conftest import from_np, rand, to_np
+
 from mcugrad import ops
 from mcugrad.gradcheck import gradcheck
 from mcugrad.tensor import Tensor
@@ -29,7 +29,7 @@ def test_batchnorm_forward_vs_numpy(layout, training):
     else:
         mu, var = rm0, rv0
         np.testing.assert_array_equal(to_np(rm), rm0)
-    bc = lambda v: v.reshape(1, C, 1, 1)
+    bc = lambda v: v.reshape(1, C, 1, 1)  # noqa: E731
     ref = (x - bc(mu)) / np.sqrt(bc(var) + 1e-5) * bc(to_np(gamma)) + bc(to_np(beta))
     np.testing.assert_allclose(got, ref, rtol=1e-5, atol=1e-6)
 

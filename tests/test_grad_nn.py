@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-
 from conftest import rand, to_np
+
 import mcugrad
 from mcugrad import nn, ops
 from mcugrad.gradcheck import gradcheck

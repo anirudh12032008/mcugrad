@@ -75,3 +75,22 @@ One row per model: generated C (host build) vs `mcugrad.quant.sim` logits.
 | model | str | |
 | n_images | int | images compared |
 | mismatches | int | images whose argmax or int8 logits differ (must be 0) |
+
+## ir.csv
+One row per (model, pass stage), written by `bench/bench_ir.py`. `stage` = `traced` (raw
+trace) then the cumulative pipeline `fold_const`, `fold_bn`, `fuse`, `layout`, `dce`
+(`dce` = fully optimized). Reference is eager fp32 with the pure-Python kernels
+(`USE_C` off) so the `traced` row can be byte-identical. `cifar_mobilenet_randinit` uses
+random-init weights and random inputs (no CIFAR-10 checkpoint yet); its `argmax_agree`
+is still meaningful, its accuracy is not reported.
+
+| column | type | meaning |
+|---|---|---|
+| model | str | `mnist_cnn` (from `results/weights/mnist-sgd-s0.mcg`) / `cifar_mobilenet_randinit` |
+| stage | str | `traced` / `fold_const` / `fold_bn` / `fuse` / `layout` / `dce` |
+| n_nodes | int | nodes in the graph after this stage |
+| n_consts | int | consts in the graph after this stage (dce drops the pre-fold originals) |
+| bitexact_mismatches | int | output elements whose f32 value differs from eager (0 = bit-identical) |
+| max_rel_err | float | max over elements of \|interp - eager\| / \|eager\| |
+| argmax_agree | int | images whose interp argmax equals the eager argmax |
+| n_images | int | images compared |
