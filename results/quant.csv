@@ -1,0 +1,9 @@
+model,dataset,scheme,calib_n,fp32_acc,int8_acc,layer,per_layer_acc_drop
+mnist_cnn,mnist,per_channel,512,0.9870,0.9869,all,0.0001
+mnist_cnn,mnist,per_channel,512,0.9870,0.9869,relu,0.0001
+mnist_cnn,mnist,per_channel,512,0.9870,0.9869,relu_1,0.0000
+mnist_cnn,mnist,per_channel,512,0.9870,0.9869,bias_add,0.0005
+mnist_cnn,mnist,per_tensor,512,0.9870,0.9871,all,-0.0001
+mnist_cnn,mnist,per_tensor,512,0.9870,0.9871,relu,0.0001
+mnist_cnn,mnist,per_tensor,512,0.9870,0.9871,relu_1,0.0001
+mnist_cnn,mnist,per_tensor,512,0.9870,0.9871,bias_add,0.0002
