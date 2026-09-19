@@ -2,6 +2,27 @@
 from __future__ import annotations
 
 from mcugrad import tensor as T
+from mcugrad import _kernels as K
+
+USE_C = True  # tests flip this to force the pure-Python path
+_c_ok: bool | None = None  # cached _kernels.available(); None = not yet probed
+
+
+def use_c(flag: bool) -> bool:
+    """True when the fp32 C kernels should be used: flag set, DTYPE 'f', library loads."""
+    global _c_ok
+    if not flag or T.DTYPE != "f":
+        return False
+    if _c_ok is None:
+        _c_ok = K.available()
+        if not _c_ok:
+            print("mcugrad: C kernels unavailable (build/load failed); using pure-Python ops")
+    return _c_ok
+
+
+def c_dims(N, C, H, W, layout):
+    """Dims in the order the C ABI expects: NCHW -> N,C,H,W; NHWC -> N,H,W,C."""
+    return (N, C, H, W) if layout == "NCHW" else (N, H, W, C)
 
 
 def out_hw(H, W, KH, KW, SH, SW, PH, PW):
@@ -18,9 +39,18 @@ def conv_strides(N, C, H, W, O, KH, KW, OH, OW, groups, layout):
     raise ValueError(f"unknown layout {layout}")
 
 
-# ---- kernels (flat arrays + dims; swapped for C later) ----------------------
+# ---- kernels (flat arrays + dims) -------------------------------------------
+def _conv_c(name, a, b, out, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout):
+    fn = getattr(K, f"conv2d_{layout.lower()}{name}")
+    fn(a, b, out, *c_dims(N, C, H, W, layout), O, KH, KW, SH, SW, PH, PW, groups)
+    return out
+
+
 def conv2d_forward(x, w, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout):
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
+    if use_c(USE_C):
+        return _conv_c("", x, w, T.new(N * O * OH * OW),
+                       N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout)
     (xn, xc, xh, xw), (wo, wc, wh, ww), (yn, yo, yh, yw) = conv_strides(
         N, C, H, W, O, KH, KW, OH, OW, groups, layout)
     Cg, Og = C // groups, O // groups
@@ -48,6 +78,9 @@ def conv2d_forward(x, w, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout):
 
 
 def conv2d_backward_x(dy, w, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout):
+    if use_c(USE_C):
+        return _conv_c("_dx", dy, w, T.new(N * C * H * W),
+                       N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout)
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
     (xn, xc, xh, xw), (wo, wc, wh, ww), (yn, yo, yh, yw) = conv_strides(
         N, C, H, W, O, KH, KW, OH, OW, groups, layout)
@@ -75,6 +108,9 @@ def conv2d_backward_x(dy, w, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layo
 
 
 def conv2d_backward_w(dy, x, N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout):
+    if use_c(USE_C):
+        return _conv_c("_dw", dy, x, T.new(O * (C // groups) * KH * KW),
+                       N, C, H, W, O, KH, KW, SH, SW, PH, PW, groups, layout)
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
     (xn, xc, xh, xw), (wo, wc, wh, ww), (yn, yo, yh, yw) = conv_strides(
         N, C, H, W, O, KH, KW, OH, OW, groups, layout)

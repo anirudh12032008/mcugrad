@@ -5,7 +5,10 @@ import array
 import math
 
 from mcugrad import tensor as T
-from mcugrad.ops.conv import out_hw
+from mcugrad import _kernels as K
+from mcugrad.ops.conv import c_dims, out_hw, use_c
+
+USE_C = True  # tests flip this to force the pure-Python path
 
 
 def pool_strides(N, C, H, W, OH, OW, layout):
@@ -23,6 +26,10 @@ def maxpool2d_forward(x, N, C, H, W, KH, KW, SH, SW, PH, PW, layout):
     (xn, xc, xh, xw), (yn, yc, yh, yw) = pool_strides(N, C, H, W, OH, OW, layout)
     y = T.new(N * C * OH * OW)
     arg = array.array("i", [0]) * (N * C * OH * OW)
+    if use_c(USE_C):
+        getattr(K, f"maxpool2d_{layout.lower()}")(x, y, arg, *c_dims(N, C, H, W, layout),
+                                                  KH, KW, SH, SW, PH, PW)
+        return y, arg
     for n in range(N):
         for c in range(C):
             xb = n * xn + c * xc
@@ -46,6 +53,9 @@ def maxpool2d_forward(x, N, C, H, W, KH, KW, SH, SW, PH, PW, layout):
 
 def maxpool2d_backward(dy, argmax_idx, x_numel):
     dx = T.new(x_numel)
+    if use_c(USE_C):
+        K.maxpool2d_bwd(dy, argmax_idx, dx, len(dy), x_numel)
+        return dx
     for g, i in zip(dy, argmax_idx):
         if i >= 0:
             dx[i] += g
@@ -56,6 +66,10 @@ def avgpool2d_forward(x, N, C, H, W, KH, KW, SH, SW, PH, PW, layout):
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
     (xn, xc, xh, xw), (yn, yc, yh, yw) = pool_strides(N, C, H, W, OH, OW, layout)
     y = T.new(N * C * OH * OW)
+    # ponytail: forward stays in Python on purpose. The C kernel sums in f32 and multiplies by
+    # an f32 1/(KH*KW), which drifts >4 ULP from the f64-accumulating IR interpreter
+    # (tests/test_trace.py). Cheap op (one global pool per net); dispatch once kernels.c
+    # accumulates in double.
     inv = 1.0 / (KH * KW)
     for n in range(N):
         for c in range(C):
@@ -79,6 +93,10 @@ def avgpool2d_backward(dy, N, C, H, W, KH, KW, SH, SW, PH, PW, layout):
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
     (xn, xc, xh, xw), (yn, yc, yh, yw) = pool_strides(N, C, H, W, OH, OW, layout)
     dx = T.new(N * C * H * W)
+    if use_c(USE_C):
+        getattr(K, f"avgpool2d_{layout.lower()}_bwd")(dy, dx, *c_dims(N, C, H, W, layout),
+                                                      KH, KW, SH, SW, PH, PW)
+        return dx
     inv = 1.0 / (KH * KW)
     for n in range(N):
         for c in range(C):
