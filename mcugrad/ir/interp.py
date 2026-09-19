@@ -1,7 +1,7 @@
 """Pure-Python fp32 reference interpreter for the IR (plain loops, both layouts).
 
 run(graph, {name: (array.array('f'), shape)}) -> {output_name: (array.array('f'), shape)}
-Accumulation is in Python float (f64); results are rounded to f32 on store.
+Accumulation is in Python float (f64) except matmul, which accumulates in f32 to match eager bit-for-bit.
 """
 from __future__ import annotations
 
@@ -138,11 +138,17 @@ def _matmul(args, a, _):
     M = ws[1]
     out = [0.0] * (N * M)
     for n in range(N):
+        # f32 accumulator, k-outer / m-inner, bias added after: mirrors ops/matmul.py
+        # bit-for-bit so IR interp == eager execution.
+        acc = array.array("f", bytes(4 * M))
+        for k in range(K):
+            xk = x[n * K + k]
+            ko = k * M
+            for m in range(M):
+                acc[m] += xk * w[ko + m]
         for m in range(M):
-            acc = b[m] if b is not None else 0.0
-            for k in range(K):
-                acc += x[n * K + k] * w[k * M + m]
-            out[n * M + m] = max(acc, 0.0) if a.get("has_relu") else acc
+            v = acc[m] + b[m] if b is not None else acc[m]
+            out[n * M + m] = max(v, 0.0) if a.get("has_relu") else v
     return out, (N, M)
 
 
