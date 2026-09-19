@@ -6,3 +6,4 @@ __pycache__/
 .pytest_cache/
 data/*
 !data/.gitignore
+firmware/generated/*/host_build/
