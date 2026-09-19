@@ -1,0 +1,125 @@
+/* mg_int8.h — mcugrad int8 inference runtime kernels (C99, no libm, no malloc).
+ *
+ * Quantization scheme (fixed):
+ *   weights      int8, per-output-channel symmetric (zero point 0)
+ *   activations  int8, per-tensor asymmetric, zero point in [-128,127]
+ *   accumulator  int32; bias int32 with scale = x_scale * w_scale[ch]
+ *   requant      TFLite MultiplyByQuantizedMultiplier (gemmlowp semantics), see below.
+ *
+ * ---- Rounding formulas (the Python simulator mcugrad/quant/int8ops.py mirrors these bit-exactly) ----
+ *
+ * SRDHM(a, b)  (SaturatingRoundingDoublingHighMul):
+ *     if a == b == INT32_MIN: INT32_MAX
+ *     else: (a*b + nudge) / 2^31 with truncating (toward-zero) int64 division,
+ *           nudge = 2^30 if a*b >= 0 else 1 - 2^30.
+ *     Equivalent closed form: floor((a*b + 2^30) / 2^31)   (round half up, i.e. ties toward +inf).
+ *
+ * RDBPOT(x, e)  (RoundingDivideByPOT, 0 <= e <= 31):
+ *     mask = 2^e - 1; rem = x & mask; thr = (mask >> 1) + (x < 0);
+ *     (x >> e) + (rem > thr)              (arithmetic shift)
+ *     Equivalent closed form: round-half-away-from-zero of x / 2^e.
+ *
+ * requant(acc, mult, shift):
+ *     ls = max(shift, 0); rs = max(-shift, 0);
+ *     a  = acc << ls  (32-bit two's-complement wrap, computed unsigned)
+ *     RDBPOT(SRDHM(a, mult), rs)
+ *
+ * y = clamp(requant(acc, mult[ch], shift[ch]) + y_zp, act_min, act_max); relu is fused via act_min = y_zp.
+ *
+ * conv/fc: acc = bias[o] + sum (x - x_zp) * w.  Padded taps are skipped, which is exactly
+ *          equivalent to padding with x_zp (contribution (x_zp - x_zp) * w = 0).
+ * avgpool: TFLite: count = number of in-bounds taps;
+ *          y = acc > 0 ? (acc + count/2) / count : (acc - count/2) / count   (truncating '/'),
+ *          i.e. round-half-away-from-zero of acc / count; then clamp.
+ * maxpool: max over in-bounds taps, then clamp.
+ * add:     TFLite int8 add with left_shift = 20:
+ *          s1 = requant((x1 - x1_zp) << 20, x1_mult, x1_shift), s2 likewise,
+ *          y = clamp(requant(s1 + s2, out_mult, out_shift) + y_zp, act_min, act_max).
+ * softmax: integer-only LUT softmax; output has fixed scale 1/256, zero point -128 (as TFLite).
+ *          d = max(row) - x_i in [0,255]; e_i = exp_lut[d] (exp_lut[d] = round(exp(-d*x_scale) * 2^B),
+ *          exp_lut[0] > 0, built at compile time by int8ops.softmax_exp_lut);
+ *          sum = sum_i e_i (int64); q = ((e_i << 8) + sum/2) / sum; y = clamp(q - 128, -128, 127).
+ * pad:     fills with y_zp (spatial NHWC pad: top/bottom/left/right).
+ */
+#ifndef MG_INT8_H
+#define MG_INT8_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+static inline int32_t mg_srdhm(int32_t a, int32_t b)
+{
+    int64_t ab;
+    int64_t nudge;
+    if (a == INT32_MIN && b == INT32_MIN) {
+        return INT32_MAX;
+    }
+    ab = (int64_t)a * (int64_t)b;
+    nudge = ab >= 0 ? (int64_t)(1 << 30) : (int64_t)(1 - (1 << 30));
+    return (int32_t)((ab + nudge) / (int64_t)((uint64_t)1 << 31));
+}
+
+/* Arithmetic right shift assumed for negative int32 (true for gcc/clang/arm/xtensa). */
+static inline int32_t mg_rdbpot(int32_t x, int exponent)
+{
+    int32_t mask = (int32_t)(((int64_t)1 << exponent) - 1);
+    int32_t rem = x & mask;
+    int32_t thr = (mask >> 1) + (x < 0 ? 1 : 0);
+    return (x >> exponent) + (rem > thr ? 1 : 0);
+}
+
+static inline int32_t mg_requant(int32_t acc, int32_t mult, int shift)
+{
+    int ls = shift > 0 ? shift : 0;
+    int rs = shift > 0 ? 0 : -shift;
+    int32_t a = (int32_t)((uint32_t)acc << ls);
+    return mg_rdbpot(mg_srdhm(a, mult), rs);
+}
+
+static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
+{
+    return (int8_t)(v < lo ? lo : (v > hi ? hi : v));
+}
+
+/* Non-inline export of mg_requant for host testing via ctypes. */
+int32_t mg_requant_s32(int32_t acc, int32_t mult, int shift);
+
+/* x: NHWC [N,H,W,C]; w: OHWI [O,KH,KW,C/groups]; y: NHWC [N,OH,OW,O],
+ * OH = (H + 2*PH - KH)/SH + 1, OW likewise. Depthwise = groups == C == O. */
+void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
+                       const int8_t *w, int O, int KH, int KW,
+                       const int32_t *bias, int8_t *y,
+                       int SH, int SW, int PH, int PW, int groups,
+                       int32_t x_zp, int32_t y_zp,
+                       const int32_t *out_mult, const int32_t *out_shift,
+                       int32_t act_min, int32_t act_max);
+
+/* x: [N,K]; w: [M,K]; y: [N,M]. */
+void mg_fc_s8(const int8_t *x, int N, int K, const int8_t *w, int M,
+              const int32_t *bias, int8_t *y, int32_t x_zp, int32_t y_zp,
+              const int32_t *out_mult, const int32_t *out_shift,
+              int32_t act_min, int32_t act_max);
+
+void mg_maxpool2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C, int8_t *y,
+                          int KH, int KW, int SH, int SW, int PH, int PW,
+                          int32_t act_min, int32_t act_max);
+
+void mg_avgpool2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C, int8_t *y,
+                          int KH, int KW, int SH, int SW, int PH, int PW,
+                          int32_t act_min, int32_t act_max);
+
+void mg_add_s8(int n, const int8_t *x1, int32_t x1_zp, int32_t x1_mult, int x1_shift,
+               const int8_t *x2, int32_t x2_zp, int32_t x2_mult, int x2_shift,
+               int8_t *y, int32_t y_zp, int32_t out_mult, int out_shift,
+               int32_t act_min, int32_t act_max);
+
+/* x, y: [N,C]; exp_lut: 256 entries. */
+void mg_softmax_s8(const int8_t *x, int N, int C, const int32_t *exp_lut, int8_t *y);
+
+/* y: [N, H+PT+PB, W+PL+PR, C]. */
+void mg_pad_s8(const int8_t *x, int N, int H, int W, int C, int8_t *y,
+               int PT, int PB, int PL, int PR, int32_t y_zp);
+
+void mg_transpose_nchw_to_nhwc_s8(const int8_t *x, int N, int C, int H, int W, int8_t *y);
+
+#endif /* MG_INT8_H */
