@@ -20,6 +20,7 @@ class Value:
     shape: tuple[int, ...]
     dtype: str = "f32"
     layout: str | None = None
+    quant: dict | None = None  # int8: {"scale": [...], "zero_point": [...], "axis": int|None}
 
 
 @dataclass
@@ -27,6 +28,7 @@ class Const:
     data: array.array
     shape: tuple[int, ...]
     dtype: str = "f32"
+    quant: dict | None = None  # int8/int32 consts: {"scale": [...], "zero_point": [...], "axis": int}
 
 
 @dataclass(eq=False)
@@ -144,7 +146,7 @@ class Graph:
                 "inputs": self.inputs,
                 "outputs": self.outputs,
                 "values": [
-                    {"name": v.name, "shape": list(v.shape), "dtype": v.dtype, "layout": v.layout}
+                    {"name": v.name, "shape": list(v.shape), "dtype": v.dtype, "layout": v.layout, "quant": v.quant}
                     for v in self.values.values()
                 ],
                 "nodes": [
@@ -155,6 +157,7 @@ class Graph:
                         "dtype": c.dtype,
                         "shape": list(c.shape),
                         "data": base64.b64encode(c.data.tobytes()).decode(),  # native byte order
+                        "quant": c.quant,
                     }
                     for k, c in self.consts.items()
                 },
@@ -166,14 +169,14 @@ class Graph:
         d = json.loads(s)
         g = cls(inputs=d["inputs"], outputs=d["outputs"])
         for v in d["values"]:
-            g.add_value(v["name"], v["shape"], v["dtype"], v["layout"])
+            g.add_value(v["name"], v["shape"], v["dtype"], v["layout"]).quant = v.get("quant")
         for n in d["nodes"]:
             attrs = {k: tuple(a) if isinstance(a, list) else a for k, a in n["attrs"].items()}
             g.nodes.append(Node(n["op"], n["inputs"], n["outputs"], attrs))
         for k, c in d["consts"].items():
             data = array.array(TYPECODES[c["dtype"]])
             data.frombytes(base64.b64decode(c["data"]))
-            g.consts[k] = Const(data, tuple(c["shape"]), c["dtype"])
+            g.consts[k] = Const(data, tuple(c["shape"]), c["dtype"], c.get("quant"))
         return g
 
     def __str__(self) -> str:
