@@ -156,3 +156,26 @@ def test_pad_transpose_reshape_interp():
     assert y[1] == (1, 18)
     # t[0,h,w,c] = p[0,c,h,w]; p has a zero row on top and zero col on right
     assert list(y[0])[:6] == [0, 0, 0, 0, 0, 0] and list(y[0])[6:10] == [0, 4, 1, 5]
+
+
+def test_residual_add_relu_fuses_and_matches_eager():
+    """The traced residual model: `add -> relu` folds into `add{has_relu}` and the optimized
+    graph still matches the eager module (fold_bn changes rounding, hence verify_close)."""
+    import mcugrad
+    from mcugrad import models
+    from mcugrad.ir.trace import trace
+    from mcugrad.ir.verify import verify_close
+    from mcugrad.tensor import Tensor
+
+    mcugrad.seed(0)
+    model = models.cifar_resnet_tiny(layout="NHWC", width=0.25)
+    xs = [Tensor.randn((1, 32, 32, 3), layout="NHWC") for _ in range(2)]
+    g = trace(model, xs[0])
+    assert [n.op for n in g.nodes].count("add") == 3
+    g = optimize(g)
+    ops = [n.op for n in g.nodes]
+    assert "relu" not in ops and "batchnorm" not in ops and "conv2d" not in ops, ops
+    adds = [n for n in g.nodes if n.op == "add"]
+    assert len(adds) == 3 and all(n.attrs["has_relu"] for n in adds)
+    g.validate()
+    verify_close(model, g, xs, rtol=1e-4, atol=1e-5)

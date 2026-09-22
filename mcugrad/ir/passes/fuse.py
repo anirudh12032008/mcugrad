@@ -1,4 +1,8 @@
-"""conv2d/matmul + [bias_add] + [relu] (single-user chain) -> conv2d_fused / matmul_fused."""
+"""conv2d/matmul + [bias_add] + [relu] (single-user chain) -> conv2d_fused / matmul_fused.
+
+Also folds a residual `add -> relu` into `add{has_relu}`: the int8 add kernel already clamps
+to [act_min, act_max], so this saves a standalone relu kernel (which does not exist).
+"""
 from mcugrad.ir.nodes import Graph
 
 FUSED = {"conv2d": "conv2d_fused", "matmul": "matmul_fused"}
@@ -32,4 +36,10 @@ def run(g: Graph) -> Graph:
         last.op = FUSED[n.op]
         last.inputs = inputs
         last.attrs = {**n.attrs, "has_bias": has_bias, "has_relu": has_relu}
+    for n in [m for m in g.nodes if m.op == "add"]:
+        u = _single_user(g, n.outputs[0])
+        if u is None or u.op != "relu":
+            continue
+        u.op, u.inputs, u.attrs = "add", list(n.inputs), {**n.attrs, "has_relu": True}
+        g.remove_node(n)
     return g

@@ -7,3 +7,7 @@ cifar_mobilenet,best_fit,20480,20480
 cifar_mobilenet,greedy,20480,20480
 cifar_mobilenet,hill_climb,20480,20480
 cifar_mobilenet,no_planner,66688,20480
+cifar_resnet_tiny,best_fit,49152,49152
+cifar_resnet_tiny,greedy,49152,49152
+cifar_resnet_tiny,hill_climb,49152,49152
+cifar_resnet_tiny,no_planner,114752,49152

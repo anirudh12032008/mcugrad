@@ -119,3 +119,34 @@ def test_render_diagrams():
     assert root.tag.endswith("svg")
     assert len(root.findall("{http://www.w3.org/2000/svg}rect")) == len(bufs) + 1
     render_ascii([], p)  # empty input must not crash
+
+
+# The two straight-line target networks (and cifar_resnet_tiny, see results/planner.csv) all
+# let every strategy hit the liveness lower bound, so these hand-built sets are the ones that
+# actually separate greedy / best_fit / hill_climb.
+def separating_buffers() -> list[Buffer]:
+    """Found by search over small random lifetime sets; the three strategies give three peaks."""
+    return [Buffer(n, s, f, l) for n, s, f, l in (
+        ("b0", 640, 7, 8), ("b1", 208, 8, 12), ("b2", 320, 4, 5), ("b3", 608, 2, 7),
+        ("b4", 320, 8, 12), ("b5", 384, 1, 4), ("b6", 176, 4, 7), ("b7", 608, 1, 1),
+        ("b8", 464, 1, 2))]
+
+
+def residual_buffers() -> list[Buffer]:
+    """Skip-connection shape: each block's skip stays live across its two convs (3 blocks)."""
+    out = []
+    for k, (skip, a, b) in enumerate(((384, 192, 416), (368, 432, 384), (336, 480, 272))):
+        t = 3 * k
+        out += [Buffer(f"skip{k}", skip, t, t + 3), Buffer(f"a{k}", a, t + 1, t + 2),
+                Buffer(f"b{k}", b, t + 2, t + 3)]
+    return out
+
+
+def test_strategies_can_differ():
+    peaks = compare(separating_buffers())
+    assert (peaks["greedy"], peaks["best_fit"], peaks["hill_climb"]) == (2096, 2272, 1488)
+    assert peaks["lower_bound"] == 1488  # hill_climb reaches the bound, the other two do not
+
+    res = compare(residual_buffers())
+    assert res["greedy"] == res["best_fit"] == 1520
+    assert res["hill_climb"] == res["lower_bound"] == 1184

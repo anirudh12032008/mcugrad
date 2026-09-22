@@ -15,7 +15,7 @@ computed by `infer_shapes(graph)`; `interp.run` is the fp32 reference semantics 
 | `maxpool2d`, `avgpool2d` | x | `kernel=(kh,kw)`, `stride` (default = kernel), `pad`, `layout` | Same formula as conv. avgpool divides by `kh*kw` (count_include_pad); maxpool pads with -inf. |
 | `matmul` | x `[N,K]`, w `[K,M]` | – | `[N,M]` |
 | `matmul_fused` | x, w, [b] | `has_bias`, `has_relu` | Produced by `fuse`; b is `[M]`. |
-| `add`, `mul` | a, b | – | numpy broadcasting; layout = first input that has one. |
+| `add`, `mul` | a, b | `has_relu` (add only, from `fuse`) | numpy broadcasting; layout = first input that has one. |
 | `reshape` | x | `shape` (one `-1` allowed) | row-major reinterpretation; layout `None`. |
 | `flatten` | x | – | `[N, prod(rest)]` in x's element order; layout `None`. |
 | `transpose` | x | `perm` | `out[i] = x[perm[i]]` dims. Output layout is whatever its `Value` says (passes set it). |
@@ -36,7 +36,8 @@ row-major in the declared shape. JSON serialization base64-encodes `tobytes()` i
   dim M for matmul), `b' = β + (b − mean)·γ/√(var+ε)`. The bn node becomes / is merged into a
   `bias_add`. **Not bit-exact**: fp32 rounding order changes (tests use 1e-5).
 - **fuse** – `conv2d|matmul → [bias_add(const b, channel axis)] → [relu]` single-user chain with at
-  least one follower → `conv2d_fused` / `matmul_fused` with `has_bias`/`has_relu` flags. The fused
+  least one follower → `conv2d_fused` / `matmul_fused` with `has_bias`/`has_relu` flags. A residual
+  `add → relu` (single user) becomes `add{has_relu}`, clamped by the add kernel's `act_min`. The fused
   node keeps the chain's last output name. A bare conv/matmul without followers is left as is.
 - **dce** – drops nodes not reachable from `graph.outputs` and consts nobody reads.
 - **layout** – normalizes all 4-D activations to NHWC: conv/pool `layout` attrs → NHWC, OIHW

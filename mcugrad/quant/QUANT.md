@@ -38,6 +38,7 @@ the two already-float32-exact input scales, left unrounded, because TFLM never c
 stored bias scale — the requant multiplier is derived from `x_scale`/`w_scale_c` in double on both
 sides, so only those two need to be float32-exact. `quantize_multiplier` follows TFLite's
 double-rounding path exactly, including the absence of a `shift > 30` clamp.
+| relu fusion | – | – | `act_min = y_zp`, `act_max = 127` (else `-128..127`); also applies to `add{has_relu}` (residual blocks) |
 | add | – | TFLite PrepareAdd | `twice_max=2*max(s1,s2)`, `x1_real=s1/twice_max`, `x2_real=s2/twice_max`, `out_real=twice_max/((1<<20)*s_out)`, each through `quantize_multiplier`; `left_shift=20` |
 | softmax | int8 | fixed output | `exp_lut[d]=round(exp(-d*x_scale)*2^16)`, `d in 0..255`; output scale `1/256`, zp `-128` |
 | pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` becomes the zp |
@@ -56,7 +57,8 @@ Graph inputs are quantized from their calibration range like any activation.
   (kernels always take a bias).
 - Node attrs added:
   - `conv2d_fused` / `matmul_fused`: `x_zp, y_zp, out_mult[], out_shift[], act_min, act_max`.
-  - `add`: `x1_zp, x2_zp, y_zp, left_shift=20, x1_mult, x1_shift, x2_mult, x2_shift, out_mult, out_shift, act_min, act_max`.
+  - `add`: `x1_zp, x2_zp, y_zp, left_shift=20, x1_mult, x1_shift, x2_mult, x2_shift, out_mult, out_shift, act_min, act_max`
+    (`act_min = y_zp` when `fuse` set `has_relu`, i.e. a residual `add -> relu`).
   - `softmax`: `x_zp, exp_lut[256], lut_bits=16`.
   - `maxpool2d, avgpool2d, pad, transpose, reshape, flatten`: nothing new.
 - `graph.inputs` / `graph.outputs` `Value`s carry their quant; JSON (`to_json`/`from_json`)

@@ -139,7 +139,8 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
             mo = quantize_multiplier(twice_max / ((1 << ADD_LEFT_SHIFT) * ys))
             a.update(x1_zp=z1, x2_zp=z2, y_zp=yzp, left_shift=ADD_LEFT_SHIFT,
                      x1_mult=m1[0], x1_shift=m1[1], x2_mult=m2[0], x2_shift=m2[1],
-                     out_mult=mo[0], out_shift=mo[1], act_min=-128, act_max=127)
+                     out_mult=mo[0], out_shift=mo[1],
+                     act_min=yzp if a.get("has_relu") else -128, act_max=127)
         elif n.op == "softmax":
             xs, xzp = get_act(x)
             a.update(x_zp=xzp, exp_lut=list(softmax_exp_lut(xs, LUT_BITS)), lut_bits=LUT_BITS)

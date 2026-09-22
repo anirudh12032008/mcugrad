@@ -54,3 +54,37 @@ def test_overfits_sixteen_samples():
         loss.backward()
         opt.step()
     assert loss.item() < 0.5, f"train loss stuck at {loss.item():.3f}"
+
+
+def test_cifar_resnet_tiny_forward_shape():
+    for layout, shape in (("NHWC", (2, 32, 32, 3)), ("NCHW", (2, 3, 32, 32))):
+        model = models.cifar_resnet_tiny(layout=layout)
+        y = model(Tensor.randn(shape, layout=layout))
+        assert y.shape == (2, 10)
+
+
+def test_cifar_resnet_tiny_param_count():
+    assert models.param_count(models.cifar_resnet_tiny()) == 78_042
+    assert models.param_count(models.cifar_resnet_tiny()) < 150_000
+    assert models.param_count(models.cifar_resnet_tiny(width=0.25)) < \
+        models.param_count(models.cifar_resnet_tiny())
+    # one identity skip (stage 1) and two 1x1 projection skips (stages 2, 3)
+    blocks = [m for m in models.cifar_resnet_tiny().modules if isinstance(m, models.ResBlock)]
+    assert [b.proj is None for b in blocks] == [True, False, False]
+
+
+def test_cifar_resnet_tiny_sgd_smoke():
+    """A few SGD steps on one tiny batch must reduce the loss: the residual path trains."""
+    mcugrad.seed(0)
+    model = models.cifar_resnet_tiny(layout="NHWC", width=0.25)
+    x = Tensor.randn((4, 32, 32, 3), layout="NHWC")
+    labels = [0, 1, 2, 3]
+    opt = optim.SGD(model.parameters(), lr=0.05, momentum=0.9)
+    losses = []
+    for _ in range(5):
+        loss = ops.cross_entropy(model(x), labels)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        losses.append(loss.item())
+    assert losses[-1] < losses[0], losses

@@ -1,4 +1,4 @@
-"""Memory-planner comparison on the two trained target networks. Run: python3 bench/bench_planner.py
+"""Memory-planner comparison on the two trained target networks plus the randinit cifar_resnet_tiny. Run: python3 bench/bench_planner.py
 
 Buffer lifetimes come from the real IR: each trained checkpoint is traced, optimized
 (`ir.passes.optimize`) and handed to `codegen.build_buffers`, which is the same buffer list the
@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import mcugrad  # noqa: E402
 from mcugrad import io, models  # noqa: E402
 from mcugrad.codegen import build_buffers  # noqa: E402
 from mcugrad.ir.nodes import prod  # noqa: E402
@@ -39,13 +40,17 @@ FIG_DIR = ROOT / "results" / "figures"
 MODELS = {
     "mnist_cnn": (models.mnist_cnn, "NCHW", (1, 1, 28, 28), "mnist-sgd-s0.mcg"),
     "cifar_mobilenet": (models.cifar_mobilenet, "NHWC", (1, 32, 32, 3), "cifar10-sgd-s0.mcg"),
+    # randinit: no checkpoint; only shapes and lifetimes matter for the planner
+    "cifar_resnet_tiny": (models.cifar_resnet_tiny, "NHWC", (1, 32, 32, 3), None),
 }
 
 
 def buffers_for(name: str) -> list[Buffer]:
     build, layout, shape, weights = MODELS[name]
+    mcugrad.seed(0)
     m = build(layout=layout)
-    io.load_module(str(ROOT / "results" / "weights" / weights), models.State(m))
+    if weights is not None:
+        io.load_module(str(ROOT / "results" / "weights" / weights), models.State(m))
     m.eval()
     g = optimize(trace(m, Tensor(array("f", [0.0] * prod(shape)), shape, layout=layout)))
     bufs, _ = build_buffers(g)

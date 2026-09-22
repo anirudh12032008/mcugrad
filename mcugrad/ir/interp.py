@@ -274,9 +274,10 @@ def _matmul(args, a, _):
 def _binary(f):
     def g(args, a, _):
         (x, xs), (y, ys) = args
+        relu = (lambda v: max(v, 0.0)) if a.get("has_relu") else (lambda v: v)
         os_ = broadcast_shape(xs, ys)
         if tuple(xs) == tuple(ys):
-            return [f(p, q) for p, q in zip(x, y)], os_
+            return [relu(f(p, q)) for p, q in zip(x, y)], os_
 
         def bstrides(sh):
             sh = (1,) * (len(os_) - len(sh)) + tuple(sh)
@@ -286,7 +287,7 @@ def _binary(f):
         out = []
         for i in range(prod(os_)):
             idx = _unravel(i, os_)
-            out.append(f(x[sum(k * s for k, s in zip(idx, sx))], y[sum(k * s for k, s in zip(idx, sy))]))
+            out.append(relu(f(x[sum(k * s for k, s in zip(idx, sx))], y[sum(k * s for k, s in zip(idx, sy))])))
         return out, os_
 
     return g

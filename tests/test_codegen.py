@@ -205,3 +205,58 @@ def test_bitexact_csv(tmp_path):
     p = tmp_path / "host_bitexact.csv"
     write_bitexact_csv("m", 20, 0, str(p))
     assert p.read_text().splitlines() == ["model,n_images,mismatches", "m,20,0"]
+
+
+# ---------------------------------------------------------------- real traced residual model
+def _resnet_int8(width=0.25, n_calib=2):
+    """models.cifar_resnet_tiny -> trace -> optimize -> calibrate -> quantize (random init).
+
+    RANDOM WEIGHTS, RANDOM CALIBRATION DATA: this proves the compiler pipeline, never accuracy.
+    width=0.25 keeps the same topology (3 residual adds) but makes the fp32 calibration
+    interpreter affordable in a unit test.
+    """
+    import mcugrad
+    from mcugrad import models
+    from mcugrad.ir.passes import optimize
+    from mcugrad.ir.trace import trace
+    from mcugrad.quant import collect_ranges, quantize
+    from mcugrad.tensor import Tensor
+
+    mcugrad.seed(0)
+    shape = (1, 32, 32, 3)
+    model = models.cifar_resnet_tiny(layout="NHWC", width=width)
+    g = optimize(trace(model, Tensor.randn(shape, layout="NHWC")))
+    rnd = lambda: array("f", [R.gauss(0, 1) for _ in range(prod(shape))])  # noqa: E731
+    ranges = collect_ranges(g, [{g.inputs[0]: (rnd(), shape)} for _ in range(n_calib)])
+    return quantize(g, ranges, per_channel=True), shape
+
+
+def test_traced_residual_model_c_matches_sim(tmp_path):
+    """End-to-end on a real traced model with skip connections: emitted C == quant.sim, bit for bit."""
+    from mcugrad.quant import quantize_input, run_int8
+
+    gq, shape = _resnet_int8()
+    adds = [n for n in gq.nodes if n.op == "add"]
+    assert len(adds) == 3 and all(n.attrs["has_relu"] for n in adds), [n.op for n in gq.nodes]
+
+    files = emit(gq, model_name="cifar_resnet_tiny_randinit")
+    assert "mg_add_s8" in _strip_comments(files["model.c"])  # the add kernel really is executed
+    lib = compile_and_load(files, str(tmp_path))  # cc -std=c99 -Wall -Wextra -pedantic -Werror
+    q = gq.values[gq.inputs[0]].quant
+    xs = [quantize_input(array("f", [R.gauss(0, 1) for _ in range(prod(shape))]),
+                         q["scale"][0], q["zero_point"][0]) for _ in range(50)]
+
+    # int8ops.load_c() and the pure-Python int8ops are proven equal byte for byte in
+    # test_int8_kernels.py / test_quant.py, so the 50-input sweep uses the fast one and only
+    # a few inputs go through the (much slower) pure-Python simulator.
+    c_ops = int8ops.load_c()
+    out = [run_c(lib, x) for x in xs]
+    assert out == [run_int8(gq, {gq.inputs[0]: (x, shape)}, ops=c_ops)[gq.outputs[0]] for x in xs]
+    assert out[:3] == [run_int8(gq, {gq.inputs[0]: (x, shape)})[gq.outputs[0]] for x in xs[:3]]
+    assert len({bytes(o) for o in out}) > 1
+
+    code = _strip_comments(files["model.c"])
+    for bad in ("malloc", "float", "double", "math.h"):
+        assert bad not in code, bad
+    _, p, _ = plan_graph(gq)
+    assert f"#define MODEL_ARENA_BYTES  {p.peak}" in files["model.h"]

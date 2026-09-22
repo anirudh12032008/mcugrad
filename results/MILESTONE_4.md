@@ -142,3 +142,54 @@ because the graph input and the `fc` output are caller-owned. The memory-map fig
 `results/figures/` were regenerated and now carry real value names (`relu`, `maxpool2d_1`, ...)
 instead of `buf0..buf5`. `no_planner` is what `results/ABLATIONS.md` quotes for the planner-off
 column.
+---
+
+## Residual model, added later
+
+M4 predicted that "the gap between greedy/best-fit/hill-climb should widen once the IR has real
+branchy graphs (e.g. residual/skip connections)". `mcugrad.models.cifar_resnet_tiny` (added
+after M6: stem conv + three residual blocks, 78,042 params, NHWC, batch 1) is that graph, and
+the prediction did **not** hold. Its buffers are not hand-derived: `bench/bench_planner.py`
+traces the model, runs the pass pipeline, and takes the arena buffers straight from
+`mcugrad.codegen.emit.build_buffers` (int8, so 1 byte/element).
+
+```
+== cifar_resnet_tiny (13 buffers) ==
+strategy      peak bytes   % over LB
+no_planner        114752      133.5%
+best_fit           49152        0.0%
+greedy             49152        0.0%
+hill_climb         49152        0.0%
+lower_bound        49152        0.0%
+```
+
+Each residual block does keep three buffers concurrently live (the skip, the block's first conv
+output, and the block's second conv output) instead of the two a straight chain keeps — but at
+the peak (op 3, the first block's add) the three live buffers are 16384 + 16384 + 16384 B, and
+every activation in the net is a power-of-two multiple of the 16-byte alignment. They tile the
+arena exactly, so all three strategies still land on the liveness lower bound. Fragmentation,
+not concurrency, is what separates the strategies, and none of the three target networks has
+any. What the residual model does buy is the `no_planner` contrast: one dedicated buffer per
+tensor costs 114,752 B, so planning saves **2.33x** here versus 1.60x on `mnist_cnn` and 3.41x
+on `cifar_mobilenet`.
+
+`tests/test_planner.py::test_strategies_can_differ` pins two hand-built lifetime sets that do
+separate the strategies, so the claim that they are distinct algorithms stays tested:
+
+| set | greedy | best_fit | hill_climb | lower bound |
+|---|---|---|---|---|
+| 9-buffer adversarial | 2096 | 2272 | 1488 | 1488 |
+| 3-block skip-connection shape, non-power-of-two sizes | 1520 | 1520 | 1184 | 1184 |
+
+Diagrams: [`memmap_cifar_resnet_tiny_hill_climb.svg`](figures/memmap_cifar_resnet_tiny_hill_climb.svg),
+[`memmap_cifar_resnet_tiny_greedy.svg`](figures/memmap_cifar_resnet_tiny_greedy.svg) (identical,
+as the table above implies). Raw numbers: [`results/planner.csv`](planner.csv), which now also
+carries the `no_planner` row for every model (schema: [`schema.md`](schema.md#plannercsv)).
+
+The model is random-init ("randinit") everywhere it appears — there is no CIFAR-10 training run
+for it, and no accuracy is reported. What it is used for is compiler coverage:
+`tests/test_codegen.py::test_traced_residual_model_c_matches_sim` takes it through
+trace -> passes -> calibrate -> quantize -> emit -> `cc -std=c99 -Wall -Wextra -pedantic -Werror`
+and checks the generated C against `mcugrad.quant.sim` byte for byte on 50 random inputs. Its
+three residual `add` nodes are the first `mg_add_s8` calls in generated C that come from a real
+traced model rather than a hand-built test graph.
