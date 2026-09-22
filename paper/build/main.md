@@ -257,16 +257,18 @@ symbol (Sec. [codegen]).
 with per-board hooks. The model and its test set are compiled into flash as `const`
 arrays emitted by the compiler (`testset.c`); the board runs one untimed warm-up
 inference to populate the XIP cache, then times `model_run` on each of the n
-images, checks the argmax against the stored label, and prints the summary as
+images in five passes over the test set (compile-time `BENCH_RUNS`), checks the
+argmax against the stored label on the first pass, and prints the summary as
 `MCUGRAD_RESULT key=value` lines over USB-CDC/UART. `firmware/parse_uart.py`
 turns a captured log into one row of `results/device.csv`.
 
-**Measurement.** Latency is the median over the n timed inferences of a single
-boot. MLPerf Tiny's protocol, five independent runs each of at least ten seconds with the
-median reported [banbury2021mlperftiny,mlperftinyrules], and the usual advice to
-report spread alongside the median [hoefler2015scientific], are not yet followed: the
-firmware prints min, mean and max, but only the median is recorded, and the multi-boot
-protocol will be adopted when a board is attached. On the ESP32-S3 cycles come from the
+**Measurement.** Latency follows MLPerf Tiny's
+protocol [banbury2021mlperftiny,mlperftinyrules]: each pass over the n images yields a
+per-image median, and the reported figure is the median of the five per-pass medians, all
+within one boot; the five per-pass medians are logged so the spread can be
+reported [hoefler2015scientific], along with the per-image min, mean and max of the
+last pass. MLPerf Tiny's minimum of ten seconds per run is not enforced by the harness;
+whether a pass reaches it depends on n and the board. On the ESP32-S3 cycles come from the
 Xtensa `ccount` register and microseconds from `esp_timer`. The Cortex-M0+
 has no DWT, so on the RP2040 "cycles" are the 1 MHz hardware timer multiplied by the
 clock in MHz and have 125-cycle granularity; `us_median` is the primary latency
@@ -332,7 +334,7 @@ tightened to it is the one whose static RAM should be compared.
 
 }
 
-**On-device latency and accuracy, int8 (fusion and planner on). Latency is the median over n inferences of one boot.**
+**On-device latency and accuracy, int8 (fusion and planner on). Latency is the median of five per-pass medians over n inferences, one boot.**
 
 | rp2040 | mcugrad | cifar_mobilenet_randinit | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
 | - | - | - | - | - | - | - | - |
@@ -349,8 +351,8 @@ tightened to it is the one whose static RAM should be compared.
 | - | - | - | - | - | - | - |
 | rp2040 | mcugrad | mnist_cnn | 8 | 23 | PENDING DEVICE | 818 |
 | esp32s3 | mcugrad | cifar_mobilenet | 20 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | mcugrad | cifar_mobilenet_randinit | 20 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | mcugrad | mnist_cnn | 8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | mcugrad | cifar_mobilenet_randinit | 20 | 35 | PENDING DEVICE | 836 |
+| esp32s3 | mcugrad | mnist_cnn | 8 | 29 | PENDING DEVICE | 966 |
 
 }
 
@@ -584,8 +586,8 @@ editing.
 | - | - | - | - | - | - | - |
 | rp2040 | mnist_cnn | on | on | PENDING DEVICE | 8 | 818 |
 | esp32s3 | cifar_mobilenet | on | on | PENDING DEVICE | 20 | PENDING DEVICE |
-| esp32s3 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | PENDING DEVICE |
-| esp32s3 | mnist_cnn | on | on | PENDING DEVICE | 8 | PENDING DEVICE |
+| esp32s3 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 836 |
+| esp32s3 | mnist_cnn | on | on | PENDING DEVICE | 8 | 966 |
 
 }
 
@@ -630,8 +632,9 @@ measured. All on-device rows are PENDING and the ESP32-S3 has not been linked. T
 cross-check against TFLM exposed a last-bit disagreement in the requantization multipliers
 of `cifar_mobilenet` that has been diagnosed but not yet fixed.
 
-**Threats to validity.** Internal: the latency protocol is one boot and one median,
-short of MLPerf Tiny's five runs [banbury2021mlperftiny], and the TFLM arena capacity
+**Threats to validity.** Internal: the five latency passes share one boot and one
+build, so they capture run-to-run but not boot-to-boot or build-to-build
+variation [banbury2021mlperftiny], and the TFLM arena capacity
 on the board is inferred from a host measurement. Construct: model-only flash is derived by
 subtracting test-set bytes from the ELF rather than read from a linker map per symbol, and
 "bit-exact" is defined against mcugrad's own simulator, with TFLM as the only external

@@ -154,6 +154,23 @@ def numbers(q, p, h, t) -> None:
         mk = "".join(w.capitalize() for w in run.replace("-", "_").split("_"))
         m[f"Train{mk}BestVal"] = f"{100 * v:.2f}"
         m[f"Train{mk}Epochs"] = str(max(int(r["epoch"]) for r in t if r["run"] == run))
+    # Across seeds of one (dataset, model): mean and sample std of best val acc, if >= 2 seeds.
+    by_model: dict[tuple[str, str], dict[str, float]] = {}
+    for r in t or []:
+        d = by_model.setdefault((r["dataset"], r["model"]), {})
+        d[r["seed"]] = max(d.get(r["seed"], 0.0), float(r["val_acc"]))
+    for (_ds, model), seeds in by_model.items():
+        if len(seeds) < 2:
+            continue
+        vals = list(seeds.values())
+        mean = sum(vals) / len(vals)
+        std = (sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)) ** 0.5
+        mk = "".join(w.capitalize() for w in model.split("_"))
+        m[f"Seeds{mk}N"] = str(len(vals))
+        m[f"Seeds{mk}BestValMean"] = f"{100 * mean:.2f}"
+        m[f"Seeds{mk}BestValStd"] = f"{100 * std:.2f}"
+        m[f"Seeds{mk}BestValMin"] = f"{100 * min(vals):.2f}"
+        m[f"Seeds{mk}BestValMax"] = f"{100 * max(vals):.2f}"
     try:
         from mcugrad.models import cifar_mobilenet, mnist_cnn, param_count
         m["ParamsMnistCnn"] = f"{param_count(mnist_cnn()):,}"
