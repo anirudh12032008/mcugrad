@@ -7,3 +7,10 @@ __pycache__/
 data/*
 !data/.gitignore
 firmware/generated/*/host_build/
+firmware/rp2040/build*/
+firmware/esp32s3/build*/
+firmware/tflm/rp2040/build*/
+firmware/tflm/esp32s3/build*/
+firmware/tflm/esp32s3/managed_components/
+firmware/tflm/esp32s3/dependencies.lock
+.claude/worktrees/

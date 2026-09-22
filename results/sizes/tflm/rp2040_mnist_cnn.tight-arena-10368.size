@@ -1,0 +1,31 @@
+firmware/tflm/rp2040/build-mnist_cnn-tight/mcugrad_tflm_bench.elf  :
+section                  size        addr
+.boot2                    256   268435456
+.text                  139508   268435712
+.rodata                815312   268575232
+.binary_info               44   269390544
+.ram_vector_table         192   536870912
+.uninitialized_data         0   536871104
+.data                    6248   536871104
+.tdata                      0   536877352
+.tbss                       0   536877352
+.bss                    22720   536877360
+.heap                    2048   536900080
+.scratch_x                  0   537133056
+.scratch_y                  0   537137152
+.stack1_dummy            4096   537133056
+.stack_dummy             4096   537137152
+.ARM.attributes            40           0
+.comment                   70           0
+.debug_info           4041770           0
+.debug_abbrev          144738           0
+.debug_loclists        552737           0
+.debug_aranges          12312           0
+.debug_rnglists         61417           0
+.debug_line            491433           0
+.debug_str             860675           0
+.debug_frame            33372           0
+.debug_line_str          1095           0
+Total                 7194179
+
+

@@ -1,0 +1,11 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Note: if you have increased the bootloader size, make sure to update the offsets to avoid overlap
+#
+# mcugrad/TFLM ESP32-S3 shared layout (results/notes/esp32s3_build.md): a 3 MB factory
+# partition so the cifar_mobilenet TFLM build (1,597,120 B at TESTSET_N 400) fits alongside
+# the mcugrad build of the same model/test set. Requires a flash module >= 4 MB
+# (CONFIG_ESPTOOLPY_FLASHSIZE_4MB below); the default SINGLE_APP_LARGE table (1,536,000 B)
+# assumes a 2 MB module and is too small for the TFLM link.
+nvs,      data, nvs,     ,        0x6000,
+phy_init, data, phy,     ,        0x1000,
+factory,  app,  factory, 0x10000, 0x300000,

@@ -1,0 +1,40 @@
+build-cifar_mobilenet/mcugrad_tflm_bench.elf  :
+section                   size         addr
+.rtc.text                    0   1611653120
+.rtc.force_fast              0   1611653120
+.rtc_noinit                  0   1342177280
+.rtc.force_slow             32   1342177280
+.rtc_reserved               24   1611661288
+.iram0.vectors            1028   1077362688
+.iram0.text              54535   1077363716
+.dram0.dummy             39424   1070104576
+.dram0.data              11812   1070144000
+.noinit                      0   1070155812
+.dram0.bss              103896   1070155824
+.flash.text             175184   1107296288
+.flash_rodata_dummy     196608   1006632992
+.flash.appdesc             256   1006829600
+.flash.rodata          1354156   1006829856
+.ext_ram.dummy         1572832   1006632992
+.iram0.text_end            245   1077418251
+.iram0.data                  0   1077418496
+.iram0.bss                   0   1077418496
+.dram0.heap_start            0   1070259720
+.debug_aranges           28160            0
+.debug_info            5808130            0
+.debug_abbrev           297575            0
+.debug_line            1560845            0
+.debug_frame             65908            0
+.debug_str             1160328            0
+.debug_loc             1010324            0
+.debug_ranges           149672            0
+.debug_line_str           6183            0
+.debug_loclists          40451            0
+.debug_rnglists           1633            0
+.comment                    84            0
+.xtensa.info                56            0
+.xt.prop                   996            0
+.xt.lit                      8            0
+Total                 13640385
+
+

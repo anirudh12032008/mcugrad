@@ -1,0 +1,38 @@
+build-cifar_mobilenet_randinit/mcugrad_bench.elf  :
+section                  size         addr
+.rtc.text                   0   1611653120
+.rtc.force_fast             0   1611653120
+.rtc_noinit                 0   1342177280
+.rtc.force_slow            32   1342177280
+.rtc_reserved              24   1611661288
+.iram0.vectors           1028   1077362688
+.iram0.text             54451   1077363716
+.dram0.dummy            39168   1070104576
+.dram0.data             11796   1070143744
+.noinit                     0   1070155540
+.dram0.bss              24400   1070155552
+.flash.text             85500   1107296288
+.flash_rodata_dummy    131072   1006632992
+.flash.appdesc            256   1006764064
+.flash.rodata          703788   1006764320
+.ext_ram.dummy         851936   1006632992
+.iram0.text_end            73   1077418167
+.iram0.data                 0   1077418240
+.iram0.bss                  0   1077418240
+.dram0.heap_start           0   1070179952
+.debug_aranges          22368            0
+.debug_info           1721856            0
+.debug_abbrev          186219            0
+.debug_line           1027591            0
+.debug_frame            53160            0
+.debug_str             224166            0
+.debug_loc             438714            0
+.debug_ranges           70152            0
+.debug_line_str          5925            0
+.debug_loclists         39668            0
+.debug_rnglists          1533            0
+.comment                   84            0
+.xtensa.info               56            0
+Total                 5695016
+
+

@@ -28,8 +28,12 @@ python3 ../parse_uart.py --selftest
 
 ## RP2040 (Raspberry Pi Pico)
 
-Needs `arm-none-eabi-gcc`, cmake, and pico-sdk (`export PICO_SDK_PATH=~/pico-sdk`, or
-`-DPICO_SDK_FETCH_FROM_GIT=1`).
+Needs `arm-none-eabi-gcc` **with newlib**, cmake, and pico-sdk
+(`export PICO_SDK_PATH=~/pico-sdk`, or `-DPICO_SDK_FETCH_FROM_GIT=1`).
+Homebrew's `arm-none-eabi-gcc` has no newlib (`cannot read spec file 'nosys.specs'`) — use Arm's
+own release (`brew install --cask gcc-arm-embedded`, or the tarball; see `results/MILESTONE_7.md`).
+`pico_add_extra_outputs()` fetches and builds picotool; to use an installed one instead add
+`-Dpicotool_DIR=<prefix>/lib/cmake/picotool`.
 
 ```
 cd firmware/rp2040
@@ -50,6 +54,23 @@ Cycles on RP2040 are derived from the 1 MHz timer x 125 (Cortex-M0+ has no DWT),
 
 Needs ESP-IDF v5.x (`. ~/esp/esp-idf/export.sh`).
 
+**Requires a flash module >= 4 MB** (e.g. ESP32-S3-DevKitC-1; not the base 2 MB module some
+minimal boards ship). `firmware/esp32s3/partitions.csv` replaces IDF's default
+`SINGLE_APP_LARGE` table with a single 3 MB `factory` app partition so the TFLM baseline build
+of `cifar_mobilenet` (`firmware/tflm/esp32s3/`, same partition table) fits alongside the
+mcugrad build of the same model and test set — see `results/notes/esp32s3_build.md`:
+
+| Name | Type | SubType | Offset | Size |
+|---|---|---|---|---|
+| `nvs` | data | nvs | 0x9000 (auto) | 0x6000 |
+| `phy_init` | data | phy | 0xf000 (auto) | 0x1000 |
+| `factory` | app | factory | 0x10000 | 0x300000 (3 MB) |
+
+`sdkconfig.defaults` selects it (`CONFIG_PARTITION_TABLE_CUSTOM=y`,
+`CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"`) and sets
+`CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y` to match. `firmware/tflm/esp32s3/` uses the identical
+`partitions.csv`, so both benchmarks are measured against the same layout.
+
 ```
 cd firmware/esp32s3
 idf.py set-target esp32s3
@@ -59,6 +80,10 @@ idf.py -p /dev/tty.usbmodem* monitor | tee esp32s3_<model>.log     # Ctrl-] to q
 idf.py size            # if the log says flash_bytes=SEE_IDF_SIZE, paste "Total image size" from here
 ```
 
+A build dir created before this partition table landed must be deleted (or `idf.py fullclean`)
+before rebuilding — sdkconfig changes like `CONFIG_PARTITION_TABLE_CUSTOM` don't apply to a
+build dir that was already configured.
+
 ## Collecting the number
 
 ```
@@ -66,9 +91,20 @@ python3 firmware/parse_uart.py rp2040_<model>.log
 ```
 prints a header and one CSV row:
 `board,model,quant,n,acc,cycles_median,us_median,arena,static_ram,flash,stack`.
+`cycles_median`/`us_median` are the median over `BENCH_RUNS` (default 5, `-DBENCH_RUNS=N`) passes
+of each pass's per-image median; the per-pass values are printed as `*_run_medians`.
 Paste back the row (and the last ~25 lines of the raw log, from `MCUGRAD_BEGIN` to
-`MCUGRAD_DONE`, plus `idf.py size` output for ESP32 when flash is `SEE_IDF_SIZE`); the row goes
-into `results/m7_device.csv`.
+`MCUGRAD_DONE`, plus `idf.py size` output for ESP32 when flash is `SEE_IDF_SIZE`).
+
+`results/device.csv` (schema in `results/schema.md`) is not written from that row by hand:
+save the log as `results/logs/device/<board>_<model>.log` and the cross compiler's
+`size -A <elf>` output as `results/sizes/<board>_<model>.size`, then run
+
+```
+python3 bench/collect_static.py      # merges both into results/device.csv
+```
+which fills `flash_bytes`/`static_ram_bytes` from the ELF, the timing/accuracy cells from the
+log, and writes `PENDING DEVICE` for whatever is missing.
 
 ## Output keys
 
@@ -82,3 +118,8 @@ into `results/m7_device.csv`.
 | `static_ram_bytes` | `.data + .bss` from linker symbols (includes the arena and stdio buffers) |
 | `flash_bytes` | RP2040: `__flash_binary_end - __flash_binary_start`; ESP32: running app image length |
 | `heap_free_bytes` | ESP32 only, informational |
+| `runtime` | `firmware/tflm/` only (`tflm`); the mcugrad loop does not print it |
+| `arena_capacity_bytes` | `firmware/tflm/` only: the static `TFLM_ARENA_BYTES` buffer, of which `arena_bytes` was used |
+
+`firmware/tflm/common/tflm_main.cc` (M8) prints the same keys in the same order plus those two,
+so `parse_uart.py` and `bench/collect_{static,tflm_static}.py` read both runtimes unchanged.
