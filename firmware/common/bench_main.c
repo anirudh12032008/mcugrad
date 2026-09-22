@@ -7,10 +7,17 @@
 #include "testset_api.h"
 
 #define STACK_PATTERN 0xA5A5A5A5u
+/* MLPerf Tiny-style protocol: the whole test set is timed BENCH_RUNS times and the reported
+ * median is the median over runs of each run's per-image median (see results/schema.md). */
+#ifndef BENCH_RUNS
+#define BENCH_RUNS 5
+#endif
 
 static uint32_t s_cycles[TESTSET_N];
 static uint32_t s_us[TESTSET_N];
 static int8_t   s_out[MODEL_OUTPUT_BYTES];
+static uint32_t s_run_med_cycles[BENCH_RUNS];
+static uint32_t s_run_med_us[BENCH_RUNS];
 
 void bench_stack_paint(void *lo, void *hi)
 {
@@ -31,17 +38,33 @@ static int cmp_u32(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static void stats(const char *key, uint32_t *v, int n)
+static uint32_t median_sorted(const uint32_t *v, int n)
+{
+    return (n & 1) ? v[n / 2] : (uint32_t)(((uint64_t)v[n / 2 - 1] + v[n / 2]) / 2);
+}
+
+/* Sorts v in place (order no longer needed) and returns its median. */
+static uint32_t sort_median(uint32_t *v, int n)
+{
+    qsort(v, (size_t)n, sizeof v[0], cmp_u32);
+    return median_sorted(v, n);
+}
+
+/* Per-image spread within the last run (whose median completes run_med[]), then the
+ * median over runs of the per-run medians. Sorts last[] and run_med[] in place. */
+static void stats(const char *key, uint32_t *last, int n, uint32_t *run_med, int runs)
 {
     uint64_t sum = 0;
     int i;
-    for (i = 0; i < n; i++) sum += v[i];
-    qsort(v, (size_t)n, sizeof v[0], cmp_u32);   /* sorts in place; order no longer needed */
-    bench_print("MCUGRAD_RESULT %s_min=%lu\n",    key, (unsigned long)v[0]);
-    bench_print("MCUGRAD_RESULT %s_median=%lu\n", key,
-                (unsigned long)((n & 1) ? v[n / 2] : (uint32_t)(((uint64_t)v[n / 2 - 1] + v[n / 2]) / 2)));
-    bench_print("MCUGRAD_RESULT %s_mean=%lu\n",   key, (unsigned long)(sum / (uint64_t)n));
-    bench_print("MCUGRAD_RESULT %s_max=%lu\n",    key, (unsigned long)v[n - 1]);
+    for (i = 0; i < n; i++) sum += last[i];
+    run_med[runs - 1] = sort_median(last, n);
+    bench_print("MCUGRAD_RESULT %s_min=%lu\n",  key, (unsigned long)last[0]);
+    bench_print("MCUGRAD_RESULT %s_mean=%lu\n", key, (unsigned long)(sum / (uint64_t)n));
+    bench_print("MCUGRAD_RESULT %s_max=%lu\n",  key, (unsigned long)last[n - 1]);
+    bench_print("MCUGRAD_RESULT %s_run_medians=", key);
+    for (i = 0; i < runs; i++) bench_print("%s%lu", i ? "," : "", (unsigned long)run_med[i]);
+    bench_print("\n");
+    bench_print("MCUGRAD_RESULT %s_median=%lu\n", key, (unsigned long)sort_median(run_med, runs));
 }
 
 static int argmax8(const int8_t *v, int n)
@@ -53,7 +76,7 @@ static int argmax8(const int8_t *v, int n)
 
 void mcugrad_bench_run(void)
 {
-    int i, correct = 0;
+    int i, r, correct = 0;
 
     bench_print("MCUGRAD_BEGIN\n");
     bench_print("MCUGRAD_RESULT board=%s\n", BENCH_BOARD);
@@ -63,17 +86,23 @@ void mcugrad_bench_run(void)
 
     model_run(testset_images[0], s_out);   /* warm-up (XIP cache), untimed */
 
-    for (i = 0; i < TESTSET_N; i++) {
-        uint32_t c0 = bench_cycles();
-        uint64_t t0 = bench_micros();
-        model_run(testset_images[i], s_out);
-        uint64_t t1 = bench_micros();
-        uint32_t c1 = bench_cycles();
-        s_cycles[i] = c1 - c0;                 /* mod 2^32 on purpose */
-        s_us[i]     = (uint32_t)(t1 - t0);
-        if (argmax8(s_out, MODEL_OUTPUT_BYTES) == (int)testset_labels[i]) correct++;
+    for (r = 0; r < BENCH_RUNS; r++) {
+        for (i = 0; i < TESTSET_N; i++) {
+            uint32_t c0 = bench_cycles();
+            uint64_t t0 = bench_micros();
+            model_run(testset_images[i], s_out);
+            uint64_t t1 = bench_micros();
+            uint32_t c1 = bench_cycles();
+            s_cycles[i] = c1 - c0;                 /* mod 2^32 on purpose */
+            s_us[i]     = (uint32_t)(t1 - t0);
+            if (r == 0 && argmax8(s_out, MODEL_OUTPUT_BYTES) == (int)testset_labels[i]) correct++;
+        }
+        if (r < BENCH_RUNS - 1) {                  /* last run's arrays stay unsorted for stats() */
+            s_run_med_cycles[r] = sort_median(s_cycles, TESTSET_N);
+            s_run_med_us[r]     = sort_median(s_us, TESTSET_N);
+        }
     }
-
+    bench_print("MCUGRAD_RESULT runs=%d\n", BENCH_RUNS);
     bench_print("MCUGRAD_RESULT n_images=%d\n", TESTSET_N);
     bench_print("MCUGRAD_RESULT correct=%d\n", correct);
     /* integer 4-decimal accuracy: avoids float printf on targets where it is stubbed */
@@ -81,8 +110,8 @@ void mcugrad_bench_run(void)
         unsigned long acc = (unsigned long)correct * 10000ul / (unsigned long)TESTSET_N;
         bench_print("MCUGRAD_RESULT accuracy=%lu.%04lu\n", acc / 10000, acc % 10000);
     }
-    stats("cycles", s_cycles, TESTSET_N);
-    stats("us", s_us, TESTSET_N);
+    stats("cycles", s_cycles, TESTSET_N, s_run_med_cycles, BENCH_RUNS);
+    stats("us", s_us, TESTSET_N, s_run_med_us, BENCH_RUNS);
     bench_print("MCUGRAD_RESULT arena_bytes=%d\n", MODEL_ARENA_BYTES);
     bench_print("MCUGRAD_RESULT stack_high_water_bytes=%lu\n", (unsigned long)bench_stack_high_water_bytes());
     bench_print("MCUGRAD_RESULT static_ram_bytes=%lu\n", (unsigned long)bench_static_ram_bytes());
