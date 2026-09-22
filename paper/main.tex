@@ -380,8 +380,8 @@ includes the embedded test set; model-only flash is given in the text.}
 
 \begin{table}[t]
 \centering\caption{Post-training int8 quantization accuracy (bit-exact simulator). MNIST:
-full \QuantTestN-image test set; CIFAR-10: the first \BitexactCifarMobilenetN\ test images,
-the subset also used for bit-exactness. Single seed; no confidence intervals.}
+full \QuantTestN-image test set; CIFAR-10: full \QuantTestN-image test set. Single seed; no
+confidence intervals.}
 \label{tab:quant}
 \resizebox{\columnwidth}{!}{\input{tables/quant_accuracy}}
 \end{table}
@@ -485,19 +485,18 @@ per-tensor weights give \QuantIntPerTensorAcc\%. Both differ from fp32 by a sing
 image, in opposite directions, consistent with Krishnamoorthi's observation that 8-bit
 activations and weights are close to lossless on networks without extreme per-channel range
 variation~\cite{krishnamoorthi2018quantizing}. On the trained \texttt{cifar\_mobilenet},
-evaluated on the first \BitexactCifarMobilenetN\ test images, the subset the bit-exactness
-test also uses (the pure-Python fp32 reference is about a second per image and the
-per-layer sweep needs a full pass per layer and scheme, so the full test set does not fit
-the compute budget; \texttt{results/MILESTONE\_5.md} records the timing), per-channel weights give
+evaluated on the full \QuantTestN-image CIFAR-10 test set (the fp32 reference runs on the
+C kernels, so the per-layer sweep takes minutes rather than hours), per-channel weights give
 \QuantCifarMobilenetIntPerChannelAcc\% against \QuantCifarMobilenetFpAcc\% in fp32 and
-per-tensor weights \QuantCifarMobilenetIntPerTensorAcc\%. The literature predicts the
+per-tensor weights \QuantCifarMobilenetIntPerTensorAcc\%, both a few tenths of a point below
+fp32 and within a binomial standard error of each other. The literature predicts the
 opposite ordering: per-tensor weights collapse ImageNet MobileNets because
 BatchNorm-folded depthwise kernels have channel ranges spanning orders of
 magnitude~\cite{krishnamoorthi2018quantizing, sheng2018quantfriendly}. This checkpoint
 cannot see that effect: it is 16--128 channels wide, trained for
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs on CIFAR-10 with plain ReLU, and the comparison
-is one seed on a subset whose binomial standard error exceeds every difference in the
-table. We therefore make no
+is one seed, with every difference in the table inside the binomial standard error of a
+\QuantTestN-image estimate. We therefore make no
 general claim that per-tensor weights are free; on this checkpoint, within single-seed
 binomial noise, the two granularities are indistinguishable. Fig.~\ref{fig:quant}
 attributes the drop per layer by rounding only that layer's weights through int8 while
@@ -659,9 +658,8 @@ separated. EON~\cite{hymel2022edgeimpulse}, MicroFlow~\cite{carnelos2024microflo
 CMSIS-NN-optimised code generators are not compared against; TFLM is the only baseline.
 The workloads are two custom networks, not MLPerf Tiny's~\cite{banbury2021mlperftiny}.
 The quantization and bit-exactness results use the seed-0 checkpoints; only
-\texttt{mnist\_cnn} has a measured seed spread, the CIFAR-10 int8 accuracy is on a
-\BitexactCifarMobilenetN-image subset, and no confidence intervals are reported, so
-differences of a few test images are not significant. Calibration is global min/max only;
+\texttt{mnist\_cnn} has a measured seed spread, and no confidence intervals are reported,
+so differences of a few tenths of a point are not significant. Calibration is global min/max only;
 clipping, percentile or entropy range setting~\cite{migacz2017tensorrt,wu2020integer,
 banner2019post}, cross-layer equalisation and bias correction~\cite{nagel2019dfq}, and
 AdaRound~\cite{nagel2020adaround} are the standard next steps if a larger model shows a

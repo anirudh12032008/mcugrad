@@ -262,3 +262,22 @@ reproduced every row of `results/quant.csv` byte for byte (`git diff --quiet res
 C vs Python fp32 logits differ only in rounding order (max abs 7.6e-6 on mnist, 4.8e-6 on
 cifar; `tests/test_interp_c.py`), which moved no accuracy cell. A full 10k CIFAR-10 run is now
 `--n 10000` in a few minutes.
+
+## Full 10k CIFAR-10 run (added 2026-09-22, code at ed01109)
+
+`python3 bench/bench_quant.py --model cifar_mobilenet --n 10000 --calib 512 --batch 50`
+(242 s wall on the C-kernel fp32 path; log `results/logs/quant_cifar10k.stdout`). The
+`cifar_mobilenet` rows in `results/quant.csv` are now this run, n=10000 for every row (the
+CSV schema does not carry n); the n=1000 rows they replace are in the table above. The
+`mnist_cnn` rows are unchanged (n=10000 as before).
+
+| scheme | fp32 acc (10k) | int8 acc (10k) | drop |
+|---|---|---|---|
+| per_channel | 83.34% | 83.08% | 0.26 pp |
+| per_tensor | 83.34% | 83.21% | 0.13 pp |
+
+Binomial standard error at n=10000, p=0.83 is 0.38 pp, so the two schemes are still
+indistinguishable, and the per-tensor >= per-channel ordering from the n=1000 slice persists.
+Per-layer weight-only sensitivity: largest |drop| in either scheme is 0.15 pp (`relu_10`,
+per_channel); signs mixed; no depthwise layer stands out. Same reading as the n=1000 slice,
+now with a third of the noise.

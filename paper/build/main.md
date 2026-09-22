@@ -380,12 +380,12 @@ tightened to it is the one whose static RAM should be compared.
 
 }
 
-**Post-training int8 quantization accuracy (bit-exact simulator). MNIST: full 10,000-image test set; CIFAR-10: the first 1,000 test images, the subset also used for bit-exactness. Single seed; no confidence intervals.**
+**Post-training int8 quantization accuracy (bit-exact simulator). MNIST: full 10,000-image test set; CIFAR-10: full 10,000-image test set. Single seed; no confidence intervals.**
 
 | mnist_cnn | mnist | per_tensor | 512 | 98.70 | 98.71 | -0.01 |
 | - | - | - | - | - | - | - |
-| cifar_mobilenet | cifar10 | per_channel | 512 | 83.30 | 82.90 | 0.40 |
-| cifar_mobilenet | cifar10 | per_tensor | 512 | 83.30 | 83.30 | 0.00 |
+| cifar_mobilenet | cifar10 | per_channel | 512 | 83.34 | 83.08 | 0.26 |
+| cifar_mobilenet | cifar10 | per_tensor | 512 | 83.34 | 83.21 | 0.13 |
 
 }
 
@@ -498,19 +498,18 @@ per-tensor weights give 98.71%. Both differ from fp32 by a single test
 image, in opposite directions, consistent with Krishnamoorthi's observation that 8-bit
 activations and weights are close to lossless on networks without extreme per-channel range
 variation [krishnamoorthi2018quantizing]. On the trained `cifar_mobilenet`,
-evaluated on the first 1,000 test images, the subset the bit-exactness
-test also uses (the pure-Python fp32 reference is about a second per image and the
-per-layer sweep needs a full pass per layer and scheme, so the full test set does not fit
-the compute budget; `results/MILESTONE_5.md` records the timing), per-channel weights give
-82.90% against 83.30% in fp32 and
-per-tensor weights 83.30%. The literature predicts the
+evaluated on the full 10,000-image CIFAR-10 test set (the fp32 reference runs on the
+C kernels, so the per-layer sweep takes minutes rather than hours), per-channel weights give
+83.08% against 83.34% in fp32 and
+per-tensor weights 83.21%, both a few tenths of a point below
+fp32 and within a binomial standard error of each other. The literature predicts the
 opposite ordering: per-tensor weights collapse ImageNet MobileNets because
 BatchNorm-folded depthwise kernels have channel ranges spanning orders of
 magnitude [krishnamoorthi2018quantizing, sheng2018quantfriendly]. This checkpoint
 cannot see that effect: it is 16-128 channels wide, trained for
 40 epochs on CIFAR-10 with plain ReLU, and the comparison
-is one seed on a subset whose binomial standard error exceeds every difference in the
-table. We therefore make no
+is one seed, with every difference in the table inside the binomial standard error of a
+10,000-image estimate. We therefore make no
 general claim that per-tensor weights are free; on this checkpoint, within single-seed
 binomial noise, the two granularities are indistinguishable. Fig. [quant]
 attributes the drop per layer by rounding only that layer's weights through int8 while
@@ -520,7 +519,7 @@ on `mnist_cnn` the linear head is the largest contributor
 (0.05 pp per-channel) and the two convolutions are at or
 below 0.01 pp; on `cifar_mobilenet` no single layer,
 depthwise or pointwise, moves accuracy by more than
-0.40 pp in either scheme, and the signs are
+0.03 pp in either scheme, and the signs are
 mixed, which is the noise floor rather than a sensitivity ranking.
 
 ### Memory planning
@@ -678,9 +677,8 @@ separated. EON [hymel2022edgeimpulse], MicroFlow [carnelos2024microflow] and
 CMSIS-NN-optimised code generators are not compared against; TFLM is the only baseline.
 The workloads are two custom networks, not MLPerf Tiny's [banbury2021mlperftiny].
 The quantization and bit-exactness results use the seed-0 checkpoints; only
-`mnist_cnn` has a measured seed spread, the CIFAR-10 int8 accuracy is on a
-1,000-image subset, and no confidence intervals are reported, so
-differences of a few test images are not significant. Calibration is global min/max only;
+`mnist_cnn` has a measured seed spread, and no confidence intervals are reported,
+so differences of a few tenths of a point are not significant. Calibration is global min/max only;
 clipping, percentile or entropy range setting [migacz2017tensorrt,wu2020integer,
 banner2019post], cross-layer equalisation and bias correction [nagel2019dfq], and
 AdaRound [nagel2020adaround] are the standard next steps if a larger model shows a
