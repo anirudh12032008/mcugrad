@@ -1,0 +1,26 @@
+\begin{tabular}{llrrrrr}
+\toprule
+Model & Stage & Nodes & Consts & Mismatches & Max rel.\ err & Argmax agree \\
+\midrule
+\texttt{mnist\_cnn} & traced & 11 & 13 & 0 & 0 & 1,000/1,000 \\
+ & fold\_const & 11 & 13 & 0 & 0 & 1,000/1,000 \\
+ & fold\_bn & 11 & 17 & 7,544 & $5.7\times10^{-4}$ & 1,000/1,000 \\
+ & fuse & 6 & 17 & 7,310 & $7.2\times10^{-4}$ & 1,000/1,000 \\
+ & layout & 8 & 19 & 7,310 & $7.2\times10^{-4}$ & 1,000/1,000 \\
+ & dce & 8 & 6 & 7,310 & $7.2\times10^{-4}$ & 1,000/1,000 \\
+\midrule
+\texttt{cifar\_mobilenet} & traced & 43 & 68 & 0 & 0 & 100/100 \\
+ & fold\_const & 43 & 68 & 0 & 0 & 100/100 \\
+ & fold\_bn & 43 & 94 & 896 & $7.6\times10^{-5}$ & 100/100 \\
+ & fuse & 16 & 94 & 909 & $1.4\times10^{-4}$ & 100/100 \\
+ & layout & 16 & 94 & 909 & $1.4\times10^{-4}$ & 100/100 \\
+ & dce & 16 & 28 & 909 & $1.4\times10^{-4}$ & 100/100 \\
+\midrule
+\texttt{cifar\_mobilenet\_randinit} & traced & 43 & 68 & 0 & 0 & 100/100 \\
+ & fold\_const & 43 & 68 & 0 & 0 & 100/100 \\
+ & fold\_bn & 43 & 94 & 812 & $1.8\times10^{-4}$ & 100/100 \\
+ & fuse & 16 & 94 & 812 & $1.8\times10^{-4}$ & 100/100 \\
+ & layout & 16 & 94 & 812 & $1.8\times10^{-4}$ & 100/100 \\
+ & dce & 16 & 28 & 812 & $1.8\times10^{-4}$ & 100/100 \\
+\bottomrule
+\end{tabular}

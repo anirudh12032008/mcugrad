@@ -122,19 +122,25 @@ def numbers(q, p, h, t) -> None:
     without a hand-typed literal. Missing data -> the macro expands to PENDING."""
     m: dict[str, str] = {}
     for r in q or []:
+        # mnist_cnn keeps the unsuffixed macro names main.tex already cites; every other model
+        # gets its own, so a second model in quant.csv cannot silently overwrite MNIST's numbers.
+        mk = "" if r["model"] == "mnist_cnn" else "".join(w.capitalize() for w in r["model"].split("_"))
+        k = "".join(w.capitalize() for w in r["scheme"].split("_"))  # PerChannel / PerTensor
         if r["layer"] == "all":
-            k = "".join(w.capitalize() for w in r["scheme"].split("_"))  # PerChannel / PerTensor
-            m["QuantFpAcc"] = num(r["fp32_acc"], "pct")
-            m[f"QuantInt{k}Acc"] = num(r["int8_acc"], "pct")
-            m["QuantCalibN"] = num(r["calib_n"], "int")
-            m["QuantTestN"] = "10,000"  # full MNIST test set, see results/MILESTONE_5.md
+            m[f"Quant{mk}FpAcc"] = num(r["fp32_acc"], "pct")
+            m[f"Quant{mk}Int{k}Acc"] = num(r["int8_acc"], "pct")
+            m[f"Quant{mk}CalibN"] = num(r["calib_n"], "int")
+            if not mk:
+                m["QuantTestN"] = "10,000"  # full MNIST test set, see results/MILESTONE_5.md
         else:
-            k = "".join(w.capitalize() for w in r["scheme"].split("_"))
-            m[f"QuantLayer{k}{r['layer'].replace('_', '').capitalize()}Drop"] = num(r["per_layer_acc_drop"], "pct")
+            m[f"Quant{mk}Layer{k}{r['layer'].replace('_', '').capitalize()}Drop"] = num(r["per_layer_acc_drop"], "pct")
     for r in p or []:
         mk = "".join(w.capitalize() for w in r["model"].split("_"))
-        m[f"Arena{mk}"] = num(r["peak_bytes"], "int")
-        m[f"Bound{mk}"] = num(r["lower_bound_bytes"], "int")
+        if r["strategy"] == "hill_climb":  # the strategy codegen emits; others would overwrite it
+            m[f"Arena{mk}"] = num(r["peak_bytes"], "int")
+            m[f"Bound{mk}"] = num(r["lower_bound_bytes"], "int")
+        elif r["strategy"] == "no_planner":
+            m[f"ArenaNoPlanner{mk}"] = num(r["peak_bytes"], "int")
     for r in h or []:
         mk = "".join(w.capitalize() for w in r["model"].split("_"))
         m[f"Bitexact{mk}N"] = num(r["n_images"], "int")
@@ -177,3 +183,151 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# --- M3/M7/M8 additions (append-only; the functions above are untouched) --------------------
+
+def sci(s: str) -> str:
+    """max_rel_err -> $a.b\\times10^{-k}$ (1 dp); exact zero prints as 0."""
+    try:
+        v = float(s)
+    except (TypeError, ValueError):
+        return tex(s or "PENDING")
+    if v == 0:
+        return "0"
+    mant, exp = f"{v:.1e}".split("e")
+    return f"${mant}\\times10^{{{int(exp)}}}$"
+
+
+def ir_passes(ir: list[dict[str, str]] | None) -> None:
+    """paper/tables/ir_passes.tex from results/ir.csv: one row per (model, stage)."""
+    rows, last = [], None
+    for r in ir or []:
+        first = r["model"] != last
+        if last is not None and first:
+            rows.append(["\\midrule"])
+        rows.append([f"\\texttt{{{tex(r['model'])}}}" if first else "", tex(r["stage"]),
+                     num(r["n_nodes"], "int"), num(r["n_consts"], "int"),
+                     num(r["bitexact_mismatches"], "int"), sci(r["max_rel_err"]),
+                     f"{num(r['argmax_agree'], 'int')}/{num(r['n_images'], 'int')}"])
+        last = r["model"]
+    header = ["Model", "Stage", "Nodes", "Consts", "Mismatches", "Max rel.\\ err", "Argmax agree"]
+    if not rows:
+        rows = [["PENDING"] + [""] * (len(header) - 1)]
+    lines = ["\\begin{tabular}{llrrrrr}", "\\toprule", " & ".join(header) + r" \\", "\\midrule"]
+    lines += [r[0] if len(r) == 1 else " & ".join(r) + r" \\" for r in rows]
+    lines += ["\\bottomrule", "\\end{tabular}", ""]
+    out = TABLES / "ir_passes.tex"
+    out.write_text("\n".join(lines))
+    print(f"wrote {out} ({len(rows)} rows)")
+
+
+def camel(s: str) -> str:
+    return "".join(w.capitalize() for w in s.replace("-", "_").split("_"))
+
+
+def size_sections(text: str) -> dict[str, int]:
+    """`size -A` -> {section: bytes}; only for the .text macro (totals come from collect_static)."""
+    import re
+    return {n: int(sz) for n, sz, _ in re.findall(r"^(\.\S+)\s+(\d+)\s+(\d+)\s*$", text, re.M)}
+
+
+def testset_bytes(model: str) -> int | None:
+    """Flash bytes of the embedded test set: TESTSET_N * (MODEL_INPUT_BYTES + 1 label byte)."""
+    import re
+    d = ROOT / "firmware" / "generated" / model
+    try:
+        n = int(re.search(r"#define\s+TESTSET_N\s+(\d+)", (d / "testset.h").read_text()).group(1))
+        b = int(re.search(r"#define\s+MODEL_INPUT_BYTES\s+(\d+)", (d / "model.h").read_text()).group(1))
+    except (OSError, AttributeError):
+        return None
+    return n * (b + 1)
+
+
+def extra_numbers(ir, t, p, dev, tflm) -> None:
+    """Append the M3/M7/M8 macros to paper/tables/numbers.tex (written by numbers() above).
+    Sources: ir.csv, train_curves.csv, planner.csv, device*.csv, results/sizes/*.size
+    (via bench/collect_static.parse_size) and results/logs/host/*.log (via firmware/parse_uart).
+    A source that is missing simply yields no macro, so the TeX build fails loudly."""
+    m: dict[str, str] = {}
+    for r in ir or []:
+        k = f"Ir{camel(r['model'])}"
+        st = camel(r["stage"])
+        if r["stage"] == "traced":
+            m[f"{k}N"] = num(r["n_images"], "int")
+        m[f"{k}Nodes{st}"] = num(r["n_nodes"], "int")
+        m[f"{k}Consts{st}"] = num(r["n_consts"], "int")
+        m[f"{k}{st}Mismatch"] = num(r["bitexact_mismatches"], "int")
+        m[f"{k}{st}MaxRelErr"] = sci(r["max_rel_err"])
+    runs: dict[str, list[dict[str, str]]] = {}
+    for r in t or []:
+        runs.setdefault(r["run"], []).append(r)
+    for run, rows in runs.items():
+        k = f"Train{camel(run)}"
+        best = max(rows, key=lambda r: (float(r["val_acc"]), -int(r["epoch"])))
+        final = max(rows, key=lambda r: int(r["epoch"]))
+        m[f"{k}BestEpoch"] = best["epoch"]
+        m[f"{k}FinalTrainAcc"] = num(final["train_acc"], "pct")
+        m[f"{k}WallHours"] = f"{float(final['wall_s']) / 3600:.1f}"
+    peaks: dict[tuple[str, str], float] = {}
+    for r in p or []:
+        try:
+            peaks[(r["model"], r["strategy"])] = float(r["peak_bytes"])
+        except ValueError:
+            pass
+    for (model, strat), on in peaks.items():
+        off = peaks.get((model, "no_planner"))
+        if strat == "hill_climb" and off:
+            m[f"PlannerSavingPct{camel(model)}"] = f"{100 * (off - on) / off:.1f}"
+    for rows, tag in ((dev, ""), (tflm, "Tflm")):
+        for r in rows or []:
+            if r["board"] != "rp2040":
+                continue
+            k = f"Rp{tag}{camel(r['model'])}"
+            if r["flash_bytes"].isdigit():
+                m[f"Flash{k}"] = num(r["flash_bytes"], "kb")
+                ts = testset_bytes(r["model"])
+                if ts is not None:
+                    m[f"FlashModelOnly{k}"] = num(str(int(r["flash_bytes"]) - ts), "kb")
+                    m[f"TestsetFlash{k}"] = num(str(ts), "kb")
+            if r["static_ram_bytes"].isdigit():
+                m[f"StaticRam{k}"] = num(r["static_ram_bytes"], "kb")
+    try:
+        from bench.collect_static import parse_size
+        for f, k in ((RESULTS / "sizes" / "rp2040_mnist_cnn.size", "RpMnistCnn"),
+                     (RESULTS / "sizes" / "tflm" / "rp2040_mnist_cnn.size", "RpTflmMnistCnn")):
+            if f.exists():
+                m[f"Text{k}"] = num(str(size_sections(f.read_text())[".text"]), "kb")
+        f = RESULTS / "sizes" / "tflm" / "rp2040_mnist_cnn.tight-arena-10368.size"
+        if f.exists():
+            m["StaticRamRpTflmMnistCnnTightArena"] = num(str(parse_size(f.read_text())["static_ram_bytes"]), "kb")
+    except Exception as e:  # noqa: BLE001
+        print(f"note: size macros unavailable ({e})")
+    try:
+        sys.path.insert(0, str(ROOT / "firmware"))
+        from parse_uart import parse as parse_log
+        for f in sorted((RESULTS / "logs" / "host").glob("tflm_host_*.log")):
+            kv = parse_log(f.read_text(errors="replace"))
+            k = camel(kv["model"])
+            m[f"HostTflmArena{k}"] = num(kv["arena_bytes"], "int")
+            m[f"HostTflmAcc{k}"] = num(kv["accuracy"], "pct")
+    except Exception as e:  # noqa: BLE001
+        print(f"note: host TFLM log macros unavailable ({e})")
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    out = TABLES / "numbers.tex"
+    existing = out.read_text() if out.exists() else "% generated by bench/make_tables.py -- do not edit\n"
+    lines = [f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}" for k, v in sorted(m.items())
+             if f"\\newcommand{{\\{k.translate(digits)}}}" not in existing]
+    out.write_text(existing + "\n".join(lines) + "\n")
+    print(f"appended {len(lines)} macros to {out}")
+
+
+def main_extra() -> None:
+    """Run after main(): the IR pass table and the extra scalar macros."""
+    ir_passes(read("ir.csv"))
+    extra_numbers(read("ir.csv"), read("train_curves.csv"), read("planner.csv"),
+                  read("device.csv"), read("device_tflm_pending.csv"))
+
+
+if __name__ == "__main__":
+    main_extra()
