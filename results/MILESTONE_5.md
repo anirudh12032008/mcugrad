@@ -246,3 +246,19 @@ own, so the two can be run independently and in any order.
   call; fp32 accuracy is sharded over `multiprocessing.Pool` because the reference interpreter
   is ~60 ms/image single-core.
 - Calibration uses the first 512 train images in dataset order, not a random sample.
+
+## fp32 evaluation on the C kernels (added with the interpreter C-dispatch commit)
+
+`bench/bench_quant.py` now evaluates fp32 through `mcugrad.ir.interp.run(..., use_c=True)`,
+which dispatches conv / matmul / pool to the fp32 C kernels in `mcugrad/_kernels` (pure Python
+stays the default and the bit-exact reference for `bench_ir.py`). Re-running both models with it
+reproduced every row of `results/quant.csv` byte for byte (`git diff --quiet results/quant.csv`):
+
+| run | previous wall (pure Python) | wall on C kernels |
+|---|---|---|
+| `bench_quant.py --model mnist_cnn` (n=10000) | 2475 s | 101 s |
+| `bench_quant.py --model cifar_mobilenet --n 1000 --calib 512 --batch 50` | 5509 s | 35 s |
+
+C vs Python fp32 logits differ only in rounding order (max abs 7.6e-6 on mnist, 4.8e-6 on
+cifar; `tests/test_interp_c.py`), which moved no accuracy cell. A full 10k CIFAR-10 run is now
+`--n 10000` in a few minutes.
