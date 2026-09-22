@@ -29,20 +29,17 @@ An earlier 12-epoch attempt was stopped after 2 epochs and restarted at 5 epochs
 depends on the epoch count). Its rows are preserved unedited in
 `results/logs/mnist-sgd-s0-aborted12.{jsonl,csv}` and are not part of the result above.
 
-## CIFAR-10 — PENDING
-| model | epochs | val_acc |
-|---|---|---|
-| cifar_mobilenet | 40 | PENDING (dataset not downloaded here) |
+## CIFAR-10
+| model | epochs | best val_acc | final train_acc | wall |
+|---|---|---|---|---|
+| cifar_mobilenet | 40 | 0.8334 (epoch 40) | 0.8447 | 42 h 15 m |
 
-The download failed with network errors in this environment; `data/cifar-10-python.tar.gz.part` is a
-truncated 12 MB partial (full file is ~170 MB, md5 `c58f30108f718f92721af3b95e74349a`) and is not used.
-To produce the number:
+Run id `cifar10-sgd-s0`: SGD+momentum, cosine schedule, `--augment`, seed 0, one CPU core
+(same setup as MNIST above). Full per-epoch log: `results/logs/cifar10-sgd-s0.jsonl`; rows appended
+to `results/train_curves.csv`; weights `results/weights/cifar10-sgd-s0.mcg`. Reproduce:
 ```
-rm data/cifar-10-python.tar.gz.part
-python3 bench/train.py --dataset cifar10 --epochs 40 --augment   # downloads + md5-checks, then trains
+python3 bench/train.py --dataset cifar10 --epochs 40 --augment
 ```
-This appends to `results/train_curves.csv` and writes `results/logs/cifar10-sgd-s0.jsonl`; replace the
-PENDING cell above with the resulting best val_acc.
 
 ## Verification
 ```
