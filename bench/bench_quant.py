@@ -108,6 +108,9 @@ def main(argv=None) -> None:
     p.add_argument("--calib", type=int, default=512, help="calibration images from the train split")
     p.add_argument("--batch", type=int, default=100)
     p.add_argument("--procs", type=int, default=None, help="fp32 interpreter workers (default: cpu count)")
+    p.add_argument("--skip-sensitivity", action="store_true",
+                   help="only the layer=all rows (no per-layer weight-only sweep); per-layer rows of "
+                        "this model already in the CSV are dropped, so re-run without it to restore them")
     a = p.parse_args(argv)
     t0 = time.monotonic()
     cfg = MODELS[a.model]
@@ -146,6 +149,8 @@ def main(argv=None) -> None:
             acc8 = int8_acc(gq, test, ops)
             print(f"{scheme}: int8 acc={acc8:.4f} ({time.monotonic() - t0:.0f}s)")
             rows.append([scheme, base, acc8, "all", base - acc8])
+            if a.skip_sensitivity:
+                continue
             sens = layer_sensitivity(g, ranges, lambda gg: fp32_acc(gg, test, pool), per_channel=pc)
             for layer, acc in sens.items():
                 print(f"  {layer}: only-this-layer acc={acc:.4f} drop={base - acc:+.4f} "
