@@ -506,7 +506,7 @@ on \texttt{mnist\_cnn} the linear head is the largest contributor
 (\QuantLayerPerChannelBiasaddDrop\,pp per-channel) and the two convolutions are at or
 below \QuantLayerPerChannelReluDrop\,pp; on \texttt{cifar\_mobilenet} no single layer,
 depthwise or pointwise, moves accuracy by more than
-\QuantCifarMobilenetLayerPerChannelReluTwoDrop\,pp in either scheme, and the signs are
+\QuantCifarMobilenetLayerPerChannelReluOneZeroDrop\,pp in either scheme, and the signs are
 mixed, which is the noise floor rather than a sensitivity ranking.
 
 \subsection{Memory planning}

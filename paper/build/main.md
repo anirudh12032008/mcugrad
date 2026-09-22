@@ -519,7 +519,7 @@ on `mnist_cnn` the linear head is the largest contributor
 (0.05 pp per-channel) and the two convolutions are at or
 below 0.01 pp; on `cifar_mobilenet` no single layer,
 depthwise or pointwise, moves accuracy by more than
-0.03 pp in either scheme, and the signs are
+0.15 pp in either scheme, and the signs are
 mixed, which is the noise floor rather than a sensitivity ranking.
 
 ### Memory planning
