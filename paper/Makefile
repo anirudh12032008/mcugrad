@@ -3,12 +3,15 @@
 ROOT := $(abspath ..)
 PY   ?= python3
 
-.PHONY: all tables figures pdf clean
+.PHONY: all tables figures pdf md clean
 
 all: tables pdf
 
 tables:
 	$(PY) $(ROOT)/bench/make_tables.py
+
+md: tables
+	$(PY) $(ROOT)/bench/tex2md.py
 
 figures:
 	$(PY) $(ROOT)/bench/make_figures.py
