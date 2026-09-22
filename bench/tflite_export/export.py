@@ -127,8 +127,6 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
             return index[name]
         v = values.get(name, {})
         c = consts.get(name)
-        if v.get("layout") not in (None, "NHWC", "OHWI") and len(v.get("shape", ())) == 4:
-            raise ValueError(f"{name}: layout {v['layout']} not supported, need NHWC")
         spec = {
             "name": name,
             "shape": list(c["shape"] if c else v["shape"]),
@@ -149,9 +147,15 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
         tensors.append({"name": name, "shape": shape, "dtype": dtype, "data": data, "quant": quant})
         return index[name]
 
+    def nhwc(name: str) -> int:
+        """Tensor index of `name`, which must already be NHWC (conv/pool operands)."""
+        if values.get(name, {}).get("layout") not in (None, "NHWC"):
+            raise ValueError(f"{name}: layout {values[name]['layout']} not supported, need NHWC")
+        return tensor(name)
+
     def padded(x: str, ph: int, pw: int) -> int:
         """Explicit PAD (pads with zero_point for int8) so the real op can be VALID."""
-        xi = tensor(x)
+        xi = nhwc(x)
         if (ph, pw) == (0, 0):
             return xi
         n, h, w, c = tensors[xi]["shape"]
@@ -215,6 +219,15 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
                         f"{node}: depthwise weights must be OHWI [C,KH,KW,1], "
                         f"got {tensors[wi]['shape']}"
                     )
+                # mcugrad OHWI depthwise weights are [C,KH,KW,1]; TFLite wants [1,KH,KW,C].
+                # That is a transpose, not a reshape: the channel index moves from the
+                # slowest-varying axis to the fastest.
+                d = tensors[wi]["data"]
+                if d is not None:
+                    tensors[wi]["data"] = bytes(
+                        d[(ch * kh + y) * kw + x] for y in range(kh) for x in range(kw)
+                        for ch in range(o)
+                    )
                 tensors[wi]["shape"] = [1, kh, kw, o]
                 if tensors[wi]["quant"] is not None:
                     tensors[wi]["quant"] = dict(tensors[wi]["quant"], axis=3)
@@ -239,10 +252,22 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
                 raise ValueError(f"{node}: grouped conv (groups={groups}) has no TFLite builtin")
         elif op == "matmul_fused":
             x, w = ins[0], ins[1]
+            xi, wi = tensor(x), tensor(w)
+            # mcugrad keeps matmul weights as [K,N] with per-channel axis 1 (QUANT.md);
+            # TFLite FULLY_CONNECTED wants [N,K] with axis 0.
+            t = tensors[wi]
+            if not t.get("fc_transposed"):
+                k, n_out = t["shape"]
+                if t["data"] is not None:
+                    t["data"] = bytes(t["data"][i * n_out + j] for j in range(n_out) for i in range(k))
+                t["shape"] = [n_out, k]
+                if t["quant"] is not None:
+                    t["quant"] = dict(t["quant"], axis=0)
+                t["fc_transposed"] = True
             ops.append(
                 (
                     FULLY_CONNECTED,
-                    [tensor(x), tensor(w), bias_index(node, x, w)],
+                    [xi, wi, bias_index(node, x, w)],
                     [tensor(outs[0])],
                     _OPT_FC,
                     [(0, "i8", act, 0)],
@@ -334,7 +359,7 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
                 [
                     (2, "off", scale, 0),
                     (3, "off", zp, 0),
-                    (6, "i32", int(t["quant"].get("axis", 0)), 0),
+                    (6, "i32", int(t["quant"].get("axis") or 0), 0),  # per-tensor: axis None -> dim 0
                 ],
             )
         shape, name = _vec_i32(b, t["shape"]), b.CreateString(t["name"])
@@ -420,8 +445,11 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
     return out
 
 
-def inspect(buf: bytes) -> dict:
-    """Read back structure via flatbuffers reflection (no interpreter needed)."""
+def inspect(buf: bytes, with_buffers: bool = False) -> dict:
+    """Read back structure via flatbuffers reflection (no interpreter needed).
+
+    ``with_buffers`` also returns each buffer's raw bytes (only useful on small models).
+    """
     from flatbuffers import number_types as N
     from flatbuffers.table import Table
 
@@ -440,15 +468,38 @@ def inspect(buf: bytes) -> dict:
         return [Table(buf, t.Indirect(start + 4 * i)) for i in range(n)]
 
     def vec_i32(t: Table, slot: int) -> list[int]:
+        return vec_scalar(t, slot, N.Int32Flags, 4)
+
+    def vec_scalar(t: Table, slot: int, flags, width: int) -> list:
         o = field(t, slot)
         if not o:
             return []
         start = t.Vector(o)
-        return [t.Get(N.Int32Flags, start + 4 * i) for i in range(t.VectorLen(o))]
+        return [t.Get(flags, start + width * i) for i in range(t.VectorLen(o))]
 
     def scalar(t: Table, slot: int, flags, default=0):
         o = field(t, slot)
         return t.Get(flags, o + t.Pos) if o else default
+
+    def quant(t: Table) -> dict | None:
+        o = field(t, 4)
+        if not o:
+            return None
+        q = Table(buf, t.Indirect(o + t.Pos))
+        return {
+            "scale": vec_scalar(q, 2, N.Float32Flags, 4),
+            "zero_point": vec_scalar(q, 3, N.Int64Flags, 8),
+            "axis": scalar(q, 6, N.Int32Flags),
+        }
+
+    buffers = vec_tables(root, 4)
+    buffer_sizes = [b.VectorLen(field(b, 0)) if field(b, 0) else 0 for b in buffers]
+    raw = []
+    if with_buffers:
+        for b in buffers:
+            o = field(b, 0)
+            start = b.Vector(o) if o else 0
+            raw.append(bytes(buf[start : start + (b.VectorLen(o) if o else 0)]))
 
     sg = vec_tables(root, 2)[0]
     tensors = []
@@ -460,12 +511,15 @@ def inspect(buf: bytes) -> dict:
                 "shape": vec_i32(t, 0),
                 "type": scalar(t, 1, N.Int8Flags),
                 "buffer": scalar(t, 2, N.Uint32Flags),
+                "quant": quant(t),
             }
         )
     return {
         "version": scalar(root, 0, N.Uint32Flags),
         "opcodes": [scalar(c, 3, N.Int32Flags) for c in vec_tables(root, 1)],
-        "n_buffers": len(vec_tables(root, 4)),
+        "n_buffers": len(buffers),
+        "buffer_sizes": buffer_sizes,
+        **({"buffers": raw} if with_buffers else {}),
         "inputs": vec_i32(sg, 1),
         "outputs": vec_i32(sg, 2),
         "tensors": tensors,

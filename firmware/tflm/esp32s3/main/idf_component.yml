@@ -1,0 +1,5 @@
+## TFLite Micro from the ESP Component Registry (https://components.espressif.com/components/espressif/esp-tflite-micro)
+dependencies:
+  espressif/esp-tflite-micro: "~1.3.0"
+  idf:
+    version: ">=5.0"
