@@ -35,8 +35,8 @@ link for the schema and how it was produced.
 - **MNIST**: fp32 val acc **98.70%**, int8 per-channel acc **98.69%** (1 image different
   out of 10,000) — [`results/quant.csv`](results/quant.csv) (`mnist_cnn` rows).
 - **CIFAR-10**: fp32 val acc **83.34%** (epoch 40 of 40, `cifar_mobilenet`) —
-  [`results/MILESTONE_2.md`](results/MILESTONE_2.md). Int8 (bit-exact simulator, first 1000 test images): per-channel **82.90%**,
-  per-tensor **83.30%** against fp32 **83.30%** on the same images —
+  [`results/MILESTONE_2.md`](results/MILESTONE_2.md). Int8 (bit-exact simulator, full 10k test set): per-channel **83.08%**,
+  per-tensor **83.21%** against fp32 **83.34%** on the same images —
   [`results/quant.csv`](results/quant.csv) (`cifar_mobilenet` rows).
 - **Host bit-exactness** (generated C vs `mcugrad.quant.sim`, byte-for-byte): `mnist_cnn`
   0/1000 mismatches, `cifar_mobilenet_randinit` 0/200, `cifar_mobilenet` 0/1000 —
