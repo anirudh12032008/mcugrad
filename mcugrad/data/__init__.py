@@ -37,13 +37,11 @@ _CIFAR_MD5 = "c58f30108f718f92721af3b95e74349a"
 
 
 def _ssl_context() -> ssl.SSLContext:
-    """python.org macOS builds ship no CA bundle; use certifi's when present."""
-    try:
-        import certifi  # optional, only for TLS roots
-
-        return ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        return ssl.create_default_context()
+    """Stdlib default trust store (honours SSL_CERT_FILE / system CAs). If a proxy's CA isn't
+    in the system trust store, set `export SSL_CERT_FILE=/etc/ssl/cert.pem` (or your CA bundle)
+    before running rather than pulling in a third-party trust bundle here — mcugrad/ imports
+    only the stdlib outside numpy in data/ and _kernels/."""
+    return ssl.create_default_context()
 
 
 def _fetch(name: str, urls: tuple[str, ...], root: Path, md5: str) -> Path:

@@ -63,6 +63,9 @@ def test_quantize_multiplier():
     assert py.quantize_multiplier(0.5) == (1 << 30, 0)
     assert py.quantize_multiplier(1.0) == (1 << 30, 1)
     assert py.quantize_multiplier(0.25) == (1 << 30, -1)
+    # TFLite double-rounding path: no shift>30 clamp (only TFLITE_SINGLE_ROUNDING has one)
+    assert py.quantize_multiplier(2.0**35) == (1 << 30, 36)
+    assert py.quantize_multiplier(1e-12) == (0, 0)
     for real in (0.0031, 0.7, 1.9, 123.4, 1e-6):
         m, s = py.quantize_multiplier(real)
         assert (1 << 30) <= m <= (1 << 31) - 1

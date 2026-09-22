@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import math
+import struct
 from array import array
 
 from mcugrad.ir.nodes import Graph, prod
@@ -22,10 +23,21 @@ def _clamp(v, lo, hi):
     return lo if v < lo else hi if v > hi else v
 
 
+def _f32(v: float) -> float:
+    """Round a scale to float32, the only precision a .tflite (and MODEL_*_SCALE) can hold.
+
+    TFLM re-derives every requant multiplier at Prepare() time from the float32 scales in the
+    flatbuffer. Deriving ours from float64 scales made the emitted C a slightly different model
+    (Q31 multiplier off by ~1e-7 relative, flipping results on SRDHM rounding boundaries).
+    See results/notes/tflm_mismatch.md.
+    """
+    return struct.unpack("<f", struct.pack("<f", v))[0]
+
+
 def act_qparams(lo: float, hi: float) -> tuple[float, int]:
     """Per-tensor asymmetric int8 params: scale=(max-min)/255, zp=round(-128-min/scale)."""
     lo, hi = min(lo, 0.0), max(hi, 0.0)
-    scale = (hi - lo) / 255 or 1.0
+    scale = _f32((hi - lo) / 255) or 1.0
     return scale, _clamp(_round(-128 - lo / scale), -128, 127)
 
 
@@ -39,7 +51,7 @@ def _weight_scales(w, shape, axis: int, per_channel: bool) -> list[float]:
         mx[c] = max(mx[c], abs(v))
     if not per_channel:
         mx = [max(mx)] * n
-    return [m / 127 or 1.0 for m in mx]
+    return [_f32(m / 127) or 1.0 for m in mx]
 
 
 def quant_weight(w, shape, axis: int, per_channel: bool = True) -> tuple[array, list[float]]:

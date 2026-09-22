@@ -1,6 +1,7 @@
 # results/ CSV schemas
 
-Every CSV is written by a script under `bench/`, never hand-edited. Header row is exact
+Every CSV is written by a script under `bench/`, never hand-edited. `results/ABLATIONS.md`
+is likewise generated, by `bench/bench_ablations.py`. Header row is exact
 (column order matters: `bench/make_tables.py` and `bench/make_figures.py` read by name but
 the schema is the contract). Missing measurements are the literal string `PENDING DEVICE`,
 never a guessed number. Sizes are bytes (integers); times are the unit named in the column.
@@ -23,7 +24,11 @@ One row per (run, epoch). Mirrors `results/logs/<run>.jsonl`.
 ## quant.csv
 One row per (model, dataset, scheme, layer). Model-level accuracies are repeated on every
 row; `layer` = `all` gives the full-model row, other rows quantize only that layer to
-attribute accuracy drop.
+attribute accuracy drop. `bench/bench_quant.py --model <m>` replaces the rows of `<m>` and
+carries every other model's rows through verbatim. The number of test images is *not* a
+column (it differs per model: the pure-Python fp32 interpreter is ~60 ms/image for
+`mnist_cnn` and ~1 s/image for `cifar_mobilenet`); it is stated per model in
+`results/MILESTONE_5.md`.
 
 | column | type | meaning |
 |---|---|---|
@@ -37,7 +42,9 @@ attribute accuracy drop.
 | per_layer_acc_drop | float | fp32_acc minus accuracy with only `layer` quantized (fraction); equals fp32_acc-int8_acc for `layer=all` |
 
 ## planner.csv
-One row per (model, strategy).
+One row per (model, strategy). Buffers come from the real IR of the trained checkpoints
+(`trace -> passes.optimize -> codegen.build_buffers`), sized as int8 activation bytes;
+graph input/output live outside the arena. `hill_climb` is the strategy codegen emits.
 
 | column | type | meaning |
 |---|---|---|
@@ -59,11 +66,11 @@ One row per measured configuration. `n` inferences per measurement; medians repo
 | planner | `on` / `off` | memory planner (off = one buffer per tensor) |
 | n | int | inferences timed |
 | acc | float | on-device accuracy over the timed set, fraction |
-| cycles_median | int | median cycle count (DWT / ccount) |
-| us_median | float | median microseconds per inference |
+| cycles_median | int | median over `BENCH_RUNS` (default 5) passes of the test set of each pass's per-image median cycle count (DWT / ccount); per-pass values are in the UART key `cycles_run_medians` |
+| us_median | float | same reduction in microseconds per inference (`us_run_medians`) |
 | arena_bytes | int | tensor arena size |
-| static_ram_bytes | int | .data + .bss from the map file |
-| flash_bytes | int | .text + .rodata from the map file |
+| static_ram_bytes | int | live RAM the link fixes: `.data + .bss` plus the small RAM sections beside them (RP2040: `.ram_vector_table`; ESP32-S3: `.dram0.data + .dram0.bss + .noinit`). Equals what the board prints from its linker symbols. Not counted: heap, stack reservations, ESP32 IRAM code |
+| flash_bytes | int | image in flash: `.text + .rodata` plus the flash copy of `.data` and the boot/metadata sections (RP2040: `.boot2`, `.binary_info`; ESP32-S3: `.iram0.*`, `.flash.*`, `.rtc.*` text). Equals `idf.py size` "Total image size" on ESP32-S3. Section sets: `bench/collect_static.py`, `results/sizes/README.md` |
 | stack_bytes | int | high-water mark (stack painting) |
 | clock_hz | int | core clock during measurement |
 
@@ -72,7 +79,7 @@ One row per model: generated C (host build) vs `mcugrad.quant.sim` logits.
 
 | column | type | meaning |
 |---|---|---|
-| model | str | |
+| model | str | `mnist_cnn` and `cifar_mobilenet` (trained checkpoints), plus `cifar_mobilenet_randinit` (random weights, kernel coverage only) |
 | n_images | int | images compared |
 | mismatches | int | images whose argmax or int8 logits differ (must be 0) |
 
@@ -81,12 +88,13 @@ One row per (model, pass stage), written by `bench/bench_ir.py`. `stage` = `trac
 trace) then the cumulative pipeline `fold_const`, `fold_bn`, `fuse`, `layout`, `dce`
 (`dce` = fully optimized). Reference is eager fp32 with the pure-Python kernels
 (`USE_C` off) so the `traced` row can be byte-identical. `cifar_mobilenet_randinit` uses
-random-init weights and random inputs (no CIFAR-10 checkpoint yet); its `argmax_agree`
-is still meaningful, its accuracy is not reported.
+random-init weights and random inputs; its `argmax_agree` is still meaningful, its
+accuracy is not reported. `cifar_mobilenet` is the trained checkpoint on real CIFAR-10
+test images.
 
 | column | type | meaning |
 |---|---|---|
-| model | str | `mnist_cnn` (from `results/weights/mnist-sgd-s0.mcg`) / `cifar_mobilenet_randinit` |
+| model | str | `mnist_cnn` (`results/weights/mnist-sgd-s0.mcg`) / `cifar_mobilenet` (`results/weights/cifar10-sgd-s0.mcg`) / `cifar_mobilenet_randinit` |
 | stage | str | `traced` / `fold_const` / `fold_bn` / `fuse` / `layout` / `dce` |
 | n_nodes | int | nodes in the graph after this stage |
 | n_consts | int | consts in the graph after this stage (dce drops the pre-fold originals) |

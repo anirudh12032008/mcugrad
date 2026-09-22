@@ -5,6 +5,12 @@ mnist_cnn,fold_bn,11,17,7544,5.717e-04,1000,1000
 mnist_cnn,fuse,6,17,7310,7.167e-04,1000,1000
 mnist_cnn,layout,8,19,7310,7.167e-04,1000,1000
 mnist_cnn,dce,8,6,7310,7.167e-04,1000,1000
+cifar_mobilenet,traced,43,68,0,0.000e+00,100,100
+cifar_mobilenet,fold_const,43,68,0,0.000e+00,100,100
+cifar_mobilenet,fold_bn,43,94,896,7.596e-05,100,100
+cifar_mobilenet,fuse,16,94,909,1.357e-04,100,100
+cifar_mobilenet,layout,16,94,909,1.357e-04,100,100
+cifar_mobilenet,dce,16,28,909,1.357e-04,100,100
 cifar_mobilenet_randinit,traced,43,68,0,0.000e+00,100,100
 cifar_mobilenet_randinit,fold_const,43,68,0,0.000e+00,100,100
 cifar_mobilenet_randinit,fold_bn,43,94,812,1.793e-04,100,100

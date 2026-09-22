@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .greedy import greedy_by_size
-from .heuristic import best_fit_by_lifetime, hill_climb, lower_bound
+from .heuristic import best_fit_by_lifetime, hill_climb, lower_bound, no_planner
 from .liveness import Buffer, Plan, check_plan, intervals_from_uses
 from .memmap import render_ascii, render_svg
 
@@ -11,6 +11,7 @@ STRATEGIES = {
     "greedy": greedy_by_size,
     "best_fit": best_fit_by_lifetime,
     "hill_climb": hill_climb,
+    "no_planner": no_planner,
 }
 
 
@@ -40,6 +41,7 @@ __all__ = [
     "hill_climb",
     "intervals_from_uses",
     "lower_bound",
+    "no_planner",
     "plan",
     "render_ascii",
     "render_svg",

@@ -1,4 +1,5 @@
-.PHONY: test kernels m2-mnist m6-codegen m5-quant
+.PHONY: test kernels m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
+        m7-firmware m8-tflm
 
 test:
 	python -m pytest -q
@@ -12,5 +13,74 @@ m2-mnist:
 m5-quant:
 	python3 bench/bench_quant.py
 
+# cifar: 1000 test images, not the full 10k -- see results/MILESTONE_5.md for the timing that
+# picked n (the pure-Python fp32 interpreter is ~1 s/image on this net and the run needs 29 of them).
+m5-quant-cifar:
+	python3 bench/bench_quant.py --model cifar_mobilenet --n 1000 --calib 512 --batch 50
+
+ablations:
+	python3 bench/bench_ablations.py
+
 m6-codegen:
 	python3 bench/bench_codegen.py
+
+# --- M7: on-device benchmark firmware ---------------------------------------
+# Override these if your toolchains live elsewhere (see results/MILESTONE_7.md).
+ARM_TOOLCHAIN     ?= $(HOME)/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi
+XTENSA_TOOLCHAIN  ?= $(HOME)/.espressif-toolchain/xtensa-esp-elf
+PICO_SDK_PATH     ?= $(HOME)/pico-sdk
+PICOTOOL_DIR      ?= /opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
+M7_MODELS         ?= $(notdir $(wildcard firmware/generated/*))
+
+# Cross-builds the RP2040 .uf2 for every generated model, records `size -A`,
+# re-runs the compile-only proof for both cross compilers, and rewrites results/device.csv.
+m7-firmware:
+	@mkdir -p results/sizes
+	@for m in $(M7_MODELS); do \
+	  echo "=== rp2040: $$m ==="; \
+	  if PATH="$(ARM_TOOLCHAIN)/bin:$$PATH" PICO_SDK_PATH="$(PICO_SDK_PATH)" \
+	       cmake -S firmware/rp2040 -B firmware/rp2040/build-$$m \
+	         -DMCUGRAD_MODEL_DIR="$(CURDIR)/firmware/generated/$$m" \
+	         -Dpicotool_DIR="$(PICOTOOL_DIR)" >/dev/null \
+	     && PATH="$(ARM_TOOLCHAIN)/bin:$$PATH" cmake --build firmware/rp2040/build-$$m -j; then \
+	    $(ARM_TOOLCHAIN)/bin/arm-none-eabi-size -A firmware/rp2040/build-$$m/mcugrad_bench.elf \
+	      > results/sizes/rp2040_$$m.size || exit 1; \
+	  else \
+	    rm -f results/sizes/rp2040_$$m.size; \
+	    echo "!!! rp2040 link FAILED for $$m (see above; e.g. the flash test set does not fit)."; \
+	    echo "!!! Its size cells stay PENDING DEVICE. Shrink n with bench/bench_codegen.py --n."; \
+	  fi; \
+	  echo "=== compile-only proof: $$m (no libc/libm, freestanding) ==="; \
+	  $(ARM_TOOLCHAIN)/bin/arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -std=c99 \
+	    -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib \
+	    -c firmware/generated/$$m/model.c -o firmware/rp2040/build-$$m/model_arm.o || exit 1; \
+	  $(ARM_TOOLCHAIN)/bin/arm-none-eabi-nm -u firmware/rp2040/build-$$m/model_arm.o; \
+	  $(XTENSA_TOOLCHAIN)/bin/xtensa-esp32s3-elf-gcc -mlongcalls -std=c99 \
+	    -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib \
+	    -c firmware/generated/$$m/model.c -o firmware/rp2040/build-$$m/model_xtensa.o || exit 1; \
+	  $(XTENSA_TOOLCHAIN)/bin/xtensa-esp32s3-elf-nm -u firmware/rp2040/build-$$m/model_xtensa.o; \
+	done
+	python3 bench/collect_static.py
+
+# --- M8: TFLite Micro baseline ----------------------------------------------
+# Exports the same int8 graphs to .tflite (no TensorFlow; bench/tflite_export) and rewrites
+# results/device.csv (both runtimes). Set TFLM_ROOT to a tflite-micro checkout with the host
+# library built (`gmake -f tensorflow/lite/micro/tools/make/Makefile microlite`) to also run the
+# host benchmark and the per-image cross-check; see firmware/tflm/README.md, MILESTONE_8.md.
+TFLM_ROOT ?= $(HOME)/tflite-micro
+M8_MODELS ?= mnist_cnn cifar_mobilenet
+
+m8-tflm:
+	python3 bench/export_tflite.py
+	python3 bench/collect_static.py
+	@if [ -d "$(TFLM_ROOT)/gen" ]; then \
+	  mkdir -p results/logs/host; \
+	  for m in $(M8_MODELS); do \
+	    TFLM_ROOT="$(TFLM_ROOT)" firmware/tflm/build_host.sh $$m || exit 1; \
+	    "$${TMPDIR:-/tmp}/bench_tflm_$$m" > results/logs/host/tflm_host_$$m.log || exit 1; \
+	    python3 firmware/parse_uart.py results/logs/host/tflm_host_$$m.log || exit 1; \
+	  done; \
+	  TFLM_ROOT="$(TFLM_ROOT)" python3 bench/compare_tflm_host.py $(M8_MODELS) || exit 1; \
+	else \
+	  echo "skipping host TFLM run: no $(TFLM_ROOT)/gen (see firmware/tflm/README.md)"; \
+	fi

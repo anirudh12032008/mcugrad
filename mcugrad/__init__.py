@@ -6,7 +6,13 @@ from mcugrad.tensor import Tensor
 
 
 def seed(n: int) -> None:
-    """Seed every RNG the framework uses (parameter init, Tensor.rand/randn)."""
+    """Seed the stdlib `random` module, which drives parameter init and Tensor.rand/randn.
+
+    Does not touch data-loader shuffling or the planner's hill-climb: both take their own
+    explicit `seed=` argument (`mcugrad.data.to_float_batches(..., seed=...)`,
+    `mcugrad.planner.hill_climb(..., seed=...)`) — pass one there too for a fully
+    reproducible run.
+    """
     _random.seed(n)
 
 

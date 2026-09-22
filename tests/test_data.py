@@ -1,11 +1,19 @@
 """Dataset loader tests. Skip cleanly if the raw files are not in the cache."""
 import array
 import hashlib
+import inspect
 
 import numpy as np
 import pytest
 
+import mcugrad.data as data
 from mcugrad.data import DEFAULT_ROOT, cifar10, dataset_hash, mnist, to_float_batches
+
+
+def test_no_certifi_import():
+    """CLAUDE.md: mcugrad/ imports only the stdlib (+ numpy under data/). `ssl.create_default_context()`
+    alone must supply the TLS context; certifi must not appear anywhere in the module source."""
+    assert "certifi" not in inspect.getsource(data)
 
 _MNIST_CACHED = all(
     (DEFAULT_ROOT / f).exists()

@@ -19,6 +19,15 @@ def lower_bound(buffers: list[Buffer], alignment: int = 16) -> int:
     )
 
 
+def no_planner(buffers: list[Buffer], alignment: int = 16) -> Plan:
+    """Ablation baseline: one dedicated slot per tensor, nothing reused. Peak = sum of sizes."""
+    p = Plan(alignment=alignment)
+    for b in buffers:
+        p.offsets[b.name] = p.peak
+        p.peak += align_up(b.size, alignment)
+    return p
+
+
 def best_fit_by_lifetime(buffers: list[Buffer], alignment: int = 16) -> Plan:
     return place(size_desc(buffers), alignment, best_fit=True)
 

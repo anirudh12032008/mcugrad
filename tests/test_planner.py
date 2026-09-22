@@ -14,6 +14,7 @@ from mcugrad.planner import (
     render_ascii,
     render_svg,
 )
+from mcugrad.planner.liveness import align_up
 
 ALIGN = 16
 
@@ -60,6 +61,17 @@ def test_cnn_chain_known_optimum():
     assert peaks["hill_climb"] == CNN_OPTIMAL
     assert peaks["greedy"] >= CNN_OPTIMAL
     assert peaks["hill_climb"] <= peaks["greedy"]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_no_planner_is_the_unshared_baseline(seed):
+    """The ablation baseline: one slot per tensor, so peak = sum of aligned sizes and it is
+    never better than a real strategy."""
+    bufs = random_buffers(seed)
+    p = plan(bufs, "no_planner", ALIGN)
+    assert p.peak == sum(align_up(b.size, ALIGN) for b in bufs)
+    assert p.peak >= plan(bufs, "hill_climb", ALIGN).peak
+    assert len(set(p.offsets.values())) == len(bufs)  # nothing shares an offset
 
 
 def test_alignment_rounds_up():

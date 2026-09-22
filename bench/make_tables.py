@@ -342,8 +342,12 @@ def extra_numbers(ir, t, p, dev, tflm) -> None:
 def main_extra() -> None:
     """Run after main(): the IR pass table and the extra scalar macros."""
     ir_passes(read("ir.csv"))
+    # both runtimes now share results/device.csv (bench/collect_static.py); split them here so
+    # the Rp* / RpTflm* macro names stay what they were when tflm had its own CSV.
+    dev = read("device.csv") or []
     extra_numbers(read("ir.csv"), read("train_curves.csv"), read("planner.csv"),
-                  read("device.csv"), read("device_tflm_pending.csv"))
+                  [r for r in dev if r["runtime"] == "mcugrad"],
+                  [r for r in dev if r["runtime"] == "tflm"])
 
 
 if __name__ == "__main__":

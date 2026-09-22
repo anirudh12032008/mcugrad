@@ -28,6 +28,16 @@ min/max per activation (baseline). `moving_average=True` uses an EMA of per-batc
 | bias | int32 | per channel | `scale_c = x_scale*w_scale_c`, `q=clamp(round(b/scale_c), int32)` |
 | requant | – | per channel | `(mult,shift)=quantize_multiplier(x_scale*w_scale_c/y_scale)`; `y = clamp(requant(acc,mult,shift)+y_zp, act_min, act_max)` |
 | relu fusion | – | – | `act_min = y_zp`, `act_max = 127` (else `-128..127`) |
+
+Every activation and weight scale is rounded to **float32** at the point it is computed
+(`quantize._f32`): a `.tflite` stores float32 scales and TFLM re-derives `(mult,shift)` from them
+at `Prepare()`, so deriving ours from float64 would make the emitted C a slightly different model
+(13/10 000 logits off by 1 on `cifar_mobilenet` before this; `results/notes/tflm_mismatch.md`).
+The int32 bias scale (`bscale = x_scale*w_scale_c`) is the exception: it is the float64 product of
+the two already-float32-exact input scales, left unrounded, because TFLM never computes with the
+stored bias scale — the requant multiplier is derived from `x_scale`/`w_scale_c` in double on both
+sides, so only those two need to be float32-exact. `quantize_multiplier` follows TFLite's
+double-rounding path exactly, including the absence of a `shift > 30` clamp.
 | add | – | TFLite PrepareAdd | `twice_max=2*max(s1,s2)`, `x1_real=s1/twice_max`, `x2_real=s2/twice_max`, `out_real=twice_max/((1<<20)*s_out)`, each through `quantize_multiplier`; `left_shift=20` |
 | softmax | int8 | fixed output | `exp_lut[d]=round(exp(-d*x_scale)*2^16)`, `d in 0..255`; output scale `1/256`, zp `-128` |
 | pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` becomes the zp |

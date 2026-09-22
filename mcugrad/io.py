@@ -58,14 +58,34 @@ def load(path: str) -> tuple[dict[str, tuple[array.array, tuple[int, ...]]], dic
         buf = f.read()
     if buf[:4] != MAGIC:
         raise ValueError(f"{path}: not an .mcg file")
+    if len(buf) < 8:
+        raise ValueError(f"{path}: truncated file, only {len(buf)} bytes (need 8 for header length)")
     (hlen,) = struct.unpack("<I", buf[4:8])
-    header = json.loads(buf[8 : 8 + hlen].decode("utf-8"))
+    if len(buf) < 8 + hlen:
+        raise ValueError(f"{path}: truncated file, header claims {hlen} bytes but only {len(buf) - 8} available")
+    try:
+        header = json.loads(buf[8 : 8 + hlen].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{path}: corrupted header: {exc}") from exc
     base = 8 + hlen + _pad(8 + hlen)
     out = {}
     for e in header["entries"]:
-        a = array.array(_TYPECODE[e["dtype"]])
-        a.frombytes(buf[base + e["offset"] : base + e["offset"] + e["nbytes"]])
-        out[e["name"]] = (_le(a), tuple(e["shape"]))
+        name, shape, typecode = e["name"], tuple(e["shape"]), _TYPECODE[e["dtype"]]
+        n = 1
+        for d in shape:
+            n *= d
+        itemsize = array.array(typecode).itemsize
+        expected = n * itemsize
+        if e["nbytes"] != expected:
+            raise ValueError(f"{name}: header nbytes={e['nbytes']} does not match shape {shape} (expected {expected} bytes)")
+        start, end = base + e["offset"], base + e["offset"] + e["nbytes"]
+        if end > len(buf):
+            raise ValueError(f"{name}: truncated file, expected {e['nbytes']} bytes at offset {e['offset']}, only {max(0, len(buf) - start)} available")
+        a = array.array(typecode)
+        a.frombytes(buf[start:end])
+        if len(a) != n:
+            raise ValueError(f"{name}: decoded {len(a)} elements, expected {n} for shape {shape}")
+        out[name] = (_le(a), shape)
     return out, header.get("meta", {})
 
 

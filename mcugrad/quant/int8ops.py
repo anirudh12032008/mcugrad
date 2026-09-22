@@ -77,8 +77,8 @@ def quantize_multiplier(real: float) -> tuple[int, int]:
         shift += 1
     if shift < -31:
         return 0, 0
-    if shift > 30:
-        return INT32_MAX, 30
+    # No shift > 30 clamp: TFLite applies one only under TFLITE_SINGLE_ROUNDING; this is the
+    # double-rounding MultiplyByQuantizedMultiplier path (mg_int8.c), which has none.
     return q_fixed, shift
 
 

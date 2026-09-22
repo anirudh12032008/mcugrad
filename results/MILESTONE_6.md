@@ -1,8 +1,13 @@
 # Milestone 6 — AOT C99 codegen, host bit-exact
 
 Python 3.14.5, macOS, Apple clang `cc`, git 7ffe60f (+ uncommitted M6 work).
-`arm-none-eabi-gcc` and `xtensa-esp32s3-elf-gcc` are **not installed on this machine**; every
-device cell below is `PENDING DEVICE` and the exact commands to fill it are given.
+
+When M6 ran, `arm-none-eabi-gcc` and `xtensa-esp32s3-elf-gcc` were not installed, so every
+device cell was `PENDING DEVICE`. Both toolchains (and ESP-IDF v5.5.5) have since been
+installed: the *static* device cells are now real, measured from linked ELFs — see
+`results/MILESTONE_7.md`, `results/notes/esp32s3_build.md` and `results/device.csv`. What
+still needs a board attached (latency, on-device accuracy, stack, clock) remains
+`PENDING DEVICE`; no board is attached to this machine.
 
 ## Scope delivered
 - `bench/bench_codegen.py` (stdlib + `mcugrad.data`): loads `results/weights/mnist-sgd-s0.mcg`
@@ -16,23 +21,33 @@ device cell below is `PENDING DEVICE` and the exact commands to fill it are give
   kernels are covered by a real traced graph. It is labelled `randinit` everywhere; its accuracy
   is chance and is not a result. `cifar_mobilenet` has no residual `add`, so the `add` kernel is
   covered only by the hand-built graphs in `tests/test_codegen.py`.
+- Added once the CIFAR-10 checkpoint existed: the same pipeline on the **trained**
+  `models.cifar_mobilenet` (`results/weights/cifar10-sgd-s0.mcg`, 512 calib imgs, 1000 verified
+  images, **400** of them emitted into `testset.c`) into `firmware/generated/cifar_mobilenet/`
+  -- see the section below for its numbers.
+- `--n` (host verification) and `--emit-n` (images baked into `testset.c`, i.e. flash) are
+  separate flags, because 1000 CIFAR images do not fit either board -- see
+  "Flash: the CIFAR test set is 400 images" below.
 - `results/host_bitexact.csv` (schema in `results/schema.md`), `make m6-codegen`.
 
 ## Host numbers (real, this machine)
 
-`python3 bench/bench_codegen.py` (10 min wall, dominated by the pure-Python fp32 calibration
-interpreter and int8 simulator):
+`python3 bench/bench_codegen.py` (44 min wall for all three models on the latest run, dominated
+by the pure-Python fp32 calibration interpreter and int8 simulator; `n` is images verified
+against the simulator, `testset_n` images emitted into `testset.c`):
 
 ```
-model=mnist_cnn n=1000 mismatches=0 int8_acc=0.982 arena=7840 lower_bound=7840 model_c_bytes=51981 weight_bytes=9200 n_ops=7
-model=cifar_mobilenet_randinit n=200 mismatches=0 int8_acc=0.095 arena=20480 lower_bound=20480 model_c_bytes=213403 weight_bytes=40232 n_ops=15
+model=mnist_cnn n=1000 testset_n=1000 mismatches=0 int8_acc=0.982 arena=7840 lower_bound=7840 model_c_bytes=51981 weight_bytes=9200 n_ops=7
+model=cifar_mobilenet_randinit n=200 testset_n=200 mismatches=0 int8_acc=0.095 arena=20480 lower_bound=20480 model_c_bytes=213403 weight_bytes=40232 n_ops=15
+model=cifar_mobilenet n=1000 testset_n=400 mismatches=0 int8_acc=0.829 arena=20480 lower_bound=20480 model_c_bytes=206567 weight_bytes=40232 n_ops=15
 ```
 
-`results/host_bitexact.csv`:
+`results/host_bitexact.csv` (`n_images` is the verified count, not the emitted one):
 ```
 model,n_images,mismatches
 mnist_cnn,1000,0
 cifar_mobilenet_randinit,200,0
+cifar_mobilenet,1000,0
 ```
 
 | model | ops emitted | arena (planner peak) | planner lower bound | int8 weights+bias | model.c | int8 acc (host, n) |
@@ -58,11 +73,16 @@ $TMPDIR/bench_mnist | tee host_mnist_cnn.log
 python3 ../parse_uart.py host_mnist_cnn.log
 ```
 Compiles warning-free. Output (last lines) and parsed row:
+(full log: `results/logs/host/mcugrad_host_mnist_cnn.log`)
 ```
+MCUGRAD_RESULT runs=5
 MCUGRAD_RESULT n_images=1000
 MCUGRAD_RESULT correct=982
 MCUGRAD_RESULT accuracy=0.9820
-MCUGRAD_RESULT cycles_median=2011
+MCUGRAD_RESULT cycles_run_medians=1935,1933,1941,1935,1942
+MCUGRAD_RESULT cycles_median=1935
+MCUGRAD_RESULT us_run_medians=1935,1932,1941,1934,1942
+MCUGRAD_RESULT us_median=1935
 MCUGRAD_RESULT arena_bytes=7840
 MCUGRAD_RESULT stack_high_water_bytes=3996
 MCUGRAD_RESULT static_ram_bytes=0
@@ -70,30 +90,152 @@ MCUGRAD_RESULT flash_bytes=SEE_IDF_SIZE
 MCUGRAD_DONE
 
 board,model,quant,n,acc,cycles_median,us_median,arena,static_ram,flash,stack
-host,mnist_cnn,int8_pc,1000,0.9820,2011,2011,7840,0,SEE_IDF_SIZE,3996
+host,mnist_cnn,int8_pc,1000,0.9820,1935,1935,7840,0,SEE_IDF_SIZE,3996
 ```
 The harness accuracy (982/1000) equals the simulator's, as it must given 0 mismatches.
 `cycles_median`/`us_median` on the host are wall-clock microseconds of a laptop and are **not**
-device latency; `static_ram`/`flash`/`stack` are the host stubs' placeholders.
+device latency; `static_ram`/`flash`/`stack` are the host stubs' placeholders. The reported
+median is the median over `BENCH_RUNS` (5) passes of each pass's per-image median.
 
 ### No libc / libm dependence (`firmware/generated/mnist_cnn/model.c`)
 
 ```
 cc -std=c99 -Wall -Wextra -pedantic -Werror -c model.c            # clean
 cc -std=c99 -Os -ffreestanding -nostdlib -c model.c -o model_fs.o # clean
-nm -u model_fs.o                                                  # (empty) -> 0 undefined symbols
+nm -u model_fs.o                                                  # (empty) on this host -- see below
 nm -g model_fs.o                                                  # T _model_run  (the only export)
-size model_fs.o    # __TEXT 10912  __DATA 7840 (= the arena)   dec 18752   (host x86-64/arm64 code size, not the MCU's)
+size model_fs.o    # __TEXT 10912  __DATA 7840 (= the arena)   dec 18752   (host arm64 code size, not the MCU's)
 ```
 Only `<stdint.h>` and `<stddef.h>` (freestanding headers) are included. `grep` for
 `float|double|malloc|free|memcpy|memset|sqrt|exp(` in model.c hits only three comment lines.
 
+**`nm -u` being empty is a property of this host, not of the generated C**, and the earlier
+"0 undefined symbols" claim does not survive cross-compilation. `results/MILESTONE_7.md`
+re-runs the same proof with `arm-none-eabi-gcc` and `xtensa-esp32s3-elf-gcc`: the honest
+statement is **no libc/libm symbols; libgcc integer helpers on ARM/Xtensa**
+(`__aeabi_lmul`, `__aeabi_llsl`, `__aeabi_idiv` on Cortex-M0+, `__ashldi3` on Xtensa -- the
+64-bit multiply/shift in `mg_mul_hi32` and the integer divides in the shape arithmetic).
+arm64/x86-64 do those in hardware, which is why the host link needs nothing.
+
+## cifar_mobilenet (trained) — added after the CIFAR-10 checkpoint landed
+
+`results/weights/cifar10-sgd-s0.mcg` (models.cifar_mobilenet, NHWC, 40 epochs, 83.34% fp32 val
+on the full 10k test set, run id `cifar10-sgd-s0`, trained at 7ffe60f). Same pipeline and the
+same `--n 1000 --calib 512` defaults as `mnist_cnn`: calibration on the first 512 CIFAR-10
+*train* images, verification on the first 1000 *test* images, `quantize(per_channel=True)`,
+emitted into `firmware/generated/cifar_mobilenet/` -- with `--emit-n 400`, so `testset.c`
+carries the first 400 of those 1000 images (next section). The random-init build is untouched
+and still labelled `cifar_mobilenet_randinit`.
+
+```
+make m6-codegen            # = python3 bench/bench_codegen.py
+```
+One run emits all three models; 44 min wall on the latest run (the machine was shared with the
+M7/M8 builds, so treat that as an upper bound). Output is the block under "Host numbers" above.
+
+| model | ops emitted | arena (planner peak) | planner lower bound | int8 weights+bias | model.c | int8 acc (host, n) |
+|---|---|---|---|---|---|---|
+| cifar_mobilenet (trained, int8 per-channel) | 15 (13x `conv2d_fused` + `avgpool2d` + `fc`; `flatten` aliased) | 20480 B | 20480 B (optimal) | 40232 B | 206,569 B | 0.8290 (1000) |
+
+**0 mismatches in 1000 images**: every one of the 1000 int8 logit vectors from the generated C
+is byte-identical to `mcugrad.quant.sim.run_int8`. fp32 val_acc is 0.8334 on the full 10k test
+set; int8 on the first 1000 test images is 0.8290 — different subsets, so the apples-to-apples
+fp32-vs-int8 drop is M5's job (`results/quant.csv`). Arena again equals the liveness lower
+bound, and the trained net plans to the same 20480 B as the random-init one (same shapes).
+
+### Firmware harness, host build
+
+Same commands as the mnist_cnn block above, with the model directory swapped:
+
+```
+cd firmware/common
+cc -std=c99 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=199309L -DBENCH_BOARD='"host"' \
+   -I. -I../generated/cifar_mobilenet host_main.c bench_main.c \
+   ../generated/cifar_mobilenet/model.c ../generated/cifar_mobilenet/testset.c -o $TMPDIR/bench_cifar
+$TMPDIR/bench_cifar | tee ../../results/logs/host/mcugrad_host_cifar_mobilenet.log
+python3 ../parse_uart.py ../../results/logs/host/mcugrad_host_cifar_mobilenet.log
+```
+Compiles warning-free. The harness runs the **flash** test set, which is 400 images here, not
+the 1000 the bit-exact check verifies. Output (last lines) and parsed row:
+```
+MCUGRAD_RESULT runs=5
+MCUGRAD_RESULT n_images=400
+MCUGRAD_RESULT correct=333
+MCUGRAD_RESULT accuracy=0.8325
+MCUGRAD_RESULT cycles_run_medians=11075,11074,10990,11071,11118
+MCUGRAD_RESULT cycles_median=11074
+MCUGRAD_RESULT us_run_medians=11075,11074,10990,11071,11118
+MCUGRAD_RESULT us_median=11074
+MCUGRAD_RESULT arena_bytes=20480
+MCUGRAD_RESULT stack_high_water_bytes=3996
+MCUGRAD_RESULT static_ram_bytes=0
+MCUGRAD_RESULT flash_bytes=SEE_IDF_SIZE
+MCUGRAD_DONE
+
+board,model,quant,n,acc,cycles_median,us_median,arena,static_ram,flash,stack
+host,cifar_mobilenet,int8_pc,400,0.8325,11074,11074,20480,0,SEE_IDF_SIZE,3996
+```
+333/400 on the emitted subset; 829/1000 on the full verified set, which equals the simulator's
+accuracy as it must given 0 mismatches. `cycles_median` / `us_median` are host wall-clock
+microseconds of a loaded laptop, **not** device latency.
+
+### No libc / libm dependence (`firmware/generated/cifar_mobilenet/model.c`)
+
+```
+cc -std=c99 -Wall -Wextra -pedantic -Werror -c model.c            # clean
+cc -std=c99 -Os -ffreestanding -nostdlib -c model.c -o model_fs.o # clean
+nm -u model_fs.o                                                  # (empty) on this host -- see the mnist_cnn note above
+nm -g model_fs.o                                                  # T _model_run  (the only export)
+size model_fs.o    # __TEXT 49008  __DATA 20480 (= the arena)   dec 69488   (host arm64 code size, not the MCU's)
+```
+`grep -E 'float|double|malloc|free|memcpy|memset|sqrt|exp\('` hits three comment lines only,
+same as mnist_cnn.
+
+### Re-run after the float32-scale fix
+
+While this was being measured, `mcugrad.quant.quantize` gained `_f32()` — quantization scales
+are now rounded to float32 before the Q31 requant multiplier is derived, so that the emitted C
+matches what TFLM re-derives from a `.tflite` (`results/notes/tflm_mismatch.md`). Everything
+above was re-measured afterwards with `python3 bench/bench_codegen.py`:
+
+* every emitted constant block changed slightly (`model.h` scales; 6 changed lines in
+  `mnist_cnn/model.c`, 102 in `cifar_mobilenet_randinit/model.c`), so `firmware/generated/` is
+  regenerated for **all three** models, not just the new one;
+* **no measured number moved**: mismatches 0/0/0, int8 acc 0.982 / 0.095 / 0.829, arena
+  7840 / 20480 / 20480, weight bytes 9200 / 40232 / 40232, all identical to the pre-fix run;
+* it is what makes `cifar_mobilenet`'s TFLM cross-check bit-exact — see
+  `results/MILESTONE_8.md`, "Root cause of the former 13/10000 mismatch".
+
+`cycles_median` varies between harness runs purely because the host is differently loaded; it
+is not a latency measurement either way.
+
+### Flash: the CIFAR test set is 400 images
+
+`testset.c` at 1000 images was 15.6 MB of source holding 1000*3072 + 1000 = **3,073,000 bytes**
+of `const` test data. That fits **neither** board:
+
+* RP2040 (2 MB flash): `ld: region 'FLASH' overflowed by 1071796 bytes` (`results/MILESTONE_7.md`);
+* ESP32-S3 (`CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE`, app partition 0x177000 = 1,536,000 B):
+  `Error: app partition is too small for binary mcugrad_bench.bin size 0x329510` (3,314,960 B)
+  (`results/notes/esp32s3_build.md`).
+
+The emitted set is therefore **400 images** (`--emit-n 400`, the default): 400*3072 + 400 =
+**1,229,200 bytes** of `const`, `testset.c` 6,265,024 B of source. Both boards now link and
+both images fit — RP2040 `flash_bytes` 1,325,640 of 2 MB, ESP32-S3 1,471,427 of 1,536,000
+(`results/device.csv`, `results/sizes/{rp2040,esp32s3}_cifar_mobilenet.size`). 400 was the
+largest round figure that fits the tighter of the two (the ESP32-S3 partition), and the
+decision is the lead's, recorded here. Verification is unaffected: `--n 1000` images still go
+through the host bit-exact check, only 400 of them are baked into flash.
+
+`testset.c` for MNIST is 4.9 MB of source but only 1000*784 + 1000 = 785,000 bytes of `const`
+data; it has always fitted, and `mnist_cnn` stays at 1000 images.
+
 ## Device (PENDING DEVICE)
 
-| board | model | quant | n | acc | cycles_median | us_median | arena | static_ram | flash | stack |
-|---|---|---|---|---|---|---|---|---|---|---|
-| rp2040 | mnist_cnn | int8_pc | 1000 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | mnist_cnn | int8_pc | 1000 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+Superseded by `results/device.csv` and `results/MILESTONE_7.md`: `flash_bytes` and
+`static_ram_bytes` for every board/model are now **real**, measured from linked ELFs
+(`results/sizes/`). Everything that needs a board attached — `n`, `acc`, `cycles_median`,
+`us_median`, `stack_bytes`, `clock_hz` — is still `PENDING DEVICE`.
 
 Exact commands (toolchains per `firmware/README.md`):
 ```
@@ -119,8 +261,8 @@ python3 ../parse_uart.py esp32s3_mnist_cnn.log
 arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -std=c99 -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib -c firmware/generated/mnist_cnn/model.c && arm-none-eabi-nm -u model.o
 xtensa-esp32s3-elf-gcc -std=c99 -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib -c firmware/generated/mnist_cnn/model.c && xtensa-esp32s3-elf-nm -u model.o
 ```
-`testset.c` for MNIST is 4.9 MB of source but only 1000*784 + 1000 = 785,000 bytes of `const`
-data; it fits RP2040's 2 MB flash next to the 9.2 KB of weights.
+Both cross-builds were since run for real: `results/MILESTONE_7.md` (RP2040 + ESP32-S3 static
+sizes for all three models, both runtimes) and `results/notes/esp32s3_build.md`.
 
 ## Tests
 
@@ -129,9 +271,13 @@ python3 -m pytest -q tests/test_codegen.py
 ....                                                                     [100%]
 4 passed in 12.93s
 ```
-(`ruff` is not installed here; `ruff check` not run.)
+(`ruff` is now run through `uvx ruff check .` and the tree is clean; see MILESTONE_7/8.)
 
 ## Reproduce
 ```
-make m6-codegen            # = python3 bench/bench_codegen.py  (~10 min; rewrites firmware/generated/ and results/host_bitexact.csv)
+make m6-codegen            # = python3 bench/bench_codegen.py  (~45 min for all three models;
+                           # rewrites firmware/generated/ and results/host_bitexact.csv)
 ```
+`--emit-n <k>` changes how many CIFAR images land in flash (default 400); `--n <k>` changes how
+many are verified against the simulator (default 1000). Changing `--emit-n` means re-running
+`python3 bench/export_tflite.py` too, so the TFLM baseline stays paired with the same test set.

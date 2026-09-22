@@ -164,9 +164,6 @@ class Tensor:
                 if g is not None and p.requires_grad:
                     p._accum(g)
 
-    def detach(self) -> Tensor:
-        return Tensor(array.array(DTYPE, self.data), self.shape, layout=self.layout)
-
     # ---- operators (implemented in mcugrad.ops) ----------------------------
     def __add__(self, o): return _ops.add(self, o)
     def __radd__(self, o): return _ops.add(o, self)

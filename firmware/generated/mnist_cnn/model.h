@@ -8,9 +8,9 @@
 #define MODEL_OUTPUT_BYTES 10
 #define MODEL_ARENA_BYTES  7840
 #define MODEL_INPUT_ZP     (-95)
-#define MODEL_INPUT_SCALE  0.012728234015259089f
+#define MODEL_INPUT_SCALE  0.012728233821690083f
 #define MODEL_OUTPUT_ZP    (-15)
-#define MODEL_OUTPUT_SCALE 0.18670464309991575f
+#define MODEL_OUTPUT_SCALE 0.18670465052127838f
 #define MODEL_NUM_OPS      7
 void model_run(const int8_t *input, int8_t *output);
 #endif /* MODEL_H */

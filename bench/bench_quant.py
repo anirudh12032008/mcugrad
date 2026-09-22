@@ -1,12 +1,14 @@
-"""M5: post-training int8 quantization of the trained MNIST CNN, measured on the real test set.
+"""M5: post-training int8 quantization of a trained model, measured on the real test set.
 
-Run: python3 bench/bench_quant.py [--n 10000] [--calib 512] [--procs N]
-Writes results/quant.csv (schema: results/schema.md#quantcsv).
+Run: python3 bench/bench_quant.py [--model mnist_cnn|cifar_mobilenet] [--n N] [--calib 512] [--procs N]
+Writes/merges results/quant.csv (schema: results/schema.md#quantcsv): rows for the model being
+run are replaced, rows for every other model are carried over untouched. The test-set size is
+not a CSV column (schema is fixed); it is recorded per model in results/MILESTONE_5.md.
 
-fp32 accuracy goes through the pure-Python IR interpreter (~60 ms/image on one core), so the
-fp32 evaluations (baseline + one per layer per scheme) are sharded over a multiprocessing
-pool. int8 accuracy goes through the bit-exact simulator with the C kernels when they build,
-else the Python mirror (identical bytes, ~10x slower).
+fp32 accuracy goes through the pure-Python IR interpreter (~60 ms/image for mnist_cnn, ~1 s/image
+for cifar_mobilenet on one core), so the fp32 evaluations (baseline + one per layer per scheme)
+are sharded over a multiprocessing pool. int8 accuracy goes through the bit-exact simulator with
+the C kernels when they build, else the Python mirror (identical bytes, ~10x slower).
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mcugrad import io, models  # noqa: E402
-from mcugrad.data import mnist, to_float_batches  # noqa: E402
+from mcugrad.data import cifar10, mnist, to_float_batches  # noqa: E402
 from mcugrad.ir import interp  # noqa: E402
 from mcugrad.ir.nodes import prod  # noqa: E402
 from mcugrad.ir.passes import optimize  # noqa: E402
@@ -37,10 +39,17 @@ from mcugrad.quant import (  # noqa: E402
 from mcugrad.tensor import Tensor  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-WEIGHTS = ROOT / "results" / "weights" / "mnist-sgd-s0.mcg"
 CSV_PATH = ROOT / "results" / "quant.csv"
-NORM = (0.1307, 0.3081)  # same as bench/train.py NORM["mnist"]
 COLUMNS = ["model", "dataset", "scheme", "calib_n", "fp32_acc", "int8_acc", "layer", "per_layer_acc_drop"]
+
+# NORM values are the same as bench/train.py NORM[dataset]; shape is the batch-1 trace input.
+MODELS = {
+    "mnist_cnn": {"dataset": "mnist", "load": mnist, "build": models.mnist_cnn, "layout": "NCHW",
+                  "norm": (0.1307, 0.3081), "shape": (1, 1, 28, 28), "weights": "mnist-sgd-s0.mcg"},
+    "cifar_mobilenet": {"dataset": "cifar10", "load": cifar10, "build": models.cifar_mobilenet,
+                        "layout": "NHWC", "norm": (0.4734, 0.2516), "shape": (1, 32, 32, 3),
+                        "weights": "cifar10-sgd-s0.mcg"},
+}
 
 
 def argmax_hits(flat, n: int, c: int, labels) -> int:
@@ -74,26 +83,47 @@ def int8_acc(gq, batches, ops) -> float:
     return hits / sum(len(b[2]) for b in batches)
 
 
+def merge_csv(path: Path, model: str, new_rows: list[list]) -> None:
+    """Rewrite `path` from (existing rows of other models) + `new_rows`. Other models' rows are
+    carried through verbatim, so a cifar run never perturbs the mnist numbers."""
+    keep = []
+    if path.exists():
+        with path.open(newline="") as f:
+            keep = [r for r in csv.DictReader(f) if r["model"] != model]
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, COLUMNS)
+        w.writeheader()
+        for r in keep:
+            w.writerow({c: r.get(c, "") for c in COLUMNS})
+        w.writerows(new_rows)
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--n", type=int, default=10000, help="test images (max 10000)")
+    p.add_argument("--model", choices=sorted(MODELS), default="mnist_cnn")
+    p.add_argument("--n", type=int, default=10000, help="test images")
     p.add_argument("--calib", type=int, default=512, help="calibration images from the train split")
     p.add_argument("--batch", type=int, default=100)
     p.add_argument("--procs", type=int, default=None, help="fp32 interpreter workers (default: cpu count)")
     a = p.parse_args(argv)
     t0 = time.monotonic()
+    cfg = MODELS[a.model]
+    layout, norm = cfg["layout"], cfg["norm"]
+    weights = ROOT / "results" / "weights" / cfg["weights"]
 
-    m = models.mnist_cnn()
-    meta = io.load_module(str(WEIGHTS), models.State(m))
-    g = optimize(trace(m, Tensor(array("f", [0.0] * 784), (1, 1, 28, 28), layout="NCHW")))
-    print(f"weights={WEIGHTS.name} git={meta['git'][:7]} val_acc(train log)={meta['val_acc']} "
-          f"nodes={[n.op for n in g.nodes]}")
+    m = cfg["build"](layout=layout)
+    meta = io.load_module(str(weights), models.State(m))
+    m.eval()
+    x0 = Tensor(array("f", [0.0] * prod(cfg["shape"])), cfg["shape"], layout=layout)
+    g = optimize(trace(m, x0))
+    print(f"model={a.model} weights={weights.name} git={meta['git'][:7]} "
+          f"val_acc(train log)={meta['val_acc']} nodes={[n.op for n in g.nodes]}")
 
-    tr_images, tr_labels = mnist(split="train")
-    te_images, te_labels = mnist(split="test")
-    calib = to_float_batches(tr_images[:a.calib], tr_labels[:a.calib], 64, "NCHW", NORM)
-    ranges = collect_ranges(g, ({"x": (f, s)} for f, s, _ in calib), a.calib)
-    test = list(to_float_batches(te_images[:a.n], te_labels[:a.n], a.batch, "NCHW", NORM))
+    tr_images, tr_labels = cfg["load"](split="train")
+    te_images, te_labels = cfg["load"](split="test")
+    calib = to_float_batches(tr_images[:a.calib], tr_labels[:a.calib], 64, layout, norm)
+    ranges = collect_ranges(g, ({g.inputs[0]: (f, s)} for f, s, _ in calib), a.calib)
+    test = list(to_float_batches(te_images[:a.n], te_labels[:a.n], a.batch, layout, norm))
     n = sum(len(b[2]) for b in test)
     print(f"calibrated on {a.calib} train images in {time.monotonic() - t0:.0f}s; test n={n}")
 
@@ -115,14 +145,15 @@ def main(argv=None) -> None:
             rows.append([scheme, base, acc8, "all", base - acc8])
             sens = layer_sensitivity(g, ranges, lambda gg: fp32_acc(gg, test, pool), per_channel=pc)
             for layer, acc in sens.items():
-                print(f"  {layer}: only-this-layer acc={acc:.4f} drop={base - acc:+.4f}")
+                print(f"  {layer}: only-this-layer acc={acc:.4f} drop={base - acc:+.4f} "
+                      f"({time.monotonic() - t0:.0f}s)")
                 rows.append([scheme, base, acc8, layer, base - acc])
 
-    with open(CSV_PATH, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(COLUMNS)
-        for scheme, fp, i8, layer, drop in rows:
-            w.writerow(["mnist_cnn", "mnist", scheme, a.calib, f"{fp:.4f}", f"{i8:.4f}", layer, f"{drop:.4f}"])
+    merge_csv(CSV_PATH, a.model, [
+        {"model": a.model, "dataset": cfg["dataset"], "scheme": scheme, "calib_n": a.calib,
+         "fp32_acc": f"{fp:.4f}", "int8_acc": f"{i8:.4f}", "layer": layer,
+         "per_layer_acc_drop": f"{drop:.4f}"}
+        for scheme, fp, i8, layer, drop in rows])
     print(f"wrote {CSV_PATH} (n={n}) in {time.monotonic() - t0:.0f}s")
 
 

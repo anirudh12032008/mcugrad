@@ -5,6 +5,8 @@
 
 Writes results/ir.csv (schema in results/schema.md). Eager runs with the pure-Python kernels
 (USE_C off) because the C kernels accumulate in f32 and are not bit-identical to interp.
+Models: trained mnist_cnn, trained cifar_mobilenet (results/weights/cifar10-sgd-s0.mcg, real
+CIFAR-10 test images) and the random-init cifar_mobilenet kept for numerics coverage.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import mcugrad
 from mcugrad import io, models, ops
-from mcugrad.data import mnist, to_float_batches
+from mcugrad.data import cifar10, mnist, to_float_batches
 from mcugrad.ir import interp
 from mcugrad.ir.nodes import Graph
 from mcugrad.ir.passes import PIPELINE
@@ -29,7 +31,7 @@ from mcugrad.tensor import Tensor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "results", "ir.csv")
 COLS = ["model", "stage", "n_nodes", "n_consts", "bitexact_mismatches", "max_rel_err", "argmax_agree", "n_images"]
-NORM = (0.1307, 0.3081)  # same as bench/train.py
+NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516)}  # same as bench/train.py
 
 
 def argmax_rows(data, c):
@@ -96,7 +98,8 @@ def run_model(name, model, batches, labels, w):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--n", type=int, default=1000, help="MNIST test images")
-    p.add_argument("--n-cifar", type=int, default=100, help="random inputs for cifar_mobilenet_randinit")
+    p.add_argument("--n-cifar", type=int, default=100,
+                   help="images per cifar model (trained: CIFAR-10 test set; randinit: random inputs)")
     p.add_argument("--batch", type=int, default=100)
     a = p.parse_args(argv)
     for mod in (ops.conv, ops.matmul, ops.pool):
@@ -110,9 +113,18 @@ def main(argv=None):
         meta = io.load_module(os.path.join(ROOT, "results", "weights", "mnist-sgd-s0.mcg"), models.State(m))
         print(f"loaded mnist-sgd-s0.mcg: git={meta['git'][:7]} epoch={meta['epoch']} val_acc={meta['val_acc']}")
         images, labels = mnist(split="test")
-        batches = list(to_float_batches(images[: a.n], labels[: a.n], a.batch, "NCHW", NORM))
+        batches = list(to_float_batches(images[: a.n], labels[: a.n], a.batch, "NCHW", NORM["mnist"]))
         run_model("mnist_cnn", m, batches, True, w)
 
+        c = models.cifar_mobilenet(layout="NHWC")
+        meta = io.load_module(os.path.join(ROOT, "results", "weights", "cifar10-sgd-s0.mcg"), models.State(c))
+        print(f"loaded cifar10-sgd-s0.mcg: git={meta['git'][:7]} epoch={meta['epoch']} val_acc={meta['val_acc']}")
+        images, labels = cifar10(split="test")
+        batches = list(to_float_batches(images[: a.n_cifar], labels[: a.n_cifar], a.batch, "NHWC", NORM["cifar10"]))
+        run_model("cifar_mobilenet", c, batches, True, w)
+
+        # Random weights + random inputs: kept as the numerics-coverage case (different fold_bn
+        # scale spread than the trained net); labelled `randinit`, its accuracy is not a result.
         mcugrad.seed(0)
         c = models.cifar_mobilenet()
         batches = [(x.data, x.shape, None) for x in

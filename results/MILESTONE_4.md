@@ -112,3 +112,33 @@ buf2  6272-7840 |..##...|
 - `lower_bound` assumes byte-alignment padding of each buffer independently, which is what the
   strategies also do, so it's a tight bound for this planner (not a bound on some hypothetical
   unaligned packer).
+
+## Addendum — planner input is now the real IR, and `no_planner` is a strategy
+
+The hand-derived buffer lists above were, as the header says, a stand-in. `bench/bench_planner.py`
+now builds its input the way codegen does: load the trained checkpoint, `trace -> passes.optimize
+-> codegen.build_buffers` (int8 activation bytes; graph input/output live outside the arena).
+`results/planner.csv` was regenerated from that, plus a new `no_planner` strategy
+(`mcugrad.planner.heuristic.no_planner`: one dedicated 16-byte-aligned slot per tensor, nothing
+reused) that the schema already reserved and the ablations needed.
+
+```
+python3 bench/bench_planner.py            # seconds -- no dataset pass
+
+== mnist_cnn (6 buffers) ==            == cifar_mobilenet (14 buffers) ==
+strategy      peak bytes   % over LB   strategy      peak bytes   % over LB
+best_fit            7840        0.0%   best_fit           20480        0.0%
+greedy              7840        0.0%   greedy             20480        0.0%
+hill_climb          7840        0.0%   hill_climb         20480        0.0%
+no_planner         13328       70.0%   no_planner         66688      225.6%
+lower_bound          7840        0.0%  lower_bound         20480        0.0%
+```
+
+The three real strategies land on exactly the hand-derived 7840 / 20480 — the stand-in was
+right, and M6 had already cross-checked the same peaks from the emitted arena. What the real IR
+changes is the buffer *count*: `mnist_cnn` still has 6 (the two NCHW/NHWC `transpose`s take the
+place of the input/output buffers the hand list counted) and `cifar_mobilenet` has 14, not 16,
+because the graph input and the `fc` output are caller-owned. The memory-map figures under
+`results/figures/` were regenerated and now carry real value names (`relu`, `maxpool2d_1`, ...)
+instead of `buf0..buf5`. `no_planner` is what `results/ABLATIONS.md` quotes for the planner-off
+column.
