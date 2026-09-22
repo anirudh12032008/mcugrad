@@ -175,6 +175,11 @@ def numbers(q, p, h, t) -> None:
         from mcugrad.models import cifar_mobilenet, mnist_cnn, param_count
         m["ParamsMnistCnn"] = f"{param_count(mnist_cnn()):,}"
         m["ParamsCifarMobilenet"] = f"{param_count(cifar_mobilenet()):,}"
+        try:
+            from mcugrad.models import cifar_resnet_tiny
+            m["ParamsCifarResnetTiny"] = f"{param_count(cifar_resnet_tiny()):,}"
+        except ImportError:
+            pass
     except Exception as e:  # noqa: BLE001
         print(f"note: param counts unavailable ({e})")
     # TeX control sequences are letters only: spell digits out (s0 -> SZero, relu_1 -> ReluOne).

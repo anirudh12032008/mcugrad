@@ -91,7 +91,8 @@ Contributions, matched to what is measured:
   \item A static memory planner implementing size-descending first-fit (TFLM's
         heuristic), size-descending best-fit (Pisarchyk and Lee's) and a hill-climb over
         placement order, reported against the LOAD lower bound; on the two chain-like
-        graphs studied all three attain it (Sec.~\ref{sec:planner}).
+        graphs and one small residual graph studied all three attain it, and only
+        hand-built lifetime sets separate them (Sec.~\ref{sec:planner}).
   \item Post-training int8 quantization with a bit-exact simulator, so that simulator
         accuracy equals the accuracy of the generated C (verified on the host; on-device
         confirmation pending) (Sec.~\ref{sec:quant}).
@@ -524,10 +525,21 @@ performance ratio of at least five on adversarial interval
 graphs~\cite{kierstead2016firstfit}. With the planner off (one buffer per tensor) the arena
 grows to \ArenaNoPlannerMnistCnn\,B and \ArenaNoPlannerCifarMobilenet\,B, i.e.\ the planner
 saves \PlannerSavingPctMnistCnn\% and \PlannerSavingPctCifarMobilenet\%
-(Sec.~\ref{sec:ablations}). The planner section is therefore a correctness check of the
-pipeline; the ablation that matters on a microcontroller is planner on vs.\ off, and
-graphs with skip connections, where scheduling or exact
-placement~\cite{ahn2020ordering,steiner2023model} would be needed, are out of scope.
+(Sec.~\ref{sec:ablations}). To test the prediction that a branchy graph would separate the
+strategies, we added \texttt{cifar\_resnet\_tiny}, an untrained
+\ParamsCifarResnetTiny-parameter stem-plus-three-residual-block network whose skip
+connections keep three tensors live at the peak. The prediction did not hold: all three
+strategies again reach the bound (\ArenaCifarResnetTiny\,B against
+\ArenaNoPlannerCifarResnetTiny\,B unplanned, a \PlannerSavingPctCifarResnetTiny\% saving),
+because every activation in the network is a power-of-two multiple of the alignment and the
+three live buffers tile the arena exactly. What separates the strategies is fragmentation,
+not concurrency; two hand-built lifetime sets in the planner's test suite, one adversarial
+and one shaped like a skip-connection block with non-power-of-two sizes, do separate them,
+with hill-climb attaining the bound where first-fit and best-fit do not. The planner
+section is therefore a correctness check of the pipeline; the ablation that matters on a
+microcontroller is planner on vs.\ off, and real networks with fragmented lifetimes, where
+scheduling or exact placement~\cite{ahn2020ordering,steiner2023model} would be needed, are
+out of scope.
 
 \subsection{Host bit-exactness}
 Table~\ref{tab:bitexact} compares the generated C, built on the host, with the Python int8
@@ -667,7 +679,8 @@ variation~\cite{banbury2021mlperftiny}, and the TFLM arena capacity
 on the board is inferred from a host measurement. Construct: model-only flash is derived by
 subtracting test-set bytes from the ELF rather than read from a linker map per symbol, and
 ``bit-exact'' is defined against mcugrad's own simulator, with TFLM as the only external
-oracle. External: two chain-like graphs on two boards; on the RP2040, build configuration
+oracle. External: two trained chain-like graphs and one untrained residual graph, on two
+boards; on the RP2040, build configuration
 rather than device-to-device variation is reported to dominate
 latency~\cite{chhetri2026rp2040}, but we have not measured a second board, and nothing here
 transfers to branchy graphs or ImageNet-scale networks.
