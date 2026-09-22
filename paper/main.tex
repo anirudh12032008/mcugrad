@@ -255,8 +255,10 @@ over the full run. \texttt{mnist\_cnn} trains on MNIST~\cite{lecun1998gradient} 
 \texttt{cifar\_mobilenet} trains on CIFAR-10~\cite{krizhevsky2009cifar} for
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs with weight decay $5\times10^{-4}$ and standard
 augmentation (random crop from a 4-pixel zero pad and random horizontal flip). Inputs are
-normalized per dataset with fixed mean and standard deviation. Every run uses a single seed
-(seed~0); the log header records the seed, git SHA and dataset hash. The checkpoint with the
+normalized per dataset with fixed mean and standard deviation. The deployed checkpoints are
+seed~0; \texttt{mnist\_cnn} was additionally trained with seeds 1 and 2 under the identical
+recipe to measure seed spread, while \texttt{cifar\_mobilenet} is a single seed. The log header
+records the seed, git SHA and dataset hash. The checkpoint with the
 best validation accuracy is the one traced, quantized and compiled in the rest of the paper.
 A random-weight copy, \texttt{cifar\_mobilenet\_randinit}, is kept only to exercise the
 depthwise and average-pool kernels; its accuracy is never reported.
@@ -409,9 +411,17 @@ training accuracy of \TrainCifarOneZeroSgdSZeroFinalTrainAcc\%, i.e.\ the run is
 overfitting under augmentation and would likely improve with more epochs. Wall-clock time is
 \TrainCifarOneZeroSgdSZeroWallHours\,h for the CIFAR-10 run and
 \TrainMnistSgdSZeroWallHours\,h for MNIST, on a shared machine; these times characterize the
-Python training loop and are not a claim about training throughput. Each accuracy is from a
-single seed, so differences of a few test images between configurations elsewhere in the
-paper are not significant. The CIFAR-10 accuracy is below the 85\% MLPerf Tiny image
+Python training loop and are not a claim about training throughput. Across
+\SeedsMnistCnnN\ seeds, \texttt{mnist\_cnn} reaches a best validation accuracy of
+\SeedsMnistCnnBestValMean\% with a sample standard deviation of \SeedsMnistCnnBestValStd\,pp
+(range \SeedsMnistCnnBestValMin--\SeedsMnistCnnBestValMax\%). The spread is dominated by seed~1,
+which starts from a markedly higher initial loss and is still at
+\TrainMnistSgdSOneFinalTrainAcc\% training accuracy after five epochs against
+\TrainMnistSgdSZeroFinalTrainAcc\% for seed~0, i.e.\ it has not converged under the fixed
+five-epoch cosine schedule rather than converged to a worse optimum; a longer schedule would
+be expected to close most of the gap. This seed-to-seed spread is an order of magnitude larger
+than any fp32-to-int8 or per-channel-to-per-tensor difference reported below, which is why
+those differences are not treated as significant. The CIFAR-10 model is a single seed. The CIFAR-10 accuracy is below the 85\% MLPerf Tiny image
 classification threshold and below what the same architecture reaches with longer
 schedules in larger frameworks; the model serves as a realistic depthwise-separable
 workload for the compiler and the boards rather than as an accuracy result.
@@ -611,7 +621,8 @@ while mcugrad does not, so the kernel-quality and interpreter-overhead axes are 
 separated. EON~\cite{hymel2022edgeimpulse}, MicroFlow~\cite{carnelos2024microflow} and
 CMSIS-NN-optimised code generators are not compared against; TFLM is the only baseline.
 The workloads are two custom networks, not MLPerf Tiny's~\cite{banbury2021mlperftiny}.
-Every accuracy is from a single seed, the CIFAR-10 int8 accuracy is on a
+The quantization and bit-exactness results use the seed-0 checkpoints; only
+\texttt{mnist\_cnn} has a measured seed spread, the CIFAR-10 int8 accuracy is on a
 \BitexactCifarMobilenetN-image subset, and no confidence intervals are reported, so
 differences of a few test images are not significant. Calibration is global min/max only;
 clipping, percentile or entropy range setting~\cite{migacz2017tensorrt,wu2020integer,

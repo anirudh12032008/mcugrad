@@ -228,8 +228,10 @@ over the full run. `mnist_cnn` trains on MNIST [lecun1998gradient] for
 `cifar_mobilenet` trains on CIFAR-10 [krizhevsky2009cifar] for
 40 epochs with weight decay 5\times10^{-4} and standard
 augmentation (random crop from a 4-pixel zero pad and random horizontal flip). Inputs are
-normalized per dataset with fixed mean and standard deviation. Every run uses a single seed
-(seed 0); the log header records the seed, git SHA and dataset hash. The checkpoint with the
+normalized per dataset with fixed mean and standard deviation. The deployed checkpoints are
+seed 0; `mnist_cnn` was additionally trained with seeds 1 and 2 under the identical
+recipe to measure seed spread, while `cifar_mobilenet` is a single seed. The log header
+records the seed, git SHA and dataset hash. The checkpoint with the
 best validation accuracy is the one traced, quantized and compiled in the rest of the paper.
 A random-weight copy, `cifar_mobilenet_randinit`, is kept only to exercise the
 depthwise and average-pool kernels; its accuracy is never reported.
@@ -342,6 +344,10 @@ tightened to it is the one whose static RAM should be compared.
 | esp32s3 | mcugrad | cifar_mobilenet | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
 | esp32s3 | mcugrad | cifar_mobilenet_randinit | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
 | esp32s3 | mcugrad | mnist_cnn | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+| rp2040 | tflm | cifar_mobilenet | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+| rp2040 | tflm | mnist_cnn | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | tflm | cifar_mobilenet | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | tflm | mnist_cnn | int8 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
 
 }
 
@@ -350,18 +356,22 @@ tightened to it is the one whose static RAM should be compared.
 | rp2040 | mcugrad | cifar_mobilenet_randinit | 20 | 29 | PENDING DEVICE | 694 |
 | - | - | - | - | - | - | - |
 | rp2040 | mcugrad | mnist_cnn | 8 | 23 | PENDING DEVICE | 818 |
-| esp32s3 | mcugrad | cifar_mobilenet | 20 | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | mcugrad | cifar_mobilenet_randinit | 20 | 35 | PENDING DEVICE | 836 |
+| esp32s3 | mcugrad | cifar_mobilenet | 20 | 37 | PENDING DEVICE | 1,437 |
+| esp32s3 | mcugrad | cifar_mobilenet_randinit | 20 | 35 | PENDING DEVICE | 837 |
 | esp32s3 | mcugrad | mnist_cnn | 8 | 29 | PENDING DEVICE | 966 |
+| rp2040 | tflm | cifar_mobilenet | PENDING DEVICE | 110 | PENDING DEVICE | 1,423 |
+| rp2040 | tflm | mnist_cnn | PENDING DEVICE | 65 | PENDING DEVICE | 939 |
+| esp32s3 | tflm | cifar_mobilenet | PENDING DEVICE | 113 | PENDING DEVICE | 1,560 |
+| esp32s3 | tflm | mnist_cnn | PENDING DEVICE | 68 | PENDING DEVICE | 1,054 |
 
 }
 
 **Post-training int8 quantization accuracy (bit-exact simulator). MNIST: full 10,000-image test set; CIFAR-10: the 1,000-image subset also used for bit-exactness. Single seed; no confidence intervals.**
 
-| mnist_cnn | mnist | per_tensor | 512 | 98.70 | 98.71 | -0.01 |
-| - | - | - | - | - | - | - |
-| cifar_mobilenet | cifar10 | per_channel | 512 | 83.30 | 82.90 | 0.40 |
 | cifar_mobilenet | cifar10 | per_tensor | 512 | 83.30 | 83.30 | 0.00 |
+| - | - | - | - | - | - | - |
+| mnist_cnn | mnist | per_channel | 512 | 98.70 | 98.69 | 0.01 |
+| mnist_cnn | mnist | per_tensor | 512 | 98.70 | 98.71 | -0.01 |
 
 }
 
@@ -410,9 +420,17 @@ training accuracy of 84.47%, i.e. the run is not
 overfitting under augmentation and would likely improve with more epochs. Wall-clock time is
 42.3 h for the CIFAR-10 run and
 1.1 h for MNIST, on a shared machine; these times characterize the
-Python training loop and are not a claim about training throughput. Each accuracy is from a
-single seed, so differences of a few test images between configurations elsewhere in the
-paper are not significant. The CIFAR-10 accuracy is below the 85% MLPerf Tiny image
+Python training loop and are not a claim about training throughput. Across
+3 seeds, `mnist_cnn` reaches a best validation accuracy of
+98.21% with a sample standard deviation of 0.91 pp
+(range 97.16-98.77%). The spread is dominated by seed 1,
+which starts from a markedly higher initial loss and is still at
+96.83% training accuracy after five epochs against
+99.09% for seed 0, i.e. it has not converged under the fixed
+five-epoch cosine schedule rather than converged to a worse optimum; a longer schedule would
+be expected to close most of the gap. This seed-to-seed spread is an order of magnitude larger
+than any fp32-to-int8 or per-channel-to-per-tensor difference reported below, which is why
+those differences are not treated as significant. The CIFAR-10 model is a single seed. The CIFAR-10 accuracy is below the 85% MLPerf Tiny image
 classification threshold and below what the same architecture reaches with longer
 schedules in larger frameworks; the model serves as a realistic depthwise-separable
 workload for the compiler and the boards rather than as an accuracy result.
@@ -519,7 +537,7 @@ host while this paper was written, so the state of each cell is as follows.
 
 **Measured now, from cross-compiled ELFs.** For the RP2040, both mcugrad images link
 and produce a `.uf2`. Model-only flash, the footprint figure, is
-51 KB for the trained `mnist_cnn` and
+52 KB for the trained `mnist_cnn` and
 94 KB for the random-weight
 `cifar_mobilenet_randinit`, with static RAM of 23 KB and
 29 KB; the raw ELF totals in Table [memory]
@@ -528,7 +546,7 @@ test set (767 KB and 600 KB), which
 is identical across runtimes. The planner arena (7,840 B and
 20,480 B) lives inside `.bss`. The TFLM `mnist_cnn` image also
 links for the RP2040, at 172 KB model-only flash
-(938 KB raw) and 65 KB static RAM with the
+(939 KB raw) and 65 KB static RAM with the
 shipped, over-provisioned arena capacity. The flash difference is almost entirely code:
 `.text` is 36 KB for the straight-line generated C against
 136 KB for the interpreter plus six kernels, in line with the interpreter
@@ -544,7 +562,7 @@ runs the same emitted test sets. On `mnist_cnn` it agrees with mcugrad's generat
 C on every output logit of every image, so the two runtimes are bit-identical, not merely
 argmax-identical, through transpose, pad, conv-ReLU, max-pool, reshape and
 fully-connected. On the trained `cifar_mobilenet` the argmax agrees on every image
-and both runtimes score 82.90%, but a handful of logit elements, in a
+and both runtimes score 83.25%, but a handful of logit elements, in a
 few images, differ in the least significant bit (counts in
 `results/MILESTONE_8.md`). In the reading of differential compiler
 testing [liu2023nnsmith,liu2022tzer], that mismatch is a bug to be located, and a
@@ -585,8 +603,8 @@ editing.
 | rp2040 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 694 |
 | - | - | - | - | - | - | - |
 | rp2040 | mnist_cnn | on | on | PENDING DEVICE | 8 | 818 |
-| esp32s3 | cifar_mobilenet | on | on | PENDING DEVICE | 20 | PENDING DEVICE |
-| esp32s3 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 836 |
+| esp32s3 | cifar_mobilenet | on | on | PENDING DEVICE | 20 | 1,437 |
+| esp32s3 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 837 |
 | esp32s3 | mnist_cnn | on | on | PENDING DEVICE | 8 | 966 |
 
 }
@@ -618,7 +636,8 @@ while mcugrad does not, so the kernel-quality and interpreter-overhead axes are 
 separated. EON [hymel2022edgeimpulse], MicroFlow [carnelos2024microflow] and
 CMSIS-NN-optimised code generators are not compared against; TFLM is the only baseline.
 The workloads are two custom networks, not MLPerf Tiny's [banbury2021mlperftiny].
-Every accuracy is from a single seed, the CIFAR-10 int8 accuracy is on a
+The quantization and bit-exactness results use the seed-0 checkpoints; only
+`mnist_cnn` has a measured seed spread, the CIFAR-10 int8 accuracy is on a
 1,000-image subset, and no confidence intervals are reported, so
 differences of a few test images are not significant. Calibration is global min/max only;
 clipping, percentile or entropy range setting [migacz2017tensorrt,wu2020integer,
