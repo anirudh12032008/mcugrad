@@ -5,10 +5,13 @@ Writes/merges results/quant.csv (schema: results/schema.md#quantcsv): rows for t
 run are replaced, rows for every other model are carried over untouched. The test-set size is
 not a CSV column (schema is fixed); it is recorded per model in results/MILESTONE_5.md.
 
-fp32 accuracy goes through the pure-Python IR interpreter (~60 ms/image for mnist_cnn, ~1 s/image
-for cifar_mobilenet on one core), so the fp32 evaluations (baseline + one per layer per scheme)
-are sharded over a multiprocessing pool. int8 accuracy goes through the bit-exact simulator with
-the C kernels when they build, else the Python mirror (identical bytes, ~10x slower).
+fp32 accuracy goes through the IR interpreter on the fp32 C kernels (`use_c=True`, ~8 ms/image
+vs ~320 ms/image in pure Python), still sharded over a multiprocessing pool because there are
+1 + 2*14 fp32 passes over the test set. Opting in is safe for this script: the C and Python
+interpreter paths differ only in f32 rounding order (max |diff| 7.6e-6 on logits reaching 30)
+and no argmax moves on the 1000-image check, so every number here is accuracy, not bit-identity.
+int8 accuracy goes through the bit-exact simulator with the C kernels when they build,
+else the Python mirror (identical bytes, ~10x slower).
 """
 from __future__ import annotations
 
@@ -59,7 +62,7 @@ def argmax_hits(flat, n: int, c: int, labels) -> int:
 def _fp32_chunk(args) -> int:
     g, batch = args
     flat, shape, labels = batch
-    out, oshape = interp.run(g, {g.inputs[0]: (flat, shape)})[g.outputs[0]]
+    out, oshape = interp.run(g, {g.inputs[0]: (flat, shape)}, use_c=True)[g.outputs[0]]
     return argmax_hits(out, oshape[0], oshape[1], labels)
 
 
@@ -122,7 +125,7 @@ def main(argv=None) -> None:
     tr_images, tr_labels = cfg["load"](split="train")
     te_images, te_labels = cfg["load"](split="test")
     calib = to_float_batches(tr_images[:a.calib], tr_labels[:a.calib], 64, layout, norm)
-    ranges = collect_ranges(g, ({g.inputs[0]: (f, s)} for f, s, _ in calib), a.calib)
+    ranges = collect_ranges(g, ({g.inputs[0]: (f, s)} for f, s, _ in calib), a.calib, use_c=True)
     test = list(to_float_batches(te_images[:a.n], te_labels[:a.n], a.batch, layout, norm))
     n = sum(len(b[2]) for b in test)
     print(f"calibrated on {a.calib} train images in {time.monotonic() - t0:.0f}s; test n={n}")

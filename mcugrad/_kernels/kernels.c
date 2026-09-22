@@ -34,11 +34,12 @@ typedef struct { long n, c, h, w; } st4;   /* strides of a 4-D tensor */
 enum { CONV_FWD, CONV_DX, CONV_DW };
 
 /* Core: one loop for forward (y += x*w), dx (dx += dy*w), dw (dw += dy*x).
- * Whichever buffer is the destination is zeroed by the caller. */
+ * Whichever buffer is the destination is zeroed by the caller.
+ * bias (may be NULL) and relu apply to CONV_FWD only. */
 static void conv_core(int mode, const float *x, const float *w, const float *y,
                       float *out, int N, int C, int H, int W, int O,
                       int KH, int KW, int SH, int SW, int PH, int PW, int groups,
-                      st4 xs, st4 ws, st4 ys)
+                      st4 xs, st4 ws, st4 ys, const float *bias, int relu)
 {
     int Cg = C / groups, Og = O / groups;
     int OH = (H + 2 * PH - KH) / SH + 1, OW = (W + 2 * PW - KW) / SW + 1;
@@ -49,7 +50,8 @@ static void conv_core(int mode, const float *x, const float *w, const float *y,
         for (int oh = 0; oh < OH; oh++)
         for (int ow = 0; ow < OW; ow++) {
             long yi = n * ys.n + o * ys.c + oh * ys.h + ow * ys.w;
-            float acc = 0.0f, dy = (mode == CONV_FWD) ? 0.0f : y[yi];
+            float acc = (bias && mode == CONV_FWD) ? bias[o] : 0.0f;
+            float dy = (mode == CONV_FWD) ? 0.0f : y[yi];
             for (int cg = 0; cg < Cg; cg++) {
                 int c = g * Cg + cg;
                 for (int kh = 0; kh < KH; kh++) {
@@ -68,7 +70,7 @@ static void conv_core(int mode, const float *x, const float *w, const float *y,
                     }
                 }
             }
-            if (mode == CONV_FWD) out[yi] = acc;
+            if (mode == CONV_FWD) out[yi] = (relu && acc < 0.0f) ? 0.0f : acc;
         }
     }
 }
@@ -107,7 +109,7 @@ void mg_conv2d_nchw_f32(const float *x, const float *w, float *y,
 {
     st4 xs, ws, ys;
     conv_strides_nchw(CONV_STRIDE_ARGS, &xs, &ws, &ys);
-    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys, 0, 0);
 }
 
 void mg_conv2d_nchw_dx_f32(const float *dy, const float *w, float *dx,
@@ -117,7 +119,7 @@ void mg_conv2d_nchw_dx_f32(const float *dy, const float *w, float *dx,
     st4 xs, ws, ys;
     conv_strides_nchw(CONV_STRIDE_ARGS, &xs, &ws, &ys);
     memset(dx, 0, sizeof(float) * (size_t)N * C * H * W);
-    conv_core(CONV_DX, 0, w, dy, dx, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_DX, 0, w, dy, dx, CONV_DIMS, xs, ws, ys, 0, 0);
 }
 
 void mg_conv2d_nchw_dw_f32(const float *dy, const float *x, float *dw,
@@ -127,7 +129,7 @@ void mg_conv2d_nchw_dw_f32(const float *dy, const float *x, float *dw,
     st4 xs, ws, ys;
     conv_strides_nchw(CONV_STRIDE_ARGS, &xs, &ws, &ys);
     memset(dw, 0, sizeof(float) * (size_t)O * (C / groups) * KH * KW);
-    conv_core(CONV_DW, x, 0, dy, dw, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_DW, x, 0, dy, dw, CONV_DIMS, xs, ws, ys, 0, 0);
 }
 
 void mg_conv2d_nhwc_f32(const float *x, const float *w, float *y,
@@ -136,7 +138,7 @@ void mg_conv2d_nhwc_f32(const float *x, const float *w, float *y,
 {
     st4 xs, ws, ys;
     conv_strides_nhwc(CONV_STRIDE_ARGS, &xs, &ws, &ys);
-    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys, 0, 0);
 }
 
 void mg_conv2d_nhwc_dx_f32(const float *dy, const float *w, float *dx,
@@ -146,7 +148,7 @@ void mg_conv2d_nhwc_dx_f32(const float *dy, const float *w, float *dx,
     st4 xs, ws, ys;
     conv_strides_nhwc(CONV_STRIDE_ARGS, &xs, &ws, &ys);
     memset(dx, 0, sizeof(float) * (size_t)N * C * H * W);
-    conv_core(CONV_DX, 0, w, dy, dx, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_DX, 0, w, dy, dx, CONV_DIMS, xs, ws, ys, 0, 0);
 }
 
 void mg_conv2d_nhwc_dw_f32(const float *dy, const float *x, float *dw,
@@ -156,7 +158,28 @@ void mg_conv2d_nhwc_dw_f32(const float *dy, const float *x, float *dw,
     st4 xs, ws, ys;
     conv_strides_nhwc(CONV_STRIDE_ARGS, &xs, &ws, &ys);
     memset(dw, 0, sizeof(float) * (size_t)O * (C / groups) * KH * KW);
-    conv_core(CONV_DW, x, 0, dy, dw, CONV_DIMS, xs, ws, ys);
+    conv_core(CONV_DW, x, 0, dy, dw, CONV_DIMS, xs, ws, ys, 0, 0);
+}
+
+/* conv + bias + optional relu, one pass. `b` has O entries and is never NULL here
+ * (callers pass zeros when the graph has no bias). Matches mg_conv2d_*_f32 exactly
+ * when b is all zeros and relu is 0. */
+void mg_conv2d_nchw_fused_f32(const float *x, const float *w, const float *b, float *y,
+                              int N, int C, int H, int W, int O, int KH, int KW,
+                              int SH, int SW, int PH, int PW, int groups, int relu)
+{
+    st4 xs, ws, ys;
+    conv_strides_nchw(CONV_STRIDE_ARGS, &xs, &ws, &ys);
+    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys, b, relu);
+}
+
+void mg_conv2d_nhwc_fused_f32(const float *x, const float *w, const float *b, float *y,
+                              int N, int H, int W, int C, int O, int KH, int KW,
+                              int SH, int SW, int PH, int PW, int groups, int relu)
+{
+    st4 xs, ws, ys;
+    conv_strides_nhwc(CONV_STRIDE_ARGS, &xs, &ws, &ys);
+    conv_core(CONV_FWD, x, w, 0, y, CONV_DIMS, xs, ws, ys, b, relu);
 }
 
 /* ------------------------------------------------------------------ pooling */

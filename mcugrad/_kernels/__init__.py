@@ -20,11 +20,13 @@ _lib: ctypes.CDLL | None = None
 
 # symbol -> arg codes. f: const float*, F: float* (out), C: const int*, I: int* (out), i: int
 _CONV = "ffF" + "i" * 12
+_CONV_FUSED = "fffF" + "i" * 13  # x, w, bias, y, dims..., groups, relu
 _POOL = "fF" + "i" * 10
 _SIGS = {
     "mg_matmul_f32": "ffF" + "i" * 6,
     "mg_conv2d_nchw_f32": _CONV, "mg_conv2d_nchw_dx_f32": _CONV, "mg_conv2d_nchw_dw_f32": _CONV,
     "mg_conv2d_nhwc_f32": _CONV, "mg_conv2d_nhwc_dx_f32": _CONV, "mg_conv2d_nhwc_dw_f32": _CONV,
+    "mg_conv2d_nchw_fused_f32": _CONV_FUSED, "mg_conv2d_nhwc_fused_f32": _CONV_FUSED,
     "mg_maxpool2d_nchw_f32": "fFI" + "i" * 10,
     "mg_maxpool2d_nhwc_f32": "fFI" + "i" * 10,
     "mg_maxpool2d_bwd_f32": "fCF" + "i" * 2,

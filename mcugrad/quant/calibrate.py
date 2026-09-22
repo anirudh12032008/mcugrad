@@ -6,12 +6,15 @@ from mcugrad.ir.nodes import Graph
 
 
 def collect_ranges(graph: Graph, batches, n_samples: int | None = None,
-                   moving_average: bool = False, momentum: float = 0.9) -> dict[str, tuple[float, float]]:
+                   moving_average: bool = False, momentum: float = 0.9,
+                   use_c: bool = False) -> dict[str, tuple[float, float]]:
     """Run the fp32 interpreter over `batches` and record min/max of every activation.
 
     batches: iterable of {input_name: (array('f'), shape)}. Stops after n_samples samples
     (shape[0] of the first graph input) if given. Consts are not ranged.
     moving_average=False (baseline): global min/max. True: EMA of per-batch min/max.
+    use_c=True runs the interpreter on the fp32 C kernels (see interp.run): ~40-110x
+    faster, and the ranges it collects move by <1e-5 relative (float rounding order).
     """
     ranges: dict[str, tuple[float, float]] = {}
     seen = 0
@@ -22,7 +25,7 @@ def collect_ranges(graph: Graph, batches, n_samples: int | None = None,
         env = {k: (c.data, c.shape) for k, c in graph.consts.items()}
         env.update({k: (v[0], tuple(v[1])) for k, v in batch.items()})
         for n in graph.nodes:
-            for name, res in zip(n.outputs, interp.eval_node(graph, n, env)):
+            for name, res in zip(n.outputs, interp.eval_node(graph, n, env, use_c)):
                 env[name] = res
         for name, (data, _) in env.items():
             if name in graph.consts:

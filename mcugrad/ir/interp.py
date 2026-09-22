@@ -1,30 +1,149 @@
-"""Pure-Python fp32 reference interpreter for the IR (plain loops, both layouts).
+"""fp32 reference interpreter for the IR (plain loops, both layouts).
 
 run(graph, {name: (array.array('f'), shape)}) -> {output_name: (array.array('f'), shape)}
-Accumulation is in Python float (f64) except matmul, which accumulates in f32 to match eager bit-for-bit.
+
+Two execution paths, picked per call by ``use_c``:
+
+* ``use_c=False`` (the default, and what every existing caller gets): pure Python, the
+  reference semantics of OPS.md. Accumulation is in Python float (f64) except matmul,
+  which accumulates in f32 to match eager bit-for-bit.
+* ``use_c=True``: conv2d/conv2d_fused, matmul/matmul_fused and both pools go to the fp32
+  C kernels in ``mcugrad._kernels`` -- the same ones the eager ops use; everything else
+  (elementwise, transpose, pad, softmax, batchnorm) stays in Python. The C kernels
+  accumulate in f32, so results differ from the Python path by float rounding order only.
+
+  Per-image wall time of the optimized graphs, single process, trained weights
+  (results/weights/*.mcg), this host (Apple silicon, clang -O2)::
+
+      graph              batch   use_c=False   use_c=True   speedup
+      mnist_cnn              1      321.7 ms      8.55 ms      38x
+      mnist_cnn             50      312.3 ms      7.69 ms      41x
+      cifar_mobilenet        1     2104.5 ms     14.98 ms     140x
+      cifar_mobilenet       50     1933.8 ms     12.64 ms     153x
+
+  Deviation between the two paths on the same graphs and real test images::
+
+      mnist_cnn        1000 images   max |c - py| = 7.6e-06   argmax agree 1000/1000
+      cifar_mobilenet   200 images   max |c - py| = 4.8e-06   argmax agree  200/200
+
+  (logits reach 30.6 and 15.5 respectively, so that is ~2e-7 of full scale; the worst
+  *elementwise* relative error, 1.3e-3, is on a logit that is itself near zero.)
+  Because no argmax moves, any accuracy/argmax-based benchmark may opt in; anything
+  claiming bit-identity against eager fp32 must not.
+
+  Falls back to the Python op when the C library does not load, or when a conv mixes
+  layouts (e.g. NCHW activations with OHWI weights), so ``use_c=True`` is always safe.
 """
 from __future__ import annotations
 
 import array
 import math
 
+from mcugrad import _kernels as K
+
 from .nodes import Graph, Node, broadcast_shape, conv_out_hw, nchw_dims, prod, weight_dims
 
+_c_ok: bool | None = None  # cached _kernels.available(); None = not yet probed
 
-def run(graph: Graph, inputs: dict) -> dict:
+
+def c_available() -> bool:
+    global _c_ok
+    if _c_ok is None:
+        _c_ok = K.available()
+    return _c_ok
+
+
+def run(graph: Graph, inputs: dict, use_c: bool = False) -> dict:
     env = {k: (c.data, c.shape) for k, c in graph.consts.items()}
     env.update({k: (v[0], tuple(v[1])) for k, v in inputs.items()})
     for n in graph.nodes:
-        for name, res in zip(n.outputs, eval_node(graph, n, env)):
+        for name, res in zip(n.outputs, eval_node(graph, n, env, use_c)):
             env[name] = res
     return {o: env[o] for o in graph.outputs}
 
 
-def eval_node(graph: Graph, node: Node, env: dict) -> list[tuple[array.array, tuple[int, ...]]]:
+def eval_node(graph: Graph, node: Node, env: dict,
+              use_c: bool = False) -> list[tuple[array.array, tuple[int, ...]]]:
     args = [env[i] for i in node.inputs]
     v = graph.values.get(node.inputs[0])
-    data, shape = _OPS[node.op](args, node.attrs, v.layout if v else None)
-    return [(array.array("f", data), tuple(shape))]
+    layout = v.layout if v else None
+    res = None
+    if use_c and node.op in _C_OPS and c_available():
+        res = _C_OPS[node.op](args, node.attrs, layout)  # None = unsupported, use Python
+    if res is None:
+        res = _OPS[node.op](args, node.attrs, layout)
+    data, shape = res
+    if not (isinstance(data, array.array) and data.typecode == "f"):
+        data = array.array("f", data)
+    return [(data, tuple(shape))]
+
+
+# ---- C dispatch -------------------------------------------------------------
+def _fbuf(data) -> array.array:
+    return data if isinstance(data, array.array) and data.typecode == "f" else array.array("f", data)
+
+
+def _empty(n: int) -> array.array:
+    return array.array("f", bytes(4 * n))
+
+
+def _c_dims(N, C, H, W, layout):
+    """Dims in the order the C ABI expects: NCHW -> N,C,H,W; NHWC -> N,H,W,C."""
+    return (N, C, H, W) if layout == "NCHW" else (N, H, W, C)
+
+
+def _c_conv2d(args, a, _):
+    (x, xs), (w, ws) = args[0], args[1]
+    layout, wl = a.get("layout", "NCHW"), a.get("weight_layout", "OIHW")
+    if (layout, wl) not in (("NCHW", "OIHW"), ("NHWC", "OHWI")):
+        return None  # the C conv reads weights in the activation layout's companion order
+    sh, sw = a.get("stride", (1, 1))
+    ph, pw = a.get("pad", (0, 0))
+    N, C, H, W = nchw_dims(xs, layout)
+    O, _cin_g, kh, kw = weight_dims(ws, wl)
+    OH, OW = conv_out_hw(H, W, kh, kw, (sh, sw), (ph, pw))
+    b = _fbuf(args[2][0]) if len(args) > 2 else _empty(O)  # zero bias == no bias, exactly
+    y = _empty(N * O * OH * OW)
+    getattr(K, f"conv2d_{layout.lower()}_fused")(
+        _fbuf(x), _fbuf(w), b, y, *_c_dims(N, C, H, W, layout), O, kh, kw,
+        sh, sw, ph, pw, a.get("groups", 1), int(bool(a.get("has_relu"))))
+    return y, _out_shape4(N, O, OH, OW, layout)
+
+
+def _c_matmul(args, a, _):
+    (x, xs), (w, ws) = args[0], args[1]
+    b = args[2][0] if len(args) > 2 else None
+    rows, k = xs
+    m = ws[1]
+    y = _empty(rows * m)
+    K.matmul(_fbuf(x), _fbuf(w), y, rows, k, m, 0, 0, 0)
+    relu = a.get("has_relu")
+    if b is not None or relu:  # rows*m is tiny (a classifier head); no kernel of its own
+        for i in range(rows * m):
+            v = y[i] + b[i % m] if b is not None else y[i]
+            y[i] = max(v, 0.0) if relu else v
+    return y, (rows, m)
+
+
+def _c_pool(is_max):
+    def f(args, a, _):
+        (x, xs), = args
+        layout = a.get("layout", "NCHW")
+        kh, kw = a["kernel"]
+        sh, sw = a.get("stride", a["kernel"])
+        ph, pw = a.get("pad", (0, 0))
+        N, C, H, W = nchw_dims(xs, layout)
+        OH, OW = conv_out_hw(H, W, kh, kw, (sh, sw), (ph, pw))
+        n = N * C * OH * OW
+        y = _empty(n)
+        dims = (*_c_dims(N, C, H, W, layout), kh, kw, sh, sw, ph, pw)
+        if is_max:
+            getattr(K, f"maxpool2d_{layout.lower()}")(_fbuf(x), y, array.array("i", [0]) * n, *dims)
+        else:  # count_include_pad like the Python path, but summed in f32
+            getattr(K, f"avgpool2d_{layout.lower()}")(_fbuf(x), y, *dims)
+        return y, _out_shape4(N, C, OH, OW, layout)
+
+    return f
 
 
 # ---- indexing helpers -------------------------------------------------------
@@ -250,6 +369,15 @@ def _softmax(args, a, _):
                 out[j] = v / z
     return out, xs
 
+
+_C_OPS = {
+    "conv2d": _c_conv2d,
+    "conv2d_fused": _c_conv2d,
+    "matmul": _c_matmul,
+    "matmul_fused": _c_matmul,
+    "maxpool2d": _c_pool(True),
+    "avgpool2d": _c_pool(False),
+}
 
 _OPS = {
     "conv2d": _conv2d,
