@@ -17,7 +17,9 @@ figures:
 	$(PY) $(ROOT)/bench/make_figures.py
 
 pdf:
-	@if command -v latexmk >/dev/null 2>&1; then \
+	@if command -v tectonic >/dev/null 2>&1; then \
+		tectonic -X compile --keep-logs --outdir build main.tex && echo "wrote build/main.pdf"; \
+	elif command -v latexmk >/dev/null 2>&1; then \
 		latexmk -pdf -interaction=nonstopmode main.tex; \
 	elif command -v pdflatex >/dev/null 2>&1; then \
 		pdflatex -interaction=nonstopmode main.tex && bibtex main && \
