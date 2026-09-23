@@ -79,6 +79,9 @@ def fig_latency(dev: list[dict[str, str]]) -> None:
     for rt in sorted({r["runtime"] for r in rows}):
         by = {f"{r['board']}\n{r['model']}": fnum(r["us_median"]) for r in rows if r["runtime"] == rt}
         series[rt] = [None if by.get(g) is None else by[g] / 1000 for g in groups]
+    if not any(v is not None for vals in series.values() for v in vals):
+        print("note: device.csv has no measured latency -> skipping latency (all PENDING)")
+        return
     fig, ax = plt.subplots(figsize=(3.5, 2.4))
     grouped_bars(ax, groups, series, "Latency per inference (ms)")
     save(fig, "latency")
@@ -111,8 +114,8 @@ def fig_quant_layers(q: list[dict[str, str]]) -> None:
                 marker="o", label=f"{model} / {scheme}")
     ax.set_xlabel("Layer quantized (others fp32)")
     ax.set_ylabel("Accuracy drop (pp)")
-    ax.tick_params(axis="x", rotation=45)
-    ax.legend(frameon=False)
+    plt.setp(ax.get_xticklabels(), rotation=45, ha="right", fontsize=6)
+    ax.legend(frameon=False, fontsize=6)
     save(fig, "quant_layers")
 
 
@@ -130,6 +133,7 @@ def fig_planner(p: list[dict[str, str]]) -> None:
         if lb.get(m) is not None:
             ax.hlines(lb[m] / 1024, i - 0.4, i + 0.4, colors="black", linestyles="--",
                       label="lower bound" if i == 0 else None)
+    ax.tick_params(axis="x", labelsize=7)
     ax.legend(frameon=False, fontsize=7)
     save(fig, "planner")
 

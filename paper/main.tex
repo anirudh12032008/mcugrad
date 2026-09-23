@@ -1,6 +1,13 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
 \usepackage{amsmath,amssymb}
+% Times text+math. Under XeTeX/tectonic IEEEtran's ptm has no TU-encoded shape, so the
+% build silently falls back to Computer Modern; newtx restores Times (TeX Gyre Termes
+% text via fontspec, Times-like math). Loaded conditionally so an offline tectonic cache
+% that lacks newtx still builds; the warning below makes the fallback visible in the log.
+\IfFileExists{newtxtext.sty}
+  {\usepackage{newtxtext,newtxmath}}
+  {\ClassWarningNoLine{main}{newtxtext.sty not available: text set in Computer Modern}}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{url}
@@ -14,6 +21,11 @@
     {\includegraphics[width=#2]{#1.pdf}}%
     {\fbox{\parbox[c][3cm][c]{#2}{\centering PENDING: \texttt{results/figures/#1.pdf}}}}}
 
+% Generated tables: small type, tight columns, scaled down only if still wider than the column.
+\newcommand{\fittable}[1]{%
+  \sbox0{\scriptsize\setlength{\tabcolsep}{3pt}#1}%
+  \ifdim\wd0>\columnwidth\resizebox{\columnwidth}{!}{\usebox0}\else\usebox0\fi}
+
 \begin{document}
 
 \title{mcugrad: A From-Scratch Deep Learning Framework and Ahead-of-Time Compiler for
@@ -26,27 +38,26 @@ Int8 CNN Inference on Sub-\$1 Microcontrollers}
 
 \begin{abstract}
 Deploying convolutional networks on microcontrollers with a few hundred kilobytes of SRAM
-usually means chaining a large training framework, a converter, and either an interpreter
-runtime or a code generator that consumes the converter's output. We present mcugrad, a
+usually means chaining a large training framework, a converter, and an interpreter runtime
+or code generator that consumes the converter's output. We present mcugrad, a
 dependency-free framework that owns the entire path in one codebase: a tape-based autograd
 engine on flat float arrays, a small graph IR with constant folding, BatchNorm folding,
 operator fusion and layout normalization, a lifetime-aware static memory planner,
 post-training int8 quantization with a bit-exact simulator, and a code generator that emits
-a single self-contained C99 file with one static arena and no dynamic allocation. None of
+one self-contained C99 file with a single static arena and no dynamic allocation. None of
 these techniques is new; the contribution is that every stage is small enough to be
-verified against the one before it. Two networks are trained in mcugrad, a
-\ParamsMnistCnn-parameter MNIST CNN and a \ParamsCifarMobilenet-parameter
-depthwise-separable CIFAR-10 network, and carried through the pipeline. On MNIST,
-post-training int8 quantization loses one image in \QuantTestN\ to fp32
-(\QuantFpAcc\% vs.\ \QuantIntPerChannelAcc\%); the generated C matches the integer
-simulator bit for bit on every compared image of both models; the planner's arena equals
-the liveness lower bound for both; and on the host, TensorFlow Lite Micro (TFLM) running
-the same int8 graph reproduces the generated C's logits exactly on both models, a property
-the cross-check first exposed as luck and the quantizer now guarantees by construction.
-Firmware for the RP2040 and the ESP32-S3 cross-compiles and links for both mcugrad and the
-TFLM baseline, giving model-only flash and static-RAM figures from the ELFs; latency and
-on-device accuracy are pending a board. All numbers in this paper are generated from
-committed measurement files; cells marked PENDING have not been measured.
+verified against the one before it. A \ParamsMnistCnn-parameter MNIST CNN and a
+\ParamsCifarMobilenet-parameter depthwise-separable CIFAR-10 network are trained in mcugrad
+and carried through the pipeline. On MNIST, int8 quantization loses one image in
+\QuantTestN\ to fp32 (\QuantFpAcc\% vs.\ \QuantIntPerChannelAcc\%); the generated C
+matches the integer simulator bit for bit on every compared image; the
+planner's arena equals the liveness lower bound for both; and on the host, TensorFlow Lite
+Micro (TFLM) running the same int8 graph reproduces the generated C's logits exactly, a
+property the cross-check first exposed as luck and the quantizer now guarantees by
+construction. Firmware for the RP2040 and ESP32-S3 links for both runtimes, giving
+model-only flash and static-RAM figures from the ELFs; latency and on-device accuracy are
+pending a board. All numbers are generated from committed measurement files; cells marked
+PENDING have not been measured.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -57,17 +68,21 @@ TinyML, microcontrollers, deep learning compilers, int8 quantization, memory pla
 Microcontroller inference is dominated by interpreter-style runtimes such as TensorFlow
 Lite Micro (TFLM)~\cite{david2021tflm}, which parse a flatbuffer at start-up, dispatch
 kernels through a registry, and plan tensor memory on the device at initialisation. The
-interpreter costs flash, RAM and cycles: Edge Impulse's EON compiler, which replaces the
-TFLM interpreter with generated code calling the same kernels, reports a 25--55\% SRAM and
-roughly 35\% flash reduction against TFLM~\cite{hymel2022edgeimpulse}, and MicroFlow reports
-a smaller footprint than TFLM on the same models~\cite{carnelos2024microflow}. Removing the
+interpreter costs flash, RAM and cycles: the MCUNet authors measure the TFLM interpreter
+at up to 65\% of peak memory and 22\% of latency~\cite{lin2020mcunet}; Edge Impulse's EON
+compiler, which replaces the interpreter with generated code calling the same kernels,
+reports a 25--55\% SRAM and roughly 35\% flash reduction against
+TFLM~\cite{hymel2022edgeimpulse}; MLonMCU measures 15--30\,kB of ROM and at least 12\% of
+RAM saved by compiling a TFLM model with tflmc at unchanged
+latency~\cite{vankempen2023mlonmcu,tflmc}; and MicroFlow reports a smaller footprint than
+TFLM on the same models~\cite{carnelos2024microflow}. Removing the
 interpreter by generating per-model code with a static memory plan is therefore well
 established: uTensor~\cite{utensor}, TinyEngine~\cite{lin2020mcunet},
 DORY~\cite{burrello2021dory}, EON, onnx2c~\cite{kraiskil_onnx2c},
 Deeploy~\cite{scherer2024deeploy}, MicroFlow and microTVM's ahead-of-time
-executor~\cite{liu2022microtvmaot} all do it. What they share is that each consumes a
-model produced by an external training framework and converter, so the chain from gradient
-to generated C spans several large codebases with independent numerical semantics. The
+executor~\cite{liu2022microtvmaot} all do it. Each consumes a model produced by an external training framework and converter, so the
+chain from gradient to generated C spans several large codebases with independent
+numerical semantics. The
 Flashlight authors argue that this framework complexity is itself an obstacle to systems
 research, because it puts the internals out of reach of the people who would change
 them~\cite{kahn2022flashlight}; micrograd, tinygrad and llm.c are the same argument made
@@ -77,9 +92,8 @@ mcugrad is a research vehicle for a narrower question: if the whole chain, train
 included, is one small dependency-free codebase, can every stage be verified against the
 one before it, all the way to the integer arithmetic executed on the board? The core
 package depends only on the Python standard library plus a small C kernel library for
-fp32 training; the emitted artifact is one C99 file with a single static arena. We do not
-claim novelty for any component; the value is in the end-to-end ownership and the
-verification chain it enables, and in the measurements that chain produces.
+fp32 training; the emitted artifact is one C99 file with a single static arena. We claim no novelty for any component; the value is in the end-to-end ownership, the
+verification chain it enables, and the measurements that chain produces.
 
 Contributions, matched to what is measured:
 \begin{itemize}
@@ -104,66 +118,54 @@ Contributions, matched to what is measured:
 \end{itemize}
 
 \section{Related Work}
-\textbf{Interpreter runtimes.} TFLM~\cite{david2021tflm} is the reference MCU interpreter;
-its planner is size-descending first-fit, and it optionally dispatches to vendor kernel
-libraries: CMSIS-NN~\cite{lai2018cmsisnn} on Cortex-M and ESP-NN~\cite{espnn} on Espressif
-parts. Lighter interpreter libraries such as NNoM~\cite{nnom} and TinyMaix~\cite{tinymaix}
-load a converted model blob with a smaller runtime. mcugrad's kernels are portable scalar C,
-so the same source builds for Cortex-M0+ and Xtensa, at the cost of any hand-optimised path.
+\textbf{Runtimes and generators.} TFLM~\cite{david2021tflm} is the reference MCU
+interpreter: a size-descending first-fit planner and optional vendor kernels, CMSIS-NN on
+Cortex-M~\cite{lai2018cmsisnn} and ESP-NN on Espressif parts~\cite{espnn}; NNoM~\cite{nnom}
+and TinyMaix~\cite{tinymaix} are lighter interpreters. Model-to-source generation predates
+TFLM (uTensor, 2017~\cite{utensor}). TinyEngine~\cite{lin2020mcunet,lin2023tinymlprogress}
+plans at compile time and lowers peak memory by changing operator semantics (in-place
+depthwise, patch-based inference~\cite{lin2021mcunetv2}), later extended to on-device
+training~\cite{lin2022ondevice}; on PULP, DORY~\cite{burrello2021dory} tiles over
+PULP-NN~\cite{garofalo2020pulpnn}, Deeploy~\cite{scherer2024deeploy} emits a fully static
+layout, and CMix-NN~\cite{capotondi2020cmixnn} adds mixed precision.
+EON~\cite{hymel2022edgeimpulse}, onnx2c~\cite{kraiskil_onnx2c},
+MicroFlow~\cite{carnelos2024microflow} and microTVM's AOT
+executor~\cite{liu2022microtvmaot,microtvm,chen2018tvm} generate code from TFLite or ONNX
+models; Glow~\cite{rotem2018glow} and TinyIREE~\cite{liu2022tinyiree} reach bare metal from
+general compilers. mcugrad's artifact has the same shape (straight-line C, static arena, no
+allocator); the difference is that it also owns the model, rather than importing one from
+PyTorch~\cite{paszke2019pytorch} or TFLite. Its kernels are portable scalar C, so one source
+builds for Cortex-M0+ and Xtensa at the cost of any hand-optimised path.
 
-\textbf{Ahead-of-time generators.} Model-to-source generation for MCUs predates TFLM:
-uTensor~\cite{utensor} emitted C++ for Mbed in 2017. TinyEngine~\cite{lin2020mcunet,
-lin2023tinymlprogress} moves scheduling and memory planning to compile time and adds
-in-place depthwise convolution and, in MCUNetV2, patch-based inference, which lower peak
-memory by changing operator semantics~\cite{lin2021mcunetv2}; it was later extended to
-on-device training~\cite{lin2022ondevice}. On RISC-V/PULP, DORY~\cite{burrello2021dory}
-generates tiled C over PULP-NN~\cite{garofalo2020pulpnn} and Deeploy~\cite{scherer2024deeploy}
-emits code with a fully static offline memory layout for heterogeneous MCUs; CMix-NN gives
-mixed-precision kernels for Cortex-M~\cite{capotondi2020cmixnn}. EON~\cite{hymel2022edgeimpulse},
-onnx2c~\cite{kraiskil_onnx2c} and MicroFlow~\cite{carnelos2024microflow} generate code from
-TFLite or ONNX models; microTVM's AOT executor~\cite{liu2022microtvmaot,microtvm} does the
-same inside TVM~\cite{chen2018tvm}. General compilers reach bare metal through Glow's
-low-level IR with static allocation~\cite{rotem2018glow} and MLIR-based
-TinyIREE~\cite{liu2022tinyiree}. mcugrad's emitted artifact is the same shape as these
-(straight-line C, static arena, no allocator); the difference is that it also owns the model
-that feeds it, rather than importing one from PyTorch~\cite{paszke2019pytorch} or TFLite.
-
-\textbf{Memory planning.} Placing fixed-lifetime buffers in one arena is offline dynamic
-storage allocation; the maximum over time of the total live size is the LOAD bound of
-Buchsbaum et al.~\cite{buchsbaum2003opt}, and Pisarchyk and Lee~\cite{pisarchyk2020efficient}
-show that size-descending best-fit reaches it on five of six mobile CNNs and comes within
-8\% on the sixth. First-fit carries no such guarantee in general: on interval graphs its
-performance ratio is bounded~\cite{kierstead1988firstfit} but at least
-five~\cite{kierstead2016firstfit}. When the heuristic falls short, the literature reorders
-the schedule (SERENITY~\cite{ahn2020ordering}, Liberis and Lane~\cite{liberis2019reordering})
-or solves placement exactly (MODeL~\cite{steiner2023model},
-TelaMalloc~\cite{maas2023telamalloc}, MiniMalloc~\cite{moffitt2023minimalloc}). A hill-climb
-over placement order ships in TVM's USMP~\cite{tvmusmp}. mcugrad's \emph{greedy} strategy is
-TFLM's first-fit, its \emph{best-fit} is Pisarchyk and Lee's Algorithm~3, and its
-\emph{hill-climb} is the USMP idea; it fixes the topological order and does not change
-operator semantics, so it can at best reach LOAD, not lower it.
+\textbf{Memory planning.} Arena placement is offline dynamic storage allocation; the peak
+total live size is the LOAD bound~\cite{buchsbaum2003opt}, which size-descending best-fit
+reaches on five of six mobile CNNs and misses by 8\% on the sixth~\cite{pisarchyk2020efficient}.
+First-fit on interval graphs has a bounded~\cite{kierstead1988firstfit} but at least
+five-fold~\cite{kierstead2016firstfit} ratio. Beyond heuristics, the literature reorders the
+schedule~\cite{ahn2020ordering,liberis2019reordering} or solves placement
+exactly~\cite{steiner2023model,maas2023telamalloc,moffitt2023minimalloc}; TVM's USMP ships a
+hill-climb over placement order~\cite{tvmusmp}. mcugrad implements TFLM's first-fit,
+Pisarchyk and Lee's best-fit and the USMP hill-climb; it keeps the topological order and
+operator semantics, so it can at best reach LOAD.
 
 \textbf{Quantization.} The int8 scheme is TFLite's~\cite{tflitequantspec}: asymmetric
-per-tensor activations and symmetric per-channel weights with int32 biases and a fixed-point
-requantization multiplier, as described by Jacob et al.~\cite{jacob2018quantization} and
-implemented in gemmlowp~\cite{gemmlowp}; Krishnamoorthi's white paper motivates the
-per-channel choice~\cite{krishnamoorthi2018quantizing}, and Nagel et al.\ and Gholami et al.\
-survey the field~\cite{nagel2021whitepaper,gholami2021survey}. Per-tensor weight
-quantization collapses ImageNet MobileNets because BatchNorm spreads the per-channel weight
-range over orders of magnitude~\cite{krishnamoorthi2018quantizing}, and Sheng et al.\ trace
-the effect to the depthwise layers~\cite{sheng2018quantfriendly}; the standard remedies are
-cross-layer equalisation and bias correction~\cite{nagel2019dfq}, clipping-based
+per-tensor activations, symmetric per-channel weights, int32 biases and a fixed-point
+requantization multiplier~\cite{jacob2018quantization,gemmlowp}; Krishnamoorthi motivates
+per-channel weights~\cite{krishnamoorthi2018quantizing} and Nagel et al.\ and Gholami et al.\
+survey the field~\cite{nagel2021whitepaper,gholami2021survey}. Per-tensor weights collapse
+ImageNet MobileNets through BatchNorm-spread depthwise
+ranges~\cite{krishnamoorthi2018quantizing,sheng2018quantfriendly}; the remedies are
+equalisation and bias correction~\cite{nagel2019dfq}, clipping
 calibration~\cite{migacz2017tensorrt,wu2020integer,banner2019post} and
-AdaRound~\cite{nagel2020adaround}. mcugrad uses none of these: global min/max calibration
-only.
+AdaRound~\cite{nagel2020adaround}. mcugrad uses global min/max calibration only.
 
-\textbf{Benchmarking and compiler testing.} MLPerf Tiny~\cite{banbury2021mlperftiny,
-mlperftinyrules} fixes four workloads and a latency protocol; MLonMCU~\cite{vankempen2023mlonmcu}
-and EdgeMark~\cite{hasanpour2025edgemark} automate cross-toolchain comparison;
-MicroNets~\cite{banbury2021micronets} sets the convention of reporting model flash separately
-from binary size. Differential testing of deep learning compilers treats a numerical mismatch
-between two implementations of the same graph as a bug~\cite{liu2023nnsmith,liu2022tzer,
-lin2023deepdiffer}; our TFLM cross-check is a two-model instance of that reading.
+\textbf{Benchmarking and testing.} MLPerf Tiny~\cite{banbury2021mlperftiny,mlperftinyrules}
+fixes workloads and a latency protocol; MLonMCU~\cite{vankempen2023mlonmcu} and
+EdgeMark~\cite{hasanpour2025edgemark} automate cross-toolchain comparison;
+MicroNets~\cite{banbury2021micronets} reports model flash separately from binary size.
+Differential compiler testing treats a numerical mismatch between two implementations of one
+graph as a bug~\cite{liu2023nnsmith,liu2022tzer,lin2023deepdiffer}; our TFLM cross-check is a
+two-model instance.
 
 \section{Method}
 
@@ -207,8 +209,8 @@ size-descending order, but each buffer takes the free gap with the least slack i
 the lowest one, which is Pisarchyk and Lee's greedy-by-size for offset
 calculation~\cite{pisarchyk2020efficient}; and (iii) \emph{hill-climb}: random swaps of the
 placement order, accepting non-worsening peaks, as in TVM's USMP~\cite{tvmusmp}, starting
-from the greedy order and stopping as soon as the lower bound is met (on both reported
-models it therefore never moves). The lower bound is the maximum over time of the sum of
+from the greedy order and stopping as soon as the lower bound is met (on all three
+reported graphs it therefore never moves). The lower bound is the maximum over time of the sum of
 live, alignment-rounded sizes, i.e.\ LOAD~\cite{buchsbaum2003opt,pisarchyk2020efficient}.
 Hill-climb is the strategy the code generator emits; its output is a static arena and
 per-tensor offsets baked into the generated C.
@@ -229,7 +231,7 @@ the C are the ones any consumer of a \texttt{.tflite} file, which stores scales 
 re-derives from them; without this rounding the multipliers derived from float64 scales
 differ in their last bits (Sec.~\ref{sec:results}). The simulator
 implements exactly the integer arithmetic emitted in C, so simulator accuracy is the
-accuracy of the C artifact, verified by host bit-exact tests (Table~\ref{tab:bitexact}).
+accuracy of the C artifact, verified by host bit-exact tests (Table~\ref{tab:quant}).
 
 \subsection{Code Generation}\label{sec:codegen}
 The emitter writes one C99 file: quantized weights as \texttt{static const} arrays, one
@@ -238,9 +240,11 @@ kernels with compile-time shapes. There is no \texttt{malloc}, no VLA, and the i
 never links \texttt{libm} (onnx2c, by contrast, keeps a libm dependency~\cite{kraiskil_onnx2c}).
 The generated file includes only \texttt{stdint.h} and \texttt{stddef.h} and exports a
 single symbol, \texttt{model\_run}. Built with \texttt{-ffreestanding -nostdlib} on the
-host it has no undefined symbols; the cross-compiled objects reference only \texttt{libgcc}
-integer helpers (64-bit multiply and shift for the requantization multiplier, and integer
-division on Cortex-M0+, which lacks it in hardware) and no libc or libm symbol. It builds
+host it has no undefined symbols; compiled alone with either cross-compiler under \texttt{-std=c99 -Wall -Wextra
+-pedantic -Werror -Os -ffreestanding -nostdlib}, the object references only
+\texttt{libgcc} integer helpers (64-bit multiply and shift for the requantization
+multiplier, and integer division on Cortex-M0+, which lacks it in hardware), no libc or
+libm symbol, and still exports only \texttt{model\_run}. It builds
 warning-free with Apple clang under \texttt{-Wall -Wextra -pedantic -Werror}; the identical
 file compiles warning-free and links into RP2040 firmware with \texttt{arm-none-eabi-gcc}
 and into ESP32-S3 firmware with \texttt{xtensa-esp32s3-elf-gcc}
@@ -253,20 +257,18 @@ host in the loop.
 conv$3{\times}3$--BN--ReLU--maxpool stages (8 and 16 channels) and a linear head, trained in
 NCHW. \texttt{cifar\_mobilenet} (\ParamsCifarMobilenet\ parameters): a MobileNet-v1-shaped
 network~\cite{howard2017mobilenets} of six depthwise-separable blocks with global average
-pooling, trained in NHWC. Neither is an MLPerf Tiny workload~\cite{banbury2021mlperftiny};
-they were chosen to exercise every kernel the compiler emits at a size that trains in the
-pure-Python loop. Both are trained in mcugrad with identical optimizer settings: SGD with
+pooling, trained in NHWC. Neither is an MLPerf Tiny workload~\cite{banbury2021mlperftiny}; they were chosen to
+exercise every kernel the compiler emits at a size that trains in the pure-Python loop. Both are trained in mcugrad with identical optimizer settings: SGD with
 momentum $0.9$, base learning rate $0.05$, batch size $64$, and a per-step cosine schedule
 over the full run. \texttt{mnist\_cnn} trains on MNIST~\cite{lecun1998gradient} for
 \TrainMnistSgdSZeroEpochs\ epochs with no weight decay and no augmentation;
 \texttt{cifar\_mobilenet} trains on CIFAR-10~\cite{krizhevsky2009cifar} for
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs with weight decay $5\times10^{-4}$ and standard
 augmentation (random crop from a 4-pixel zero pad and random horizontal flip). Inputs are
-normalized per dataset with fixed mean and standard deviation. The deployed checkpoints are
-seed~0; \texttt{mnist\_cnn} was additionally trained with seeds 1 and 2 under the identical
-recipe to measure seed spread, while \texttt{cifar\_mobilenet} is a single seed. The log header
-records the seed, git SHA and dataset hash. The checkpoint with the
-best validation accuracy is the one traced, quantized and compiled in the rest of the paper.
+normalized per dataset with fixed mean and standard deviation. The deployed checkpoints are seed~0 (\texttt{mnist\_cnn} was also trained with seeds 1
+and 2 under the identical recipe to measure seed spread); each log header records the
+seed, git SHA and dataset hash, and the checkpoint with the best validation accuracy is
+the one traced, quantized and compiled.
 A random-weight copy, \texttt{cifar\_mobilenet\_randinit}, is kept only to exercise the
 depthwise and average-pool kernels; its accuracy is never reported.
 
@@ -279,179 +281,115 @@ reports the clock it actually runs at (\texttt{clock\_hz}) on every run rather t
 assuming the configured value.
 
 \textbf{Toolchains.} RP2040 images are built with CMake and pico-sdk~\cite{picosdk} using
-the Arm GNU Toolchain (\texttt{arm-none-eabi-gcc} with newlib) at the pico-sdk default
-\texttt{Release} level (\texttt{-O3}); the TFLM image uses the same build type. The
-ESP32-S3 images are ESP-IDF~\cite{espidf} v5.5.5 projects built with its pinned
-\texttt{xtensa-esp32s3-elf-gcc}; both boards' projects link for all three models and both
-runtimes. Independently of the firmware, the generated \texttt{model.c} is also compiled
-alone with both cross-compilers under \texttt{-std=c99 -Wall -Wextra -pedantic -Werror
--Os -ffreestanding -nostdlib}; it compiles warning-free, and on both targets
-\texttt{model\_run} remains the only exported symbol (Sec.~\ref{sec:codegen}).
+the Arm GNU Toolchain (\texttt{arm-none-eabi-gcc} with newlib) at pico-sdk's default
+\texttt{Release} level (\texttt{-O3}), the TFLM image with the same build type; ESP32-S3
+images are ESP-IDF~\cite{espidf} v5.5.5 projects built with its pinned
+\texttt{xtensa-esp32s3-elf-gcc}. Both boards' projects link for all three models and both
+runtimes.
 
 \textbf{Harness.} One portable loop (\texttt{firmware/common/bench\_main.c}) is linked
 with per-board hooks. The model and its test set are compiled into flash as \texttt{const}
 arrays emitted by the compiler (\texttt{testset.c}): the first \BitexactMnistCnnN\ MNIST
 test images for \texttt{mnist\_cnn} and the first 400 CIFAR-10 test images for
-\texttt{cifar\_mobilenet}, the latter cut from a larger set so that the array fits the
-Pico's flash (Sec.~\ref{sec:results}). The board runs one untimed warm-up
-inference to populate the XIP cache, then times \texttt{model\_run} on each of the $n$
-images in five passes over the test set (compile-time \texttt{BENCH\_RUNS}), checks the
-argmax against the stored label on the first pass, and prints the summary as
-\texttt{MCUGRAD\_RESULT key=value} lines over USB-CDC/UART. \texttt{firmware/parse\_uart.py}
-turns a captured log into one row of \texttt{results/device.csv}.
+\texttt{cifar\_mobilenet}, the latter bounded by the Pico's flash
+(Sec.~\ref{sec:results}). After one untimed warm-up inference to populate the XIP cache,
+the board times \texttt{model\_run} on each of the $n$ images in five passes
+(compile-time \texttt{BENCH\_RUNS}), checks the argmax against the stored label on the
+first pass, and prints \texttt{MCUGRAD\_RESULT key=value} lines over USB-CDC/UART, which
+\texttt{firmware/parse\_uart.py} turns into one row of \texttt{results/device.csv}.
 
 \textbf{Measurement.} Latency follows MLPerf Tiny's
-protocol~\cite{banbury2021mlperftiny,mlperftinyrules}: each pass over the $n$ images yields a
-per-image median, and the reported figure is the median of the five per-pass medians, all
-within one boot; the five per-pass medians are logged so the spread can be
-reported~\cite{hoefler2015scientific}, along with the per-image min, mean and max of the
-last pass. MLPerf Tiny's minimum of ten seconds per run is not enforced by the harness;
-whether a pass reaches it depends on $n$ and the board. On the ESP32-S3 cycles come from the
-Xtensa \texttt{ccount} register and microseconds from \texttt{esp\_timer}. The Cortex-M0+
-has no DWT, so on the RP2040 ``cycles'' are the 1\,MHz hardware timer multiplied by the
-clock in MHz and have 125-cycle granularity; \texttt{us\_median} is the primary latency
-figure there. Flash and static RAM are not read from the running board but from the
-cross-compiled ELF with \texttt{size -A} of each toolchain, captured verbatim under
-\texttt{results/sizes/} and classified section by section by
+protocol~\cite{banbury2021mlperftiny,mlperftinyrules}: the reported figure is the median
+of the five per-pass per-image medians, all within one boot; the per-pass medians and the
+last pass's per-image min, mean and max are logged so the spread can be
+reported~\cite{hoefler2015scientific}. MLPerf Tiny's ten-second minimum per run is not
+enforced. On the ESP32-S3 cycles come from the Xtensa \texttt{ccount} register and
+microseconds from \texttt{esp\_timer}; the Cortex-M0+ has no DWT, so on the RP2040
+``cycles'' are the 1\,MHz hardware timer scaled by the clock in MHz (125-cycle
+granularity) and \texttt{us\_median} is the primary latency figure. Flash and static RAM
+are read not from the board but from each toolchain's \texttt{size -A} of the linked ELF,
+captured verbatim under \texttt{results/sizes/} and classified section by section by
 \texttt{bench/collect\_static.py}: flash is \texttt{.text + .rodata} plus the flash copy
-of \texttt{.data} and the boot and metadata sections (\texttt{.boot2} and
-\texttt{.binary\_info} on the RP2040; the \texttt{.iram0}, \texttt{.flash} and
-\texttt{.rtc} text sections on the ESP32-S3, where the figure equals \texttt{idf.py size}'s
-total image size to the byte); static RAM is \texttt{.data + .bss} plus the small RAM
-sections beside them (\texttt{.ram\_vector\_table}; \texttt{.dram0.data + .dram0.bss +
-.noinit}). Heap and stack reservations are excluded, and any section the classifier has not
-seen is an error, not a guess. Following
-MicroNets~\cite{banbury2021micronets}, the figure we report as the model's footprint is
-\emph{model-only flash}: total flash minus the embedded test-set bytes, i.e.\ generated code
-plus weights (or interpreter plus kernels plus flatbuffer for TFLM). The flash column of
-Table~\ref{tab:memory} is the raw total and includes the test set, which is identical
-across runtimes. Stack usage is a painted high-water mark: on the RP2040 the whole 4\,KiB
-core-0 stack is filled with a pattern at the top of \texttt{main} and scanned after the
-run; on the ESP32-S3 the FreeRTOS pre-fill is read back through
-\texttt{uxTaskGetStackHighWaterMark} on a 16\,KiB main task.
+of \texttt{.data} and the boot and metadata sections (on the ESP32-S3 the figure equals
+\texttt{idf.py size}'s total image size to the byte); static RAM is \texttt{.data + .bss}
+plus the small RAM sections beside them; heap and stack reservations are excluded, and
+any section the classifier has not seen is an error, not a guess. Following
+MicroNets~\cite{banbury2021micronets}, the footprint we report is \emph{model-only flash}:
+total flash minus the embedded test-set bytes, which are identical across runtimes;
+\texttt{results/device.csv} keeps the raw total. Stack usage is a painted high-water mark: the
+whole 4\,KiB core-0 stack on the RP2040, and the FreeRTOS pre-fill read back through
+\texttt{uxTaskGetStackHighWaterMark} on a 16\,KiB main task on the ESP32-S3.
 
 \textbf{Baseline.} The same quantized int8 graph (identical weights, scales and zero
-points), after the same passes and the same calibration set, is serialized by
-\texttt{bench/export\_tflite.py} into a TFLite flatbuffer. The flatbuffer is hand-encoded;
-no TensorFlow package is involved, and its structure is verified by reflection in
-\texttt{tests/test\_tflite\_export.py}. The TFLM benchmark links the \emph{same} board hook
-files and compiles the \emph{same} \texttt{testset.c}, registers exactly the builtins the
-model uses through a \texttt{MicroMutableOpResolver}, and prints the same result keys; the
-only difference between the two firmware images is the inference call. On the host the TFLM
-library is \texttt{tflite-micro}~\cite{tflitemicro} built with its own Makefile (reference
-int8 kernels); on the RP2040 it is \texttt{pico-tflmicro}~\cite{picotflmicro}, a vendored
-TFLM tree whose build compiles the CMSIS-NN kernel variants for \texttt{CONV\_2D},
-\texttt{DEPTHWISE\_CONV\_2D} and \texttt{FULLY\_CONNECTED}, so the RP2040 TFLM baseline is
-CMSIS-NN on a core without the DSP extension, not the pure reference path. The ESP32-S3
-TFLM project depends on the \texttt{esp-tflite-micro} component~\cite{esptflitemicro},
-which pulls in the ESP-NN assembly kernels~\cite{espnn} by default, so on that board the
-baseline is vendor-optimised while mcugrad remains scalar C. On the ESP32-S3 both
-projects use the same custom partition table with a single 3\,MB application partition,
-because the TFLM \texttt{cifar\_mobilenet} image overflows ESP-IDF's default one; ELF
-section sizes do not depend on the partition table. TFLM's tensor arena is a
-compile-time capacity, set generously to four times mcugrad's planner peak plus 16\,KiB,
-because the requirement is only known after \texttt{AllocateTensors()}; the firmware
-reports the used figure (\texttt{arena\_used\_bytes()}), and a second build with the arena
-tightened to it is the one whose static RAM should be compared.
+points, after the same passes and calibration set) is serialized by
+\texttt{bench/export\_tflite.py} into a hand-encoded TFLite flatbuffer; no TensorFlow
+package is involved, and its structure is verified by reflection in
+\texttt{tests/test\_tflite\_export.py}. The TFLM benchmark links the \emph{same} board
+hooks, compiles the \emph{same} \texttt{testset.c}, registers exactly the builtins the
+model uses through a \texttt{MicroMutableOpResolver} and prints the same result keys; the
+only difference between the two firmware images is the inference call. On the host the
+TFLM library is \texttt{tflite-micro}~\cite{tflitemicro} built with its own Makefile
+(reference int8 kernels); on the RP2040 it is \texttt{pico-tflmicro}~\cite{picotflmicro},
+whose build compiles the CMSIS-NN variants of \texttt{CONV\_2D},
+\texttt{DEPTHWISE\_CONV\_2D} and \texttt{FULLY\_CONNECTED}, so that baseline is CMSIS-NN
+on a core without the DSP extension; the ESP32-S3 project uses the
+\texttt{esp-tflite-micro} component~\cite{esptflitemicro}, which pulls in the ESP-NN
+assembly kernels~\cite{espnn} by default, so there the baseline is vendor-optimised while
+mcugrad remains scalar C. On the ESP32-S3 both projects share a custom partition table
+with a single 3\,MB application partition, because the TFLM \texttt{cifar\_mobilenet}
+image overflows ESP-IDF's default one; ELF section sizes do not depend on it. TFLM's
+tensor arena is a compile-time capacity, set to four times mcugrad's planner peak plus
+16\,KiB because the requirement is only known after \texttt{AllocateTensors()}; the
+firmware reports the used figure (\texttt{arena\_used\_bytes()}), and a second build with
+the arena tightened to it is the one whose static RAM should be compared.
 
 \section{Results}\label{sec:results}
 
-\begin{table}[t]
-\centering\caption{Graph IR after each pass vs.\ eager fp32 (pure-Python reference).
-Mismatches are output elements whose f32 value differs from eager; argmax agreement is over
-compared images. Single seed.}
-\label{tab:ir}
-\resizebox{\columnwidth}{!}{\input{tables/ir_passes}}
-\end{table}
-
-\begin{table}[t]
-\centering\caption{On-device latency and accuracy, int8 (fusion and planner on). Latency
-is the median of five per-pass medians over $n$ inferences, one boot.}
-\label{tab:latency}
-\resizebox{\columnwidth}{!}{\input{tables/device_latency}}
-\end{table}
-
-\begin{table}[t]
-\centering\caption{On-device memory footprint. The flash column is the raw ELF total and
-includes the embedded test set; model-only flash is given in the text.}
-\label{tab:memory}
-\resizebox{\columnwidth}{!}{\input{tables/device_memory}}
-\end{table}
-
-\begin{table}[t]
-\centering\caption{Post-training int8 quantization accuracy (bit-exact simulator). MNIST:
-full \QuantTestN-image test set; CIFAR-10: full \QuantTestN-image test set. Single seed; no
-confidence intervals.}
-\label{tab:quant}
-\resizebox{\columnwidth}{!}{\input{tables/quant_accuracy}}
-\end{table}
-
-\begin{table}[t]
-\centering\caption{Memory planner peak arena vs.\ LOAD lower bound.}
-\label{tab:planner}
-\resizebox{\columnwidth}{!}{\input{tables/planner_peaks}}
-\end{table}
-
-\begin{table}[t]
-\centering\caption{Host bit-exactness: generated C vs.\ int8 simulator. A mismatch is any
-image whose int8 logits differ in any position.}
-\label{tab:bitexact}
-\input{tables/host_bitexact}
-\end{table}
-
-\begin{figure}[t]\centering\figorpending{latency}{\columnwidth}
-\caption{Latency per inference, mcugrad vs.\ TFLM, per board and model.}\label{fig:latency}\end{figure}
-
-\begin{figure}[t]\centering\figorpending{memory}{\columnwidth}
-\caption{RAM (arena, static, stack) and flash per configuration.}\label{fig:memory}\end{figure}
-
-\begin{figure}[t]\centering\figorpending{quant_layers}{\columnwidth}
-\caption{Accuracy drop when quantizing a single layer's weights to int8 (activations stay fp32).}\label{fig:quant}\end{figure}
-
-\begin{figure}[t]\centering\figorpending{planner}{\columnwidth}
-\caption{Arena peak per planner strategy; dashed line is the LOAD lower bound.}\label{fig:planner}\end{figure}
-
-\begin{figure}[t]\centering\figorpending{train_curves}{\columnwidth}
-\caption{Training loss and validation accuracy per run.}\label{fig:train}\end{figure}
-
 \subsection{Training}
 Both reference models train end to end in mcugrad with fp32 C kernels driven by the Python
-autograd on a single CPU core (Fig.~\ref{fig:train}). \texttt{mnist\_cnn} reaches a best
+autograd on a single CPU core (per-epoch curves in \texttt{results/figures/train\_curves.pdf}). \texttt{mnist\_cnn} reaches a best
 validation accuracy of \TrainMnistSgdSZeroBestVal\% on the \QuantTestN-image MNIST test set
 after \TrainMnistSgdSZeroEpochs\ epochs. \texttt{cifar\_mobilenet} reaches
 \TrainCifarOneZeroSgdSZeroBestVal\% on the CIFAR-10 test set at epoch
 \TrainCifarOneZeroSgdSZeroBestEpoch\ of \TrainCifarOneZeroSgdSZeroEpochs, with a final
 training accuracy of \TrainCifarOneZeroSgdSZeroFinalTrainAcc\%, i.e.\ the run is not
-overfitting under augmentation and would likely improve with more epochs. Wall-clock time is
-\TrainCifarOneZeroSgdSZeroWallHours\,h for the CIFAR-10 run and
-\TrainMnistSgdSZeroWallHours\,h for MNIST, on a shared machine; these times characterize the
-Python training loop and are not a claim about training throughput. Across
+overfitting under augmentation and would likely improve with more epochs. Wall-clock time on a shared machine is \TrainCifarOneZeroSgdSZeroWallHours\,h for the
+CIFAR-10 run and \TrainMnistSgdSZeroWallHours\,h for MNIST; these characterize the Python
+training loop, not training throughput. Across
 \SeedsMnistCnnN\ seeds, \texttt{mnist\_cnn} reaches a best validation accuracy of
 \SeedsMnistCnnBestValMean\% with a sample standard deviation of \SeedsMnistCnnBestValStd\,pp
-(range \SeedsMnistCnnBestValMin--\SeedsMnistCnnBestValMax\%). The spread is dominated by seed~1,
-which starts from a markedly higher initial loss and is still at
-\TrainMnistSgdSOneFinalTrainAcc\% training accuracy after five epochs against
-\TrainMnistSgdSZeroFinalTrainAcc\% for seed~0, i.e.\ it has not converged under the fixed
-five-epoch cosine schedule rather than converged to a worse optimum; a longer schedule would
-be expected to close most of the gap. This seed-to-seed spread is an order of magnitude larger
-than any fp32-to-int8 or per-channel-to-per-tensor difference reported below, which is why
-those differences are not treated as significant. The CIFAR-10 model is a single seed. The CIFAR-10 accuracy is below the 85\% MLPerf Tiny image
-classification threshold and below what the same architecture reaches with longer
-schedules in larger frameworks; the model serves as a realistic depthwise-separable
+(range \SeedsMnistCnnBestValMin--\SeedsMnistCnnBestValMax\%). The spread is dominated by seed~1, which starts from a markedly higher initial loss and
+is still at \TrainMnistSgdSOneFinalTrainAcc\% training accuracy after five epochs against
+\TrainMnistSgdSZeroFinalTrainAcc\% for seed~0: it has not converged under the fixed
+five-epoch cosine schedule rather than converged to a worse optimum~\cite{picard2021seed}.
+This seed-to-seed spread is an order of magnitude larger than any fp32-to-int8 or
+per-channel-to-per-tensor difference reported below, which is why those differences are
+not treated as significant~\cite{bouthillier2021variance}. The CIFAR-10 accuracy (single
+seed) is below the 85\% MLPerf Tiny image-classification
+threshold~\cite{banbury2021mlperftiny} and below what the same architecture reaches with
+longer schedules in larger frameworks; the model serves as a realistic depthwise-separable
 workload for the compiler and the boards rather than as an accuracy result.
 
 \subsection{Graph IR and pass verification}
-Table~\ref{tab:ir} follows the three traced graphs through the pass pipeline of
-Sec.~\ref{sec:ir}: the trained \texttt{mnist\_cnn} on the first \IrMnistCnnN\ MNIST test
-images, the trained \texttt{cifar\_mobilenet} on the first \IrCifarMobilenetN\ CIFAR-10 test
-images, and \texttt{cifar\_mobilenet\_randinit} on random NHWC inputs, kept because its
-weight distribution exercises BatchNorm folding differently from the trained checkpoint. The
+\begin{table}[t]
+\centering\caption{Graph IR after each pass vs.\ eager fp32 (pure-Python reference).
+Mismatches are output elements whose f32 value differs from eager; argmax agreement is over
+compared images. Single seed.}
+\label{tab:ir}
+\fittable{\input{tables/ir_passes}}
+\end{table}
+Table~\ref{tab:ir} follows the two trained graphs through the pass pipeline of
+Sec.~\ref{sec:ir}: \texttt{mnist\_cnn} on the first \IrMnistCnnN\ MNIST test images and
+\texttt{cifar\_mobilenet} on the first \IrCifarMobilenetN\ CIFAR-10 test images. A third
+graph, \texttt{cifar\_mobilenet\_randinit} on random NHWC inputs, is kept in
+\texttt{results/ir.csv} because its weight distribution exercises BatchNorm folding
+differently from the trained checkpoint; it is quoted below but omitted from the table. The
 reference is the eager fp32 forward pass with the pure-Python kernels, so the comparison is
 between two executions of the same floating-point program and not a tolerance test.
 
 The raw trace is bit-identical to eager on every image of all three models; constant
-folding leaves the graphs unchanged because the tracer already evaluates constant-only
-shape and elementwise ops at trace time. BatchNorm folding is the only pass that perturbs
+folding leaves the graphs unchanged (its rows equal the traced rows and are omitted)
+because the tracer already evaluates constant-only shape and elementwise ops at trace time. BatchNorm folding is the only pass that perturbs
 bits: replacing $\mathrm{BN}(\mathrm{conv}(x,w))$ by
 $\mathrm{conv}(x, w\,\gamma/\sqrt{\sigma^2+\epsilon})$ plus a bias re-associates the
 per-channel scale into the weights, which in fp32 moves a large fraction of the logits in
@@ -466,18 +404,23 @@ network the mismatch count is unchanged (\IrCifarMobilenetRandinitFoldBnMismatch
 on the trained checkpoints it moves from \IrCifarMobilenetFoldBnMismatch\ to
 \IrCifarMobilenetFuseMismatch\ and from \IrMnistCnnFoldBnMismatch\ to
 \IrMnistCnnDceMismatch, because the bias magnitudes reached by training make the fused
-accumulation order observable in the last bit. Layout normalization and dead-code
-elimination leave the counts exactly unchanged. Node count falls from
-\IrMnistCnnNodesTraced\ to \IrMnistCnnNodesDce\ for \texttt{mnist\_cnn} (two of the
-remaining nodes being the boundary transposes of an NCHW-trained model) and from
-\IrCifarMobilenetNodesTraced\ to \IrCifarMobilenetNodesDce\ for \texttt{cifar\_mobilenet};
-constants fall from \IrMnistCnnConstsTraced\ to \IrMnistCnnConstsDce\ and from
-\IrCifarMobilenetConstsTraced\ to \IrCifarMobilenetConstsDce\ once DCE removes the
-pre-fold weights and BatchNorm statistics. At every stage of every model the predicted
+accumulation order observable in the last bit. Layout normalization and dead-code elimination leave the counts exactly unchanged (two
+of \texttt{mnist\_cnn}'s remaining \IrMnistCnnNodesDce\ nodes are the boundary transposes
+of an NCHW-trained model). At every stage of every model the predicted
 class agrees with eager on every compared image; the \IrCifarMobilenetN-image
 \texttt{cifar\_mobilenet} slice is a kernel-coverage check rather than an accuracy estimate.
 
 \subsection{Quantization accuracy}
+\begin{table}[t]
+\centering\caption{Post-training int8 quantization accuracy (bit-exact simulator) on the
+full \QuantTestN-image test set of each dataset, single seed, and host bit-exactness of the
+generated C against that simulator on the emitted test set (C$\neq$sim: images whose int8
+logits differ in any position; PENDING: no row in the committed host bit-exact CSV).}
+\label{tab:quant}
+\fittable{\input{tables/quant}}
+\end{table}
+\begin{figure}[t]\centering\figorpending{quant_layers}{\columnwidth}
+\caption{Accuracy drop when quantizing a single layer's weights to int8 (activations stay fp32).}\label{fig:quant}\end{figure}
 Table~\ref{tab:quant} evaluates the int8 models through the bit-exact simulator with scales
 calibrated on the first \QuantCalibN\ training images. On the full \QuantTestN-image MNIST
 test set, per-channel weights give \QuantIntPerChannelAcc\% against \QuantFpAcc\% in fp32;
@@ -489,16 +432,13 @@ evaluated on the full \QuantTestN-image CIFAR-10 test set (the fp32 reference ru
 C kernels, so the per-layer sweep takes minutes rather than hours), per-channel weights give
 \QuantCifarMobilenetIntPerChannelAcc\% against \QuantCifarMobilenetFpAcc\% in fp32 and
 per-tensor weights \QuantCifarMobilenetIntPerTensorAcc\%, both a few tenths of a point below
-fp32 and within a binomial standard error of each other. The literature predicts the
-opposite ordering: per-tensor weights collapse ImageNet MobileNets because
-BatchNorm-folded depthwise kernels have channel ranges spanning orders of
-magnitude~\cite{krishnamoorthi2018quantizing, sheng2018quantfriendly}. This checkpoint
-cannot see that effect: it is 16--128 channels wide, trained for
-\TrainCifarOneZeroSgdSZeroEpochs\ epochs on CIFAR-10 with plain ReLU, and the comparison
-is one seed, with every difference in the table inside the binomial standard error of a
-\QuantTestN-image estimate. We therefore make no
-general claim that per-tensor weights are free; on this checkpoint, within single-seed
-binomial noise, the two granularities are indistinguishable. Fig.~\ref{fig:quant}
+fp32 and inside the sampling noise of a \QuantTestN-image test
+set~\cite{jordan2024variance}. The literature predicts the opposite ordering, per-tensor weights collapsing ImageNet
+MobileNets because BatchNorm-folded depthwise kernels have channel ranges spanning orders
+of magnitude~\cite{krishnamoorthi2018quantizing, sheng2018quantfriendly}; this checkpoint, 16--128
+channels wide, trained for \TrainCifarOneZeroSgdSZeroEpochs\ epochs with plain ReLU and
+compared at one seed, cannot see that effect, so we make no general claim that per-tensor
+weights are free: on this checkpoint the two granularities are indistinguishable. Fig.~\ref{fig:quant}
 attributes the drop per layer by rounding only that layer's weights through int8 while
 keeping activations and every other layer in fp32, the weight-only sensitivity sweep of
 Krishnamoorthi and Nagel et al.~\cite{krishnamoorthi2018quantizing,nagel2021whitepaper}:
@@ -509,7 +449,25 @@ depthwise or pointwise, moves accuracy by more than
 \QuantCifarMobilenetLayerPerChannelReluOneZeroDrop\,pp in either scheme, and the signs are
 mixed, which is the noise floor rather than a sensitivity ranking.
 
+The last column of Table~\ref{tab:quant} compares the generated C, built on the host, with
+the Python int8 simulator on the emitted test set: \BitexactMnistCnnMismatch\ mismatches in
+\BitexactMnistCnnN\ images for the trained \texttt{mnist\_cnn}, and
+\BitexactCifarMobilenetRandinitMismatch\ in \BitexactCifarMobilenetRandinitN\ for the
+random-weight copy (\texttt{results/host\_bitexact.csv}, not in the table). Because the
+simulator is what the accuracy columns were measured with, the accuracy in
+Table~\ref{tab:quant} is the accuracy of the C artifact on the host: the quantization bench,
+the host-built C and the firmware loop built for the host all report the same
+\texttt{cifar\_mobilenet} accuracy on the same images. The device rows will confirm that
+the cross-compiled build agrees.
+
 \subsection{Memory planning}
+\begin{table}[t]
+\centering\caption{Memory planner peak arena vs.\ LOAD lower bound.}
+\label{tab:planner}
+\resizebox{\columnwidth}{!}{\input{tables/planner_peaks}}
+\end{table}
+\begin{figure}[t]\centering\figorpending{planner}{\columnwidth}
+\caption{Arena peak per planner strategy; dashed line is the LOAD lower bound.}\label{fig:planner}\end{figure}
 Table~\ref{tab:planner} and Fig.~\ref{fig:planner} report the arena peak of each strategy on
 the real traced-and-optimized graphs. All three strategies reach the LOAD lower bound on
 both models (\ArenaMnistCnn\,B for \texttt{mnist\_cnn}, \ArenaCifarMobilenet\,B for
@@ -517,14 +475,20 @@ both models (\ArenaMnistCnn\,B for \texttt{mnist\_cnn}, \ArenaCifarMobilenet\,B 
 the others). This is expected rather than novel: both graphs are single chains in which
 each activation overlaps only its producer's input, so at most two tensors are live at any
 operator and the bound is the largest adjacent-pair sum, which any size-descending
-placement attains. It matches Pisarchyk and Lee's finding that greedy-by-size reaches the
-bound on straight-line mobile CNNs and opens a gap only on branchy graphs such as
-DeepLab~\cite{pisarchyk2020efficient}; first-fit is not optimal in general, with a
-performance ratio of at least five on adversarial interval
-graphs~\cite{kierstead2016firstfit}. With the planner off (one buffer per tensor) the arena
-grows to \ArenaNoPlannerMnistCnn\,B and \ArenaNoPlannerCifarMobilenet\,B, i.e.\ the planner
-saves \PlannerSavingPctMnistCnn\% and \PlannerSavingPctCifarMobilenet\%
-(Sec.~\ref{sec:ablations}). To test the prediction that a branchy graph would separate the
+placement attains. It matches Pisarchyk and Lee's finding that greedy-by-size reaches the bound on
+straight-line mobile CNNs and opens a gap only on branchy graphs such as
+DeepLab~\cite{pisarchyk2020efficient}. With the planner off (every tensor in its own
+16-byte-aligned slot, no reuse; \texttt{bench/bench\_ablations.py},
+\texttt{results/ABLATIONS.md}) the arena grows to \ArenaNoPlannerMnistCnn\,B and
+\ArenaNoPlannerCifarMobilenet\,B, i.e.\ the planner saves \PlannerSavingPctMnistCnn\% and
+\PlannerSavingPctCifarMobilenet\%, the larger saving reflecting the deeper graph's many
+short-lived block outputs; the flash of the planned builds is unchanged
+(Table~\ref{tab:device}). Fusion off runs the same pipeline without the fuse pass, so
+\texttt{bias\_add} and \texttt{relu} keep their own buffers; it leaves the weight bytes
+unchanged and raises the planned arena on both models (\texttt{results/ABLATIONS.md}), but
+the quantizer only handles fused nodes, so there is no fusion-off binary and will be no
+fusion-off latency row; the planner-off latency rows need a \texttt{no\_planner} build and a
+board. To test the prediction that a branchy graph would separate the
 strategies, we added \texttt{cifar\_resnet\_tiny}, an untrained
 \ParamsCifarResnetTiny-parameter stem-plus-three-residual-block network whose skip
 connections keep three tensors live at the peak. The prediction did not hold: all three
@@ -534,40 +498,32 @@ because every activation in the network is a power-of-two multiple of the alignm
 three live buffers tile the arena exactly. What separates the strategies is fragmentation,
 not concurrency; two hand-built lifetime sets in the planner's test suite, one adversarial
 and one shaped like a skip-connection block with non-power-of-two sizes, do separate them,
-with hill-climb attaining the bound where first-fit and best-fit do not. The planner
-section is therefore a correctness check of the pipeline; the ablation that matters on a
-microcontroller is planner on vs.\ off, and real networks with fragmented lifetimes, where
-scheduling or exact placement~\cite{ahn2020ordering,steiner2023model} would be needed, are
-out of scope.
-
-\subsection{Host bit-exactness}
-Table~\ref{tab:bitexact} compares the generated C, built on the host, with the Python int8
-simulator on the emitted test set: \BitexactMnistCnnMismatch\ mismatches in
-\BitexactMnistCnnN\ images for the trained \texttt{mnist\_cnn},
-\BitexactCifarMobilenetMismatch\ in \BitexactCifarMobilenetN\ for the trained
-\texttt{cifar\_mobilenet}, and \BitexactCifarMobilenetRandinitMismatch\ in
-\BitexactCifarMobilenetRandinitN\ for the random-weight copy. Because the simulator is
-what Table~\ref{tab:quant} was measured with, the accuracy in Table~\ref{tab:quant} is the
-accuracy of the C artifact on the host: the quantization bench, the host-built C and the
-firmware loop built for the host all report the same \texttt{cifar\_mobilenet} accuracy on
-the same images. The device rows will confirm that the cross-compiled build agrees.
+with hill-climb attaining the bound where first-fit and best-fit do not. This section is therefore a correctness check of the pipeline; the ablation that
+matters on a microcontroller is planner on vs.\ off, and networks with fragmented lifetimes, where scheduling or exact
+placement~\cite{ahn2020ordering,steiner2023model} would be needed, are out of scope.
 
 \subsection{On-device footprint and latency}
-Tables~\ref{tab:latency} and~\ref{tab:memory} are filled from \texttt{results/device.csv}.
-No board was attached to the measurement host while this paper was written, so the state
-of each cell is as follows.
+\begin{table}[t]
+\centering\caption{On-device footprint, latency and accuracy, int8 (fusion and planner on).
+Flash (model-only: ELF total minus the embedded test set), static RAM (.data plus .bss)
+and arena in KB; latency in ms is the median of five per-pass medians over $n$ inferences,
+one boot. ---: PENDING DEVICE.}
+\label{tab:device}
+\fittable{\input{tables/device}}
+\end{table}
+Table~\ref{tab:device} is filled from \texttt{results/device.csv}; no board was attached
+while this paper was written.
 
-\emph{Measured now, from cross-compiled ELFs.} All ten images, three mcugrad models and
-two TFLM models on each board, link. On the RP2040, model-only flash, the footprint
+\emph{Measured now, from cross-compiled ELFs.} All ten images (three mcugrad and two TFLM
+models per board) link. On the RP2040, model-only flash, the footprint
 figure, is \FlashModelOnlyRpMnistCnn\,KB for the trained \texttt{mnist\_cnn} and
 \FlashModelOnlyRpCifarMobilenet\,KB for the trained \texttt{cifar\_mobilenet}, with static
-RAM of \StaticRamRpMnistCnn\,KB and \StaticRamRpCifarMobilenet\,KB; the raw ELF totals in
-Table~\ref{tab:memory} (\FlashRpMnistCnn\,KB and \FlashRpCifarMobilenet\,KB) are dominated
-by the embedded test set (\TestsetFlashRpMnistCnn\,KB and
-\TestsetFlashRpCifarMobilenet\,KB), which is identical across runtimes. The
-\texttt{cifar\_mobilenet} set is 400 images because a 1000-image set of CIFAR-10
-\texttt{const} data alone exceeds the Pico's 2\,MB flash and the link failed with a
-\texttt{.rodata} overflow; this bounded the test set, not the model. The planner arena
+RAM of \StaticRamRpMnistCnn\,KB and \StaticRamRpCifarMobilenet\,KB; the raw ELF totals
+(\FlashRpMnistCnn\,KB and \FlashRpCifarMobilenet\,KB, \texttt{results/device.csv}) are
+dominated by the embedded test set (\TestsetFlashRpMnistCnn\,KB and
+\TestsetFlashRpCifarMobilenet\,KB), which is identical across runtimes. The \texttt{cifar\_mobilenet} set is 400 images because a 1000-image set of CIFAR-10
+\texttt{const} data alone overflows the Pico's 2\,MB flash; this bounded the test set,
+not the model. The planner arena
 (\ArenaMnistCnn\,B and \ArenaCifarMobilenet\,B) lives inside \texttt{.bss}. The TFLM
 images link at \FlashModelOnlyRpTflmMnistCnn\,KB and \FlashModelOnlyRpTflmCifarMobilenet\,KB
 model-only flash (\FlashRpTflmMnistCnn\,KB and \FlashRpTflmCifarMobilenet\,KB raw) and
@@ -575,16 +531,16 @@ model-only flash (\FlashRpTflmMnistCnn\,KB and \FlashRpTflmCifarMobilenet\,KB ra
 shipped, over-provisioned arena capacity. The flash difference is almost entirely code:
 on \texttt{mnist\_cnn}, \texttt{.text} is \TextRpMnistCnn\,KB for the straight-line
 generated C against \TextRpTflmMnistCnn\,KB for the interpreter plus six kernels, in line
-with the interpreter overhead EON and MicroFlow
-report~\cite{hymel2022edgeimpulse,carnelos2024microflow}. The static-RAM difference is
+with the interpreter overhead MCUNet, EON, MLonMCU and MicroFlow
+report~\cite{lin2020mcunet,hymel2022edgeimpulse,vankempen2023mlonmcu,carnelos2024microflow};
+we are not aware of a published interpreter-versus-generated-code figure on a Cortex-M0+. The static-RAM difference is
 mostly the arena capacity; rebuilt with the arena tightened to the host-measured
 \HostTflmArenaMnistCnn\,B, TFLM's \texttt{mnist\_cnn} static RAM falls to
-\StaticRamRpTflmMnistCnnTightArena\,KB. That tightened build is not yet a result, because
-TFLM's used arena on a 32-bit target may differ from the host figure and must be confirmed
-from the board's own \texttt{arena\_bytes} line. The ESP32-S3 rows of
-Table~\ref{tab:memory} come from the ESP-IDF links in the same way; the ordering between
-runtimes is the same as on the RP2040, with mcugrad's images smaller in both flash and
-static RAM for both models; the absolute figures are larger on both sides, the
+\StaticRamRpTflmMnistCnnTightArena\,KB. That tightened build is not yet a result: TFLM's used arena on a 32-bit target may
+differ from the host figure and must be confirmed from the board's own
+\texttt{arena\_bytes} line. The ESP32-S3 rows of Table~\ref{tab:device} come from the
+ESP-IDF links in the same way and show the same ordering, mcugrad's images smaller in both
+flash and static RAM for both models, with larger absolute figures on both sides, the
 runtime-independent cost of the ESP-IDF image.
 
 \emph{Measured now, on the host: a differential test against TFLM.} The TFLM host build
@@ -594,21 +550,28 @@ argmax-identical, through transpose, pad, conv--ReLU, depthwise and pointwise co
 max-pool, average-pool, reshape and fully-connected; both score
 \HostTflmAccMnistCnn\% on the \texttt{mnist\_cnn} set and \HostTflmAccCifarMobilenet\% on
 the \texttt{cifar\_mobilenet} set (per-element counts in
-\texttt{results/MILESTONE\_8.md}). This was not the first outcome. The first run agreed on
-every argmax but differed in the least significant bit of a few \texttt{cifar\_mobilenet}
-logits; in the reading of differential compiler
-testing~\cite{liu2023nnsmith,liu2022tzer} that is a bug to be located, and a per-node
-comparison against TFLM intermediates (\texttt{results/notes/tflm\_mismatch.md}) placed it
-not in any kernel but in the per-channel requantization multiplier: mcugrad derived it
-from float64 calibration scales, whereas TFLM re-derives it at \texttt{Prepare()} time
-from the float32 scales stored in the flatbuffer. Nearly every multiplier of both models
-differed in its last bits; \texttt{mnist\_cnn}'s bit-identity was luck, none of its
-multipliers landing on a rounding boundary. The quantizer now rounds every scale to
-float32 before deriving multipliers (Sec.~\ref{sec:quant}), so \texttt{model.c} and
-\texttt{model.tflite} describe the same integer program by construction; re-running every
-bench after the fix changed emitted constants and no reported accuracy. This is a
-two-model, two-implementation test, far from the scale of NNSmith-style fuzzing, and we
-present it as such. TFLM's used arena on the host is \HostTflmArenaMnistCnn\,B for
+\texttt{results/MILESTONE\_8.md}). This was not the first outcome: the first run agreed on every argmax but differed in
+the least significant bit of a few \texttt{cifar\_mobilenet} logits. In the reading of
+differential compiler testing~\cite{liu2023nnsmith,liu2022tzer} that is a bug to be
+located (Shin finds the same pattern at accelerator scale: int8 outputs agree exactly only
+between targets that share an integer kernel~\cite{shin2026int8portable}), and a per-node
+comparison against TFLM intermediates
+(\texttt{results/notes/tflm\_mismatch.md}) placed it not in any kernel but in the
+per-channel requantization multiplier: mcugrad derived it from float64 calibration scales,
+whereas TFLM re-derives it at \texttt{Prepare()} time from the float32 scales stored in
+the flatbuffer. We are not aware of a prior report naming this cause: an open TensorFlow
+issue shows the same last-bit symptom on a re-implementation of quantized
+\texttt{CONV\_2D}~\cite{tf104605}, the TFLite specification disclaims bit-exactness across
+implementations~\cite{tflitequantspec}, and Chen shows on GPU kernels that the scale
+representation, not the kernel, decides cross-implementation
+bit-exactness~\cite{chen2026deterministic}. Nearly every multiplier of both models differed
+in its last bits;
+\texttt{mnist\_cnn}'s bit-identity was luck, none of its multipliers landing on a rounding
+boundary. The quantizer now rounds every scale to float32 before deriving multipliers
+(Sec.~\ref{sec:quant}), so \texttt{model.c} and \texttt{model.tflite} describe the same
+integer program by construction; re-running every bench after the fix changed emitted
+constants and no reported accuracy. This is a two-model, two-implementation test, far from
+NNSmith-style fuzzing, and we present it as such. TFLM's used arena on the host is \HostTflmArenaMnistCnn\,B for
 \texttt{mnist\_cnn} and \HostTflmArenaCifarMobilenet\,B for \texttt{cifar\_mobilenet},
 against \ArenaMnistCnn\,B and \ArenaCifarMobilenet\,B for mcugrad; this is not a
 like-for-like planner comparison, since TFLM's arena also holds per-tensor metadata and
@@ -617,49 +580,29 @@ but are not reported: a laptop timing says nothing about an MCU, and the TFLM li
 built at its Makefile's own optimization level.
 
 \emph{PENDING DEVICE.} Every latency, cycle-count, on-device accuracy, stack high-water,
-TFLM used-arena and \texttt{clock\_hz} cell on both boards, for both runtimes. Nothing is
-pending for want of a toolchain or a link. The exact flash-and-capture procedure for each
-board is in \texttt{results/MILESTONE\_7.md}, \texttt{results/MILESTONE\_8.md} and
-\texttt{results/notes/esp32s3\_build.md}; \texttt{bench/collect\_static.py} merges a
-captured log into the CSV without hand editing.
-
-\section{Ablations}\label{sec:ablations}
-\begin{table}[t]
-\centering\caption{Effect of fusion and memory planning (mcugrad only). Arena from the host
-planner on the real IR, flash from the linked ELF; latency PENDING DEVICE.}
-\label{tab:ablations}
-\resizebox{\columnwidth}{!}{\input{tables/ablations}}
-\end{table}
-The arena columns of Table~\ref{tab:ablations} are computed on the host from the real IR of
-the two trained checkpoints (\texttt{bench/bench\_ablations.py},
-\texttt{results/ABLATIONS.md}); the latency column is PENDING DEVICE. \emph{Planner off}
-places every tensor in its own 16-byte-aligned slot with no reuse; \emph{planner on} is the
-hill-climbing strategy the code generator emits. The planner reduces the arena from
-\ArenaNoPlannerMnistCnn\,B to \ArenaMnistCnn\,B on \texttt{mnist\_cnn}
-(\PlannerSavingPctMnistCnn\%) and from \ArenaNoPlannerCifarMobilenet\,B to
-\ArenaCifarMobilenet\,B on \texttt{cifar\_mobilenet} (\PlannerSavingPctCifarMobilenet\%),
-the larger saving reflecting the deeper graph's many short-lived block outputs. \emph{Fusion
-off} runs the same pipeline without the fuse pass, so \texttt{bias\_add} and \texttt{relu}
-remain separate nodes with their own buffers; it leaves the weight bytes unchanged and
-raises the planned arena on both models (\texttt{results/ABLATIONS.md}). Two caveats bound
-this table. The quantizer only handles fused nodes, so the fusion-off graph cannot be
-quantized or emitted today: there is no fusion-off binary and there will be no fusion-off
-latency row. The planner-off latency rows need a build with the \texttt{no\_planner}
-strategy and a board. The quantization-granularity ablation is in Table~\ref{tab:quant}.
+TFLM used-arena and \texttt{clock\_hz} cell on both boards, for both runtimes; nothing is
+pending for want of a toolchain or a link. No peer-reviewed int8 CNN latency with a stated
+protocol exists for either board; the reference points for the TFLM rows are vendor figures,
+588\,ms for 96$\times$96 person detection on both RP2040 cores with
+CMSIS-NN~\cite{rpi2024tflm} and a 2300 to 54\,ms ESP-NN speed-up for int8 person detection
+on the ESP32-S3, with 6--14$\times$ on the convolution kernels alone~\cite{espnn}, while
+CMSIS-NN's published 4.6$\times$ is on a Cortex-M7 with SIMD~\cite{lai2018cmsisnn} and
+does not transfer to the M0+. The flash-and-capture procedure for each board
+is in \texttt{results/MILESTONE\_7.md}, \texttt{results/MILESTONE\_8.md} and
+\texttt{results/notes/esp32s3\_build.md}.
 
 \section{Limitations}
 mcugrad targets small CNNs with static shapes; there is no support for dynamic control
 flow, recurrent models or attention, and training is host-side only, unlike
-TinyEngine~\cite{lin2022ondevice}. Kernels are portable scalar C with no SIMD path; the
-RP2040 TFLM baseline uses CMSIS-NN kernels~\cite{lai2018cmsisnn} and the host baseline
-TFLM's reference kernels, and on the ESP32-S3 the baseline uses ESP-NN~\cite{espnn}
-while mcugrad does not, so the kernel-quality and interpreter-overhead axes are not
-separated. EON~\cite{hymel2022edgeimpulse}, MicroFlow~\cite{carnelos2024microflow} and
-CMSIS-NN-optimised code generators are not compared against; TFLM is the only baseline.
-The workloads are two custom networks, not MLPerf Tiny's~\cite{banbury2021mlperftiny}.
-The quantization and bit-exactness results use the seed-0 checkpoints; only
-\texttt{mnist\_cnn} has a measured seed spread, and no confidence intervals are reported,
-so differences of a few tenths of a point are not significant. Calibration is global min/max only;
+TinyEngine~\cite{lin2022ondevice}. Kernels are portable scalar C with no SIMD path, while
+the RP2040 and ESP32-S3 TFLM baselines use CMSIS-NN~\cite{lai2018cmsisnn} and
+ESP-NN~\cite{espnn} (Sec.~\ref{sec:setup}), so the kernel-quality and interpreter-overhead
+axes are not separated; EON~\cite{hymel2022edgeimpulse}, MicroFlow~\cite{carnelos2024microflow}
+and CMSIS-NN-optimised code generators are not compared against. The workloads are two
+custom networks, not MLPerf Tiny's~\cite{banbury2021mlperftiny}; the quantization and
+bit-exactness results use single seed-0 checkpoints, only \texttt{mnist\_cnn} has a measured
+seed spread, and no confidence intervals are reported, so differences of a few tenths of a
+point are not significant~\cite{bouthillier2021variance,pineau2021reproducibility}. Calibration is global min/max only;
 clipping, percentile or entropy range setting~\cite{migacz2017tensorrt,wu2020integer,
 banner2019post}, cross-layer equalisation and bias correction~\cite{nagel2019dfq}, and
 AdaRound~\cite{nagel2020adaround} are the standard next steps if a larger model shows a
@@ -667,29 +610,33 @@ drop. The planner fixes the topological order and does no operator reordering, i
 depthwise convolution or patch-based
 inference~\cite{ahn2020ordering,liberis2019reordering,lin2020mcunet,lin2021mcunetv2}, so on
 graphs with skip connections it would inherit first-fit's gap to the bound. No energy is
-measured. All on-device latency, accuracy and stack rows are PENDING; only ELF-derived
-sizes are reported for either board. The host cross-check against TFLM is the only
-external oracle, and it compares two implementations on two models.
+measured, and all on-device latency, accuracy and stack rows are PENDING.
+
+\textbf{Artifact.} The repository, the captured \texttt{size} files and the UART logs
+regenerate every table and figure with \texttt{make results}, and \texttt{make m2-mnist}
+reproduces a milestone end to end, in the sense of the ACM badging
+definitions~\cite{acmbadging} and the NeurIPS reproducibility
+checklist~\cite{pineau2021reproducibility}; PENDING cells are the ones no committed capture
+supports.
 
 \textbf{Threats to validity.} Internal: the five latency passes share one boot and one
 build, so they capture run-to-run but not boot-to-boot or build-to-build
-variation~\cite{banbury2021mlperftiny}, and the TFLM arena capacity
-on the board is inferred from a host measurement. Construct: model-only flash is derived by
-subtracting test-set bytes from the ELF rather than read from a linker map per symbol, and
+variation~\cite{banbury2021mlperftiny}, and the TFLM arena capacity on the board is
+inferred from a host measurement. Construct: model-only flash is derived by subtracting
+test-set bytes from the ELF rather than read from a linker map per symbol, and
 ``bit-exact'' is defined against mcugrad's own simulator, with TFLM as the only external
 oracle. External: two trained chain-like graphs and one untrained residual graph, on two
-boards; on the RP2040, build configuration
-rather than device-to-device variation is reported to dominate
-latency~\cite{chhetri2026rp2040}, but we have not measured a second board, and nothing here
-transfers to branchy graphs or ImageNet-scale networks.
+boards; on the RP2040, build configuration rather than device-to-device variation is
+reported to dominate latency~\cite{chhetri2026rp2040}, but we have not measured a second
+board, and nothing here transfers to branchy graphs or ImageNet-scale networks.
 
 \section{Conclusion}
 A complete train-to-C99 pipeline for MCU inference fits in a stdlib-only Python package
 with a small C kernel library, and every stage from gradients to on-device integer
 arithmetic is testable against the one before it. On MNIST the int8 artifact loses one
 test image in \QuantTestN\ to fp32; on both trained models it runs in an arena equal to
-the LOAD bound and is bit-identical between simulator, generated C and TFLM, the last
-after the cross-check caught a float64-versus-float32 scale rounding that the quantizer
+the LOAD bound, the generated C matches the simulator on every compared image and TFLM
+matches the generated C on every logit, the last after the cross-check caught a float64-versus-float32 scale rounding that the quantizer
 now removes by construction. The RP2040 and ESP32-S3 images link for both runtimes and
 their model-only flash and static RAM are known; device latency and on-device accuracy
 remain to be measured with the harness described here.

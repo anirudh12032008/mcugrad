@@ -224,7 +224,10 @@ def sci(s: str) -> str:
 def ir_passes(ir: list[dict[str, str]] | None) -> None:
     """paper/tables/ir_passes.tex from results/ir.csv: one row per (model, stage)."""
     rows, last = [], None
-    for r in ir or []:
+    # fold_const rows equal traced for every model, and the randinit block is one sentence
+    # of prose (paper/notes/LENGTH_PLAN.md item 4); both stay in results/ir.csv.
+    ir = [r for r in ir or [] if r["stage"] != "fold_const" and not r["model"].endswith("_randinit")]
+    for r in ir:
         first = r["model"] != last
         if last is not None and first:
             rows.append(["\\midrule"])
@@ -344,9 +347,49 @@ def extra_numbers(ir, t, p, dev, tflm) -> None:
     print(f"appended {len(lines)} macros to {out}")
 
 
+def pend(s: str, kind: str) -> str:
+    """num() but a non-numeric cell prints as --- (PENDING DEVICE), to keep merged tables narrow."""
+    try:
+        float(s)
+    except (TypeError, ValueError):
+        return "---"
+    return num(s, kind)
+
+
+def device(dev: list[dict[str, str]] | None) -> None:
+    """paper/tables/device.tex: device_latency + device_memory merged (LENGTH_PLAN item 1).
+    Flash is model-only (ELF total minus the embedded test set); randinit rows are omitted
+    because its accuracy is never reported."""
+    rows = []
+    for r in dev or []:
+        if r["fusion"] != "on" or r["planner"] != "on" or r["model"].endswith("_randinit"):
+            continue
+        ts = testset_bytes(r["model"])
+        flash = pend(str(int(r["flash_bytes"]) - ts), "kb") if r["flash_bytes"].isdigit() and ts else "---"
+        rows.append([tex(r["board"]), tex(r["runtime"]), tex(r["model"]), flash,
+                     pend(r["static_ram_bytes"], "kb"), pend(r["arena_bytes"], "kb"),
+                     pend(r["us_median"], "ms"), pend(r["acc"], "pct")])
+    write("device", "lllrrrrr",
+          ["Board", "Runtime", "Model", "Flash", "RAM", "Arena", "ms", "Acc."], rows)  # units in the caption
+
+
+def quant(q: list[dict[str, str]] | None, h: list[dict[str, str]] | None) -> None:
+    """paper/tables/quant.tex: quant_accuracy + host_bitexact merged (LENGTH_PLAN item 5)."""
+    bit = {r["model"]: f"{num(r['mismatches'], 'int')} / {num(r['n_images'], 'int')}" for r in h or []}
+    rows = [
+        [tex(r["model"]), tex(r["scheme"]), num(r["calib_n"], "int"), num(r["fp32_acc"], "pct"),
+         num(r["int8_acc"], "pct"), num(r["per_layer_acc_drop"], "pct"), bit.get(r["model"], "PENDING")]
+        for r in q or [] if r["layer"] == "all"
+    ]
+    write("quant", "llrrrrr",
+          ["Model", "Scheme", "Calib. $n$", "fp32 (\\%)", "int8 (\\%)", "Drop (pp)", "C$\\neq$sim / $n$"], rows)
+
+
 def main_extra() -> None:
-    """Run after main(): the IR pass table and the extra scalar macros."""
+    """Run after main(): the IR pass table, the merged tables and the extra scalar macros."""
     ir_passes(read("ir.csv"))
+    device(read("device.csv"))
+    quant(read("quant.csv"), read("host_bitexact.csv"))
     # both runtimes now share results/device.csv (bench/collect_static.py); split them here so
     # the Rp* / RpTflm* macro names stay what they were when tflm had its own CSV.
     dev = read("device.csv") or []

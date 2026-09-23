@@ -1,0 +1,10 @@
+\begin{tabular}{llrrrrr}
+\toprule
+Model & Scheme & Calib. $n$ & fp32 (\%) & int8 (\%) & Drop (pp) & C$\neq$sim / $n$ \\
+\midrule
+mnist\_cnn & per\_channel & 512 & 98.70 & 98.69 & 0.01 & 0 / 1,000 \\
+mnist\_cnn & per\_tensor & 512 & 98.70 & 98.71 & -0.01 & 0 / 1,000 \\
+cifar\_mobilenet & per\_channel & 512 & 83.34 & 83.08 & 0.26 & PENDING \\
+cifar\_mobilenet & per\_tensor & 512 & 83.34 & 83.21 & 0.13 & PENDING \\
+\bottomrule
+\end{tabular}
