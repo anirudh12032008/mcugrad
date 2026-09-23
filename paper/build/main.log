@@ -1140,11 +1140,8 @@ File: ../results/figures//quant_layers.pdf Graphic file (type pdf)
  (tables/planner_peaks)
 File: ../results/figures//planner.pdf Graphic file (type pdf)
 <use ../results/figures//planner.pdf>
- [5] (tables/device) [6]
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
- [7]
-(main.bbl
+ [5]
+(tables/ablations) (tables/device) [6] [7] (main.bbl [8]
 Requested font "[lmmono8-regular]:" at 8.0pt
  -> lmmono8-regular
 
@@ -1171,7 +1168,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 245--248
 [] [][][] [] [][][][][][] [] [][][][][][][][]$[], 2017,
  []
 
-[8]
+
 Underfull \hbox (badness 1484) in paragraph at lines 344--348
 []\TU/TeXGyreTermesX(0)/m/n/8 A. G. Howard, M. Zhu, B. Chen, D. Kalenichenko, W
 . Wang,
@@ -1207,7 +1204,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 422--425
 /m/n/8 , 2024,
  []
 
-
+[9]
 Underfull \hbox (badness 10000) in paragraph at lines 434--438
 []\TU/TeXGyreTermesX(0)/m/n/8 Association for Computing Machinery, “Artifact re
 view and
@@ -1237,11 +1234,13 @@ Before submitting the final camera ready copy, remember to:
  uses only Type 1 fonts and that every step in the generation
  process uses the appropriate paper size.
 
-[9] (main.aux)
+[10
+
+] (main.aux)
 
 LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: A8BBFAFC7B36E15DABC9619F16EC53E2;2356.
  )
-Output written on main.xdv (9 pages, 596252 bytes).
+Output written on main.xdv (10 pages, 612448 bytes).

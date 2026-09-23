@@ -388,6 +388,31 @@ def quant(q: list[dict[str, str]] | None, h: list[dict[str, str]] | None) -> Non
           ["Model", "Scheme", "Calib. $n$", "fp32 (\\%)", "int8 (\\%)", "Drop (pp)", "C$\\neq$sim / $n$"], rows)
 
 
+def codegen_numbers() -> None:
+    """results/codegen.csv -> \\Codegen{Model}{Arena,IntAcc,N} macros (appended to numbers.tex).
+    Rows for <model>_nofuse become ...Nofuse... names, so fused and unfused never collide."""
+    rows = read("codegen.csv")
+    if not rows:
+        return
+    m: dict[str, str] = {}
+    for r in rows:
+        mk = camel(r["model"])
+        m[f"Codegen{mk}Arena"] = num(r["arena"], "int")
+        m[f"Codegen{mk}IntAcc"] = num(r["int8_acc"], "pct")
+        m[f"Codegen{mk}N"] = num(r["n"], "int")
+    fused = {r["model"]: r for r in rows if r["fusion"] == "on"}
+    for r in rows:
+        base = r["model"].removesuffix("_nofuse")
+        if r["fusion"] == "off" and base in fused:
+            on, off = float(fused[base]["arena"]), float(r["arena"])
+            m[f"Codegen{camel(base)}NofuseArenaPct"] = f"{100 * (off / on - 1):.1f}"
+            m[f"Codegen{camel(base)}NofuseAccDrop"] = f"{100 * (float(fused[base]['int8_acc']) - float(r['int8_acc'])):.2f}"
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    with (TABLES / "numbers.tex").open("a") as f:
+        f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
+    print(f"appended {len(m)} codegen macros")
+
+
 def main_extra() -> None:
     """Run after main(): the IR pass table, the merged tables and the extra scalar macros."""
     ir_passes(read("ir.csv"))
@@ -399,6 +424,7 @@ def main_extra() -> None:
     extra_numbers(read("ir.csv"), read("train_curves.csv"), read("planner.csv"),
                   [r for r in dev if r["runtime"] == "mcugrad"],
                   [r for r in dev if r["runtime"] == "tflm"])
+    codegen_numbers()
 
 
 if __name__ == "__main__":

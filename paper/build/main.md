@@ -14,7 +14,7 @@ verified against the one before it. A 9,122-parameter MNIST CNN and a
 38,602-parameter depthwise-separable CIFAR-10 network are trained in mcugrad
 and carried through the pipeline. On MNIST, int8 quantization loses one image in
 10,000 to fp32 (98.70% vs. 98.69%); the generated C
-matches the integer simulator bit for bit on every compared image; the
+matches the integer simulator bit for bit on every compared image of both models; the
 planner's arena equals the liveness lower bound for both; and on the host, TensorFlow Lite
 Micro (TFLM) running the same int8 graph reproduces the generated C's logits exactly, a
 property the cross-check first exposed as luck and the quantizer now guarantees by
@@ -387,8 +387,8 @@ class agrees with eager on every compared image; the 100-image
 \fittable{
 | mnist_cnn | per_tensor | 512 | 98.70 | 98.71 | -0.01 | 0 / 1,000 |
 | - | - | - | - | - | - | - |
-| cifar_mobilenet | per_channel | 512 | 83.34 | 83.08 | 0.26 | PENDING |
-| cifar_mobilenet | per_tensor | 512 | 83.34 | 83.21 | 0.13 | PENDING |
+| cifar_mobilenet | per_channel | 512 | 83.34 | 83.08 | 0.26 | 0 / 1,000 |
+| cifar_mobilenet | per_tensor | 512 | 83.34 | 83.21 | 0.13 | 0 / 1,000 |
 
 }
 
@@ -469,12 +469,45 @@ DeepLab [pisarchyk2020efficient]. With the planner off (every tensor in its own
 66,688 B, i.e. the planner saves 41.2% and
 69.3%, the larger saving reflecting the deeper graph's many
 short-lived block outputs; the flash of the planned builds is unchanged
-(Table [device]). Fusion off runs the same pipeline without the fuse pass, so
-`bias_add` and `relu` keep their own buffers; it leaves the weight bytes
-unchanged and raises the planned arena on both models (`results/ABLATIONS.md`), but
-the quantizer only handles fused nodes, so there is no fusion-off binary and will be no
-fusion-off latency row; the planner-off latency rows need a `no_planner` build and a
-board. To test the prediction that a branchy graph would separate the
+(Table [device]).
+
+**Fusion and planner ablations from emitted binaries (arena from the planner, flash from the linked RP2040/ESP32-S3 ELF; latency PENDING DEVICE).**
+
+\fittable{
+| rp2040 | cifar_mobilenet | off | on | PENDING DEVICE | 32 | 1,319 |
+| - | - | - | - | - | - | - |
+| rp2040 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 694 |
+| rp2040 | mnist_cnn | on | on | PENDING DEVICE | 8 | 818 |
+| rp2040 | mnist_cnn | off | on | PENDING DEVICE | 12 | 820 |
+| esp32s3 | cifar_mobilenet | on | on | PENDING DEVICE | 20 | 1,437 |
+| esp32s3 | cifar_mobilenet | off | on | PENDING DEVICE | 32 | 1,457 |
+| esp32s3 | cifar_mobilenet_randinit | on | on | PENDING DEVICE | 20 | 837 |
+| esp32s3 | mnist_cnn | on | on | PENDING DEVICE | 8 | 966 |
+| esp32s3 | mnist_cnn | off | on | PENDING DEVICE | 12 | 967 |
+
+}
+
+Fusion off runs the same pipeline without the fuse pass, so
+`bias_add` and `relu` survive as separate int8 **affine** nodes, each
+with its own calibrated output scale and per-channel requantization table, which is what
+an unfused runtime executes; the bare conv or matmul runs the same kernel with a zero bias
+and no clamp. The unfused models are emitted, host bit-exact against the simulator
+(0 and 0 mismatches in
+1,000 images) and cross-built for both boards (Table [ablations]).
+Weights are byte-identical in both variants; what fusion removes is the intermediate buffers
+and the extra requantization tables. The planned arena rises from 7,840 to
+12,544 B on `mnist_cnn` and from 20,480\
+to 32,768 B on `cifar_mobilenet`
+(60.0% and 60.0%), and the RP2040
+static RAM rises by exactly the arena delta, to 28 and
+43 KB; model-only flash grows to
+54 and 118 KB. Fusion also
+costs accuracy when skipped: on the same 1,000 test images the unfused chain,
+which rounds to int8 once more per node, scores 98.10% against
+98.20% fused on MNIST and 82.70% against
+82.90% on CIFAR-10, a drop of 0.10 and
+0.20 pp, small and in the direction the arithmetic predicts.
+Latency for both ablations awaits a board. To test the prediction that a branchy graph would separate the
 strategies, we added `cifar_resnet_tiny`, an untrained
 78,042-parameter stem-plus-three-residual-block network whose skip
 connections keep three tensors live at the peak. The prediction did not hold: all three

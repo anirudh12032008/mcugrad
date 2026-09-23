@@ -50,7 +50,7 @@ verified against the one before it. A \ParamsMnistCnn-parameter MNIST CNN and a
 \ParamsCifarMobilenet-parameter depthwise-separable CIFAR-10 network are trained in mcugrad
 and carried through the pipeline. On MNIST, int8 quantization loses one image in
 \QuantTestN\ to fp32 (\QuantFpAcc\% vs.\ \QuantIntPerChannelAcc\%); the generated C
-matches the integer simulator bit for bit on every compared image; the
+matches the integer simulator bit for bit on every compared image of both models; the
 planner's arena equals the liveness lower bound for both; and on the host, TensorFlow Lite
 Micro (TFLM) running the same int8 graph reproduces the generated C's logits exactly, a
 property the cross-check first exposed as luck and the quantizer now guarantees by
@@ -483,12 +483,36 @@ DeepLab~\cite{pisarchyk2020efficient}. With the planner off (every tensor in its
 \ArenaNoPlannerCifarMobilenet\,B, i.e.\ the planner saves \PlannerSavingPctMnistCnn\% and
 \PlannerSavingPctCifarMobilenet\%, the larger saving reflecting the deeper graph's many
 short-lived block outputs; the flash of the planned builds is unchanged
-(Table~\ref{tab:device}). Fusion off runs the same pipeline without the fuse pass, so
-\texttt{bias\_add} and \texttt{relu} keep their own buffers; it leaves the weight bytes
-unchanged and raises the planned arena on both models (\texttt{results/ABLATIONS.md}), but
-the quantizer only handles fused nodes, so there is no fusion-off binary and will be no
-fusion-off latency row; the planner-off latency rows need a \texttt{no\_planner} build and a
-board. To test the prediction that a branchy graph would separate the
+(Table~\ref{tab:device}).
+
+\begin{table}[t]
+\centering\caption{Fusion and planner ablations from emitted binaries (arena from the
+planner, flash from the linked RP2040/ESP32-S3 ELF; latency PENDING DEVICE).}
+\label{tab:ablations}
+\fittable{\input{tables/ablations}}
+\end{table}
+
+Fusion off runs the same pipeline without the fuse pass, so
+\texttt{bias\_add} and \texttt{relu} survive as separate int8 \emph{affine} nodes, each
+with its own calibrated output scale and per-channel requantization table, which is what
+an unfused runtime executes; the bare conv or matmul runs the same kernel with a zero bias
+and no clamp. The unfused models are emitted, host bit-exact against the simulator
+(\BitexactMnistCnnNofuseMismatch\ and \BitexactCifarMobilenetNofuseMismatch\ mismatches in
+\BitexactMnistCnnNofuseN\ images) and cross-built for both boards (Table~\ref{tab:ablations}).
+Weights are byte-identical in both variants; what fusion removes is the intermediate buffers
+and the extra requantization tables. The planned arena rises from \CodegenMnistCnnArena\ to
+\CodegenMnistCnnNofuseArena\,B on \texttt{mnist\_cnn} and from \CodegenCifarMobilenetArena\
+to \CodegenCifarMobilenetNofuseArena\,B on \texttt{cifar\_mobilenet}
+(\CodegenMnistCnnNofuseArenaPct\% and \CodegenCifarMobilenetNofuseArenaPct\%), and the RP2040
+static RAM rises by exactly the arena delta, to \StaticRamRpMnistCnnNofuse\ and
+\StaticRamRpCifarMobilenetNofuse\,KB; model-only flash grows to
+\FlashModelOnlyRpMnistCnnNofuse\ and \FlashModelOnlyRpCifarMobilenetNofuse\,KB. Fusion also
+costs accuracy when skipped: on the same \CodegenMnistCnnN\ test images the unfused chain,
+which rounds to int8 once more per node, scores \CodegenMnistCnnNofuseIntAcc\% against
+\CodegenMnistCnnIntAcc\% fused on MNIST and \CodegenCifarMobilenetNofuseIntAcc\% against
+\CodegenCifarMobilenetIntAcc\% on CIFAR-10, a drop of \CodegenMnistCnnNofuseAccDrop\ and
+\CodegenCifarMobilenetNofuseAccDrop\,pp, small and in the direction the arithmetic predicts.
+Latency for both ablations awaits a board. To test the prediction that a branchy graph would separate the
 strategies, we added \texttt{cifar\_resnet\_tiny}, an untrained
 \ParamsCifarResnetTiny-parameter stem-plus-three-residual-block network whose skip
 connections keep three tensors live at the peak. The prediction did not hold: all three
