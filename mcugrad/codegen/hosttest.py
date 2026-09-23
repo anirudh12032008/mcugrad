@@ -56,11 +56,21 @@ def verify(graph_int8: Graph, inputs: list[array], sim_fn: Callable[[Graph, arra
 
 
 def write_bitexact_csv(model: str, n: int, mismatches: int, path: str = "results/host_bitexact.csv") -> None:
-    """Append one row per results/schema.md (header written if the file is new)."""
-    new = not os.path.exists(path)
+    """Write/replace this model's row per results/schema.md: one row per model, existing rows of
+    other models kept in order, a re-run of the same model replaces its earlier row in place."""
+    rows: list[list[str]] = []
+    if os.path.exists(path):
+        with open(path, newline="") as f:
+            rows = [r for r in csv.reader(f) if r][1:]
+    hit = [i for i, r in enumerate(rows) if r[0] == model]
+    row = [model, str(n), str(mismatches)]
+    if hit:
+        rows[hit[0]] = row
+        rows = [r for i, r in enumerate(rows) if i == hit[0] or r[0] != model]
+    else:
+        rows.append(row)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "a", newline="") as f:
+    with open(path, "w", newline="") as f:
         w = csv.writer(f)
-        if new:
-            w.writerow(["model", "n_images", "mismatches"])
-        w.writerow([model, n, mismatches])
+        w.writerow(["model", "n_images", "mismatches"])
+        w.writerows(rows)

@@ -318,3 +318,12 @@ def test_fusion_off_model_c_matches_sim(name, layout, shape, kw, tmp_path):
         assert bad not in code, bad
     _, p, _ = plan_graph(gq)
     assert f"#define MODEL_ARENA_BYTES  {p.peak}" in files["model.h"]
+
+
+def test_write_bitexact_csv_replaces_same_model(tmp_path):
+    from mcugrad.codegen.hosttest import write_bitexact_csv
+    p = str(tmp_path / "hb.csv")
+    write_bitexact_csv("a", 10, 0, p)
+    write_bitexact_csv("b", 20, 1, p)
+    write_bitexact_csv("a", 30, 0, p)  # re-run replaces, does not append
+    assert open(p).read().splitlines() == ["model,n_images,mismatches", "a,30,0", "b,20,1"]
