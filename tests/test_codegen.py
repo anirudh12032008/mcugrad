@@ -260,3 +260,61 @@ def test_traced_residual_model_c_matches_sim(tmp_path):
         assert bad not in code, bad
     _, p, _ = plan_graph(gq)
     assert f"#define MODEL_ARENA_BYTES  {p.peak}" in files["model.h"]
+
+
+# ---------------------------------------------------------------- fusion off (M6 ablation)
+def _nofuse_int8(name, layout, shape, n_calib=2, **kw):
+    """Trace a real model with `ir.passes.fuse` removed, calibrate, quantize (random init).
+
+    RANDOM WEIGHTS, RANDOM CALIBRATION DATA: this proves the compiler pipeline, never accuracy.
+    The graph keeps bare `conv2d`/`matmul` plus `bias_add`/`relu`, which quantize turns into
+    conv/matmul with a zero bias and `affine` nodes (mcugrad/quant/QUANT.md).
+    """
+    import mcugrad
+    from mcugrad import models
+    from mcugrad.ir.passes import PIPELINE, fuse, optimize
+    from mcugrad.ir.trace import trace
+    from mcugrad.quant import collect_ranges, quantize
+    from mcugrad.tensor import Tensor
+
+    mcugrad.seed(0)
+    model = getattr(models, name)(layout=layout, **kw)
+    model.eval()
+    rnd = lambda: array("f", [R.gauss(0, 1) for _ in range(prod(shape))])  # noqa: E731
+    g = optimize(trace(model, Tensor(rnd(), shape, layout=layout)),
+                 [p for p in PIPELINE if p is not fuse.run])
+    assert {n.op for n in g.nodes} >= {"bias_add", "relu"}
+    ranges = collect_ranges(g, [{g.inputs[0]: (rnd(), shape)} for _ in range(n_calib)])
+    return quantize(g, ranges, per_channel=True), shape
+
+
+@pytest.mark.parametrize("name,layout,shape,kw", [
+    ("mnist_cnn", "NCHW", (1, 1, 28, 28), {}),
+    ("cifar_mobilenet", "NHWC", (1, 32, 32, 3), {"width": 0.25}),
+])
+def test_fusion_off_model_c_matches_sim(name, layout, shape, kw, tmp_path):
+    """The fusion-off graph really is emittable: C == quant.sim, bit for bit, over 50 inputs."""
+    from mcugrad.quant import quantize_input, run_int8
+
+    gq, shape = _nofuse_int8(name, layout, shape, **kw)
+    ops = [n.op for n in gq.nodes]
+    assert "affine" in ops and not any(o.endswith("_fused") for o in ops), ops
+
+    files = emit(gq, model_name=f"{name}_nofuse")
+    code = _strip_comments(files["model.c"])
+    assert "mg_affine_s8" in code
+    assert "conv2d_fused" not in code and "matmul_fused" not in code
+    lib = compile_and_load(files, str(tmp_path))  # cc -std=c99 -Wall -Wextra -pedantic -Werror
+    q = gq.values[gq.inputs[0]].quant
+    xs = [quantize_input(array("f", [R.gauss(0, 1) for _ in range(prod(shape))]),
+                         q["scale"][0], q["zero_point"][0]) for _ in range(50)]
+    c_ops = int8ops.load_c()   # proven byte-identical to pure Python in test_int8_kernels.py
+    out = [run_c(lib, x) for x in xs]
+    assert out == [run_int8(gq, {gq.inputs[0]: (x, shape)}, ops=c_ops)[gq.outputs[0]] for x in xs]
+    assert out[:2] == [run_int8(gq, {gq.inputs[0]: (x, shape)})[gq.outputs[0]] for x in xs[:2]]
+    assert len({bytes(o) for o in out}) > 1
+
+    for bad in ("malloc", "float", "double", "math.h"):
+        assert bad not in code, bad
+    _, p, _ = plan_graph(gq)
+    assert f"#define MODEL_ARENA_BYTES  {p.peak}" in files["model.h"]

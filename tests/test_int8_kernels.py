@@ -161,3 +161,37 @@ def test_pad_and_transpose(seed):
     # transpose is a real permutation: NCHW element (n,c,h,w) lands at NHWC (n,h,w,c)
     t = py.transpose_nchw_to_nhwc_s8(x, N, C_, H, W)
     assert t[((0 * H + 0) * W + 0) * C_ + (C_ - 1)] == x[((0 * C_ + C_ - 1) * H + 0) * W + 0]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_affine(seed):
+    """Unfused bias_add / relu kernel: per-channel requant of a flat tensor."""
+    rng = random.Random(700 + seed)
+    C_ = rng.choice([1, 3, 8, 16])
+    n = C_ * rng.randint(1, 60)
+    x_zp, y_zp = rng.choice(ZPS), rng.choice(ZPS)
+    # relu is act_min == y_zp; bias_add is act_min == -128 with a non-zero bias
+    relu = seed % 2 == 0
+    amin = y_zp if relu else -128
+    bias = array("i", [0] * C_ if relu else [rng.randint(-400, 400) for _ in range(C_)])
+    args = (rs8(rng, n), n, C_, bias, x_zp, y_zp, rmult(rng, C_), rshift(rng, C_), amin, 127)
+    assert bytes(py.affine_s8(*args)) == bytes(C.affine_s8(*args))
+
+
+def test_affine_edge_cases():
+    """Saturation at both ends, extreme shifts, act_min == y_zp, and the i % C channel walk."""
+    x = array("b", [-128, -1, 0, 1, 127] * 3)
+    cases = [
+        # (C, bias, mult, shift, x_zp, y_zp, act_min, act_max)
+        (5, [0] * 5, [1 << 30] * 5, [1] * 5, 0, 0, -128, 127),            # scale 1.0, saturates
+        (5, [1 << 20] * 5, [1 << 30] * 5, [0] * 5, -128, 127, -128, 127),  # bias saturates high
+        (5, [-(1 << 20)] * 5, [py.INT32_MAX] * 5, [-31] * 5, 127, -128, -128, 127),
+        (3, [7, -7, 0], [1 << 30, 1 << 30, 1], [-14, 3, 0], 1, -5, -5, 127),  # act_min=y_zp
+        (1, [0], [0], [0], 0, 0, -128, 127),                               # mult 0 -> all y_zp
+    ]
+    for C_, bias, mult, shift, x_zp, y_zp, amin, amax in cases:
+        args = (x[:C_ * 3], C_ * 3, C_, array("i", bias), x_zp, y_zp,
+                array("i", mult), array("i", shift), amin, amax)
+        a, b = py.affine_s8(*args), C.affine_s8(*args)
+        assert bytes(a) == bytes(b), (C_, bias, mult, shift)
+        assert all(amin <= v <= amax for v in a)

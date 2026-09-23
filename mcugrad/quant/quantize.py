@@ -97,14 +97,16 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
 
     for n in g.nodes:
         a, x, y = n.attrs, n.inputs[0], n.outputs[0]
-        if n.op in ("conv2d_fused", "matmul_fused"):
+        if n.op in ("conv2d", "conv2d_fused", "matmul", "matmul_fused"):
+            # A bare `conv2d`/`matmul` (fusion off) is quantized exactly like its fused form:
+            # zero int32 bias, act_min/act_max = -128/127 (no `has_relu`), same kernel.
             xs, xzp = get_act(x)
             act_from_range(y)
             ys, yzp = q[y]
             wn = n.inputs[1]
             w = g.consts[wn]
-            axis = 0 if n.op == "conv2d_fused" else 1
-            if n.op == "conv2d_fused" and a.get("weight_layout", "OIHW") != "OHWI":
+            axis = 0 if n.op.startswith("conv2d") else 1
+            if n.op.startswith("conv2d") and a.get("weight_layout", "OIHW") != "OHWI":
                 raise ValueError("conv weights must be OHWI (run the layout pass first)")
             w.data, wscale = quant_weight(w.data, w.shape, axis, per_channel)
             w.dtype = "i8"
@@ -130,6 +132,35 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
             ms = [quantize_multiplier(s / ys) for s in bscale]
             a.update(x_zp=xzp, y_zp=yzp, out_mult=[m for m, _ in ms], out_shift=[s for _, s in ms],
                      act_min=yzp if a.get("has_relu") else -128, act_max=127)
+        elif n.op in ("bias_add", "relu"):
+            # Fusion off: both become one per-channel `affine` op on the last axis
+            # y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_q_c + y_zp, act_min, act_max).
+            xs, xzp = get_act(x)
+            act_from_range(y)
+            ys, yzp = q[y]
+            shape = g.values[y].shape
+            if n.op == "bias_add" and a.get("axis", 1) % len(shape) != len(shape) - 1:
+                raise NotImplementedError(f"{y}: int8 bias_add only on the channel (last) axis")
+            C = shape[-1]
+            if n.op == "bias_add":
+                bn = n.inputs[1]
+                b = g.consts[bn]
+                bq = [_clamp(_round(v / ys), INT32_MIN, INT32_MAX) for v in b.data]
+                amin = -128
+            else:  # relu: zero bias const (the kernel always takes one), clamp at the zero point
+                bn = g.fresh(y + "_bias")
+                b = g.add_const(bn, array("f", [0.0] * C), (C,))
+                bq = [0] * C
+                n.inputs = [x, bn]
+                amin = yzp
+            b.data = array("i", bq)
+            b.dtype = "i32"
+            b.quant = {"scale": [ys] * C, "zero_point": [0] * C, "axis": 0}
+            g.values[bn].dtype, g.values[bn].quant = "i32", b.quant
+            mult, shift = quantize_multiplier(xs / ys)
+            n.op = "affine"
+            a.update(x_zp=xzp, y_zp=yzp, out_mult=[mult] * C, out_shift=[shift] * C,
+                     act_min=amin, act_max=127)
         elif n.op == "add":
             (s1, z1), (s2, z2) = get_act(x), get_act(n.inputs[1])
             act_from_range(y)

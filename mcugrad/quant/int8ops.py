@@ -165,6 +165,16 @@ def add_s8(n, x1, x1_zp, x1_mult, x1_shift, x2, x2_zp, x2_mult, x2_shift,
     return y
 
 
+def affine_s8(x, n, C, bias, x_zp, y_zp, out_mult, out_shift, act_min, act_max):
+    """Per-channel requant of a flat tensor, channel = i % C: unfused bias_add / relu."""
+    y = array("b", bytes(n))
+    c = 0
+    for i in range(n):
+        y[i] = _clamp(requant(x[i] - x_zp, out_mult[c], out_shift[c]) + bias[c] + y_zp, act_min, act_max)
+        c = c + 1 if c + 1 < C else 0
+    return y
+
+
 def softmax_s8(x, N, C, exp_lut):
     y = array("b", bytes(N * C))
     for n in range(N):
@@ -253,6 +263,12 @@ class _CKernels:
         y = array("b", bytes(n))
         self._lib.mg_add_s8(n, _p8(x1), x1_zp, x1_mult, x1_shift, _p8(x2), x2_zp, x2_mult, x2_shift,
                             _p8(y), y_zp, out_mult, out_shift, act_min, act_max)
+        return y
+
+    def affine_s8(self, x, n, C, bias, x_zp, y_zp, out_mult, out_shift, act_min, act_max):
+        y = array("b", bytes(n))
+        self._lib.mg_affine_s8(_p8(x), n, C, _p32(bias), _p8(y), x_zp, y_zp,
+                               _p32(out_mult), _p32(out_shift), act_min, act_max)
         return y
 
     def softmax_s8(self, x, N, C, exp_lut):

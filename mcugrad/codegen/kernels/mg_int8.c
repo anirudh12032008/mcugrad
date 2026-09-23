@@ -145,6 +145,21 @@ void mg_add_s8(int n, const int8_t *x1, int32_t x1_zp, int32_t x1_mult, int x1_s
     }
 }
 
+void mg_affine_s8(const int8_t *x, int n, int C, const int32_t *bias, int8_t *y,
+                  int32_t x_zp, int32_t y_zp,
+                  const int32_t *out_mult, const int32_t *out_shift,
+                  int32_t act_min, int32_t act_max)
+{
+    int i;
+    int c = 0;
+    for (i = 0; i < n; i++) {
+        y[i] = mg_clamp_s8(mg_requant((int32_t)x[i] - x_zp, out_mult[c], (int)out_shift[c])
+                               + bias[c] + y_zp,
+                           act_min, act_max);
+        if (++c == C) c = 0;
+    }
+}
+
 void mg_softmax_s8(const int8_t *x, int N, int C, const int32_t *exp_lut, int8_t *y)
 {
     int n, c;

@@ -7,8 +7,15 @@ are provenance for `results/MILESTONE_7.md` / `MILESTONE_8.md`.
 
 ```
 <board>_<model>.size            mcugrad firmware   -> bench/collect_static.py
+<board>_<model>_nofuse.size     same, fusion off   -> row model=<model>, fusion=off
 tflm/<board>_<model>.size       TFLM baseline      -> bench/collect_static.py (runtime=tflm)
 ```
+
+`<model>_nofuse` is the link of `firmware/generated/<model>_nofuse/`, the same checkpoint
+emitted with `ir.passes.fuse` removed (`bench/bench_codegen.py --fusion off`). The collector
+splits the suffix off into the `fusion` column rather than inventing a model
+(`bench/collect_static.size_stem()`), so `results/ABLATIONS.md` can put an emitted binary
+behind its fusion-off row.
 
 A file with an extra dotted qualifier before `.size`
 (`tflm/rp2040_mnist_cnn.tight-arena-10368.size`,

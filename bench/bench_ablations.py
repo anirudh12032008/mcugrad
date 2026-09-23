@@ -7,13 +7,17 @@ this is seconds, not hours):
 * planner on (`hill_climb`, what codegen emits) vs `no_planner` (one arena slot per tensor);
 * the conv+bn+relu fusion pass (`ir.passes.fuse`) enabled vs disabled.
 
-Everything here is structural: arena bytes are int8 activation bytes from
-`codegen.build_buffers`, weight bytes are int8 weights + one int32 bias per output channel,
-which is exactly what `quantize` materializes. Latency is a device measurement and is left
-PENDING DEVICE -- `make m7-firmware` + `firmware/parse_uart.py` fill results/device.csv.
+Graph-level numbers (nodes, consts, buffers, planner peaks) come from the real IR; every
+flash/arena number comes out of the emitted C in `firmware/generated/<model>[_nofuse]/`
+(`MODEL_ARENA_BYTES`, `MODEL_NUM_OPS`, the `static const` array declarations, `len(model.c)`),
+so there is an emitted binary behind every row -- regenerate them with
+`python3 bench/bench_codegen.py` before re-running this. Latency is a device measurement and is
+left PENDING DEVICE -- `make m7-firmware` + `firmware/parse_uart.py` fill results/device.csv.
 """
 from __future__ import annotations
 
+import csv
+import re
 import sys
 from array import array
 from pathlib import Path
@@ -22,16 +26,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mcugrad import io, models  # noqa: E402
 from mcugrad.codegen import build_buffers  # noqa: E402
-from mcugrad.ir.nodes import Graph, prod  # noqa: E402
+from mcugrad.ir.nodes import prod  # noqa: E402
 from mcugrad.ir.passes import PIPELINE, fuse, optimize  # noqa: E402
 from mcugrad.ir.trace import trace  # noqa: E402
 from mcugrad.planner import plan  # noqa: E402
 from mcugrad.tensor import Tensor  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+GEN = ROOT / "firmware" / "generated"
 OUT = ROOT / "results" / "ABLATIONS.md"
+CODEGEN_CSV = ROOT / "results" / "codegen.csv"
 NO_FUSE = [p for p in PIPELINE if p is not fuse.run]
-CONV_LIKE = {"conv2d": 0, "conv2d_fused": 0, "matmul": 1, "matmul_fused": 1}
+ARRAY = re.compile(r"^static const (int8_t|int32_t) (\w+)\[(\d+)\]", re.M)
+WIDTH = {"int8_t": 1, "int32_t": 4}
 
 MODELS = {
     "mnist_cnn": (models.mnist_cnn, "NCHW", (1, 1, 28, 28), "mnist-sgd-s0.mcg"),
@@ -39,15 +46,32 @@ MODELS = {
 }
 
 
-def int8_weight_bytes(g: Graph) -> int:
-    """int8 weights + one int32 bias per output channel, per conv/matmul -- the bytes
-    `quant.quantize` emits (it synthesizes a zero bias when the node has none)."""
-    total = 0
-    for n in g.nodes:
-        if n.op in CONV_LIKE:
-            w = g.consts[n.inputs[1]]
-            total += prod(w.shape) + 4 * w.shape[CONV_LIKE[n.op]]
-    return total
+def emitted(d: Path) -> dict[str, int]:
+    """Flash/arena numbers read straight out of the emitted C -- never predicted.
+
+    `w_<i>` are the int8 conv/matmul weights, `b_<i>` the int32 biases (the fusion-off graph
+    needs one per conv/matmul too: the kernels always take a bias, so `quantize` synthesizes a
+    zero one), everything else (`mult_<i>`, `shift_<i>`) is the per-channel requant table.
+    """
+    h, c = (d / "model.h").read_text(), (d / "model.c").read_text()
+    by = {"w": 0, "b": 0, "requant": 0}
+    for ty, name, n in ARRAY.findall(c):
+        head = name.rsplit("_", 1)[0]
+        by[head if head in by else "requant"] += int(n) * WIDTH[ty]
+    return {"arena": int(re.search(r"MODEL_ARENA_BYTES\s+(\d+)", h).group(1)),
+            "ops": int(re.search(r"MODEL_NUM_OPS\s+(\d+)", h).group(1)),
+            "weight_bytes": by["w"], "bias_bytes": by["b"], "requant_bytes": by["requant"],
+            "const_bytes": sum(by.values()), "model_c_bytes": len(c)}
+
+
+def accuracies() -> dict[str, dict[str, str]]:
+    """results/codegen.csv (written by bench/bench_codegen.py) keyed by emitted model name.
+
+    Host int8 accuracy is a `bench_codegen` measurement over its `--n` test images; recomputing
+    it here would be another hour of the pure-Python simulator for the same answer.
+    """
+    with CODEGEN_CSV.open(newline="") as f:
+        return {r["model"]: r for r in csv.DictReader(f)}
 
 
 def measure(name: str) -> dict[str, dict]:
@@ -60,12 +84,14 @@ def measure(name: str) -> dict[str, dict]:
     for tag, passes in (("on", None), ("off", NO_FUSE)):
         g = optimize(trace(m, x), passes)
         bufs, _ = build_buffers(g)
-        out[tag] = {
-            "nodes": len(g.nodes), "consts": len(g.consts), "buffers": len(bufs),
-            "weight_bytes": int8_weight_bytes(g),
-            "arena": plan(bufs, "hill_climb").peak,
-            "no_planner": plan(bufs, "no_planner").peak,
-        }
+        d = {"nodes": len(g.nodes), "consts": len(g.consts), "buffers": len(bufs),
+             "planned": plan(bufs, "hill_climb").peak,
+             "no_planner": plan(bufs, "no_planner").peak}
+        d.update(emitted(GEN / (name if tag == "on" else name + "_nofuse")))
+        if d["arena"] != d["planned"]:      # a stale firmware/generated/ is an error, not a row
+            raise SystemExit(f"{name} fusion {tag}: model.h arena {d['arena']} != planner "
+                             f"{d['planned']}; re-run python3 bench/bench_codegen.py")
+        out[tag] = d
     return out
 
 
@@ -75,9 +101,17 @@ def pct(a: int, b: int) -> str:
 
 def main() -> int:
     r = {name: measure(name) for name in MODELS}
+    acc = accuracies()
+    for name in MODELS:
+        for tag, key in (("on", name), ("off", name + "_nofuse")):
+            if key not in acc:
+                raise SystemExit(f"{key}: no row in {CODEGEN_CSV}; re-run bench/bench_codegen.py")
+            r[name][tag]["acc"] = acc[key]
     L = ["# Ablations", "",
-         "Generated by `bench/bench_ablations.py` -- never hand-edited. Numbers are host-computed",
-         "from the real IR of the two trained checkpoints; latency is device-only and marked",
+         "Generated by `bench/bench_ablations.py` -- never hand-edited. Graph-level counts are",
+         "host-computed from the real IR of the two trained checkpoints; every flash/arena number",
+         "is read out of the emitted C under `firmware/generated/` (so an emitted, host-verified,",
+         "cross-built binary stands behind every row). Latency is device-only and marked",
          "PENDING DEVICE until `results/device.csv` is filled from a board.", ""]
     for name, d in r.items():
         L.append(f"- `{name}`: `results/weights/{MODELS[name][3]}` (git {d['meta']['git'][:7]}, "
@@ -96,39 +130,65 @@ def main() -> int:
     L += ["",
           "## conv+bn+relu fusion on vs off", "",
           "`off` runs the same pipeline with `ir.passes.fuse` removed, so `conv2d`/`matmul`,",
-          "`bias_add` and `relu` stay separate nodes, each with its own arena buffer. Arena is",
-          "`hill_climb` in both columns.", "",
-          "| model | knob | nodes | consts | buffers | int8 weight+bias bytes | arena (B) |",
-          "|---|---|---|---|---|---|---|"]
+          "`bias_add` and `relu` stay separate nodes, each with its own arena buffer and its own",
+          "output scale. `quant.quantize` gives the bare `conv2d`/`matmul` a zero int32 bias and",
+          "turns every `bias_add`/`relu` into an `affine` node (one extra per-channel requant per",
+          "node: `y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_c + y_zp, act_min, act_max)`,",
+          "`mcugrad/quant/QUANT.md`). Both columns are emitted, host bit-exact against the int8",
+          "simulator (`results/host_bitexact.csv`, rows `<model>` and `<model>_nofuse`) and",
+          "cross-built for both boards. Arena is `hill_climb` in both columns.", "",
+          "| model | knob | nodes | ops in C | buffers | arena (B) | weights (B) | biases (B) | requant tables (B) | model.c (B) |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for name, d in r.items():
         for tag in ("on", "off"):
             v = d[tag]
-            L.append(f"| `{name}` | fusion {tag} | {v['nodes']} | {v['consts']} | {v['buffers']} | "
-                     f"{v['weight_bytes']} | {v['arena']} |")
+            L.append(f"| `{name}` | fusion {tag} | {v['nodes']} | {v['ops']} | {v['buffers']} | "
+                     f"{v['arena']} | {v['weight_bytes']} | {v['bias_bytes']} | "
+                     f"{v['requant_bytes']} | {v['model_c_bytes']} |")
+    mn, cf = r["mnist_cnn"], r["cifar_mobilenet"]
     L += ["",
-          "Fusion changes no weights (identical const set, same "
-          f"{r['mnist_cnn']['on']['weight_bytes']} / {r['cifar_mobilenet']['on']['weight_bytes']} bytes);",
-          "it removes the `bias_add`/`relu` nodes and, with them, their intermediate buffers:",
-          f"arena {pct(r['mnist_cnn']['off']['arena'], r['mnist_cnn']['on']['arena'])} for "
-          f"`mnist_cnn` and {pct(r['cifar_mobilenet']['off']['arena'], r['cifar_mobilenet']['on']['arena'])}"
-          " for `cifar_mobilenet` when fusion is off.", "",
-          "Caveat, stated because it bounds what this table can claim: `quant.quantize` only",
-          "handles `conv2d_fused`/`matmul_fused` (it raises `NotImplementedError` on a bare",
-          "`conv2d`), so the fusion-off graph cannot be quantized or emitted today. Its arena and",
-          "weight bytes above are computed from the same `build_buffers` / const rule as the",
-          "fusion-on graph, not from an emitted `model.c`. There is no fusion-off binary to time.",
+          "Fusion changes no *weights*: the `w_<i>` arrays are byte-for-byte the same "
+          f"({mn['on']['weight_bytes']} B for `mnist_cnn`, {cf['on']['weight_bytes']} B for",
+          "`cifar_mobilenet`) in both columns. What it removes is the separate `bias_add`/`relu`",
+          "nodes and, with them, their intermediate buffers -- and what it avoids is the",
+          "per-channel requant table each of those nodes needs:",
+          f"arena {pct(mn['off']['arena'], mn['on']['arena'])} for `mnist_cnn` and "
+          f"{pct(cf['off']['arena'], cf['on']['arena'])} for `cifar_mobilenet`;",
+          f"bias + requant flash {mn['on']['bias_bytes'] + mn['on']['requant_bytes']} -> "
+          f"{mn['off']['bias_bytes'] + mn['off']['requant_bytes']} B and "
+          f"{cf['on']['bias_bytes'] + cf['on']['requant_bytes']} -> "
+          f"{cf['off']['bias_bytes'] + cf['off']['requant_bytes']} B respectively.",
+          "",
+          "Accuracy is the other half of the cost: each unfused node re-quantizes to its own",
+          "calibrated output scale, so an unfused chain pays a rounding to int8 per node. Both",
+          "columns below are the same checkpoint, the same 512 calibration images and the same",
+          "test images, run through the emitted C and verified byte-identical to the int8",
+          "simulator (0 mismatches on every row). Raw rows: [`codegen.csv`](codegen.csv),",
+          "[`host_bitexact.csv`](host_bitexact.csv).", "",
+          "| model | images | int8 acc, fusion on | int8 acc, fusion off | delta (pp) |",
+          "|---|---|---|---|---|"]
+    for name, d in r.items():
+        on, off = d["on"]["acc"], d["off"]["acc"]
+        delta = 100 * (float(off["int8_acc"]) - float(on["int8_acc"]))
+        L.append(f"| `{name}` | {on['n']} | {float(on['int8_acc']):.4f} | "
+                 f"{float(off['int8_acc']):.4f} | {delta:+.2f} |")
+    L += ["",
+          "The extra requants cost accuracy on both models -- small, and in the direction the",
+          "arithmetic predicts. It is not free to skip fusion.",
           "",
           "## Latency (PENDING DEVICE)", "",
           "| board | model | fusion | planner | us_median | cycles_median |",
           "|---|---|---|---|---|---|"]
     for board in ("rp2040", "esp32s3"):
         for name in MODELS:
-            for fusion, planner in (("on", "on"), ("on", "off")):
+            for fusion, planner in (("on", "on"), ("off", "on"), ("on", "off")):
                 L.append(f"| {board} | `{name}` | {fusion} | {planner} | PENDING DEVICE | PENDING DEVICE |")
     L += ["",
-          "`fusion off` has no row: it is not emittable (see the caveat above). The `planner off`",
-          "rows need a build with `codegen.plan_graph(..., strategy=\"no_planner\")`; the arena size",
-          "it would use is the `no_planner` column of the first table.", ""]
+          "The `fusion off` rows have a real binary behind them "
+          "(`firmware/generated/<model>_nofuse/`, cross-built for both boards; static flash/RAM",
+          "in `results/device.csv` and `results/MILESTONE_7.md`) -- only the timing needs a board.",
+          "The `planner off` rows need a build with `codegen.plan_graph(..., strategy=\"no_planner\")`;",
+          "the arena size it would use is the `no_planner` column of the first table.", ""]
     OUT.write_text("\n".join(L))
     print(f"wrote {OUT}")
     for name, d in r.items():

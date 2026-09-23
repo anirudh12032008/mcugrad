@@ -1,0 +1,6 @@
+model,fusion,n,testset_n,mismatches,int8_acc,arena,lower_bound,model_c_bytes,weight_bytes,n_ops
+mnist_cnn,on,1000,1000,0,0.9820,7840,7840,52425,9200,7
+cifar_mobilenet_randinit,on,200,200,0,0.0950,20480,20480,213847,40232,15
+cifar_mobilenet,on,1000,400,0,0.8290,20480,20480,207011,40232,15
+mnist_cnn_nofuse,off,1000,1000,0,0.9810,12544,12544,55629,9432,12
+cifar_mobilenet_nofuse,off,1000,400,0,0.8270,32768,32768,245038,46672,42

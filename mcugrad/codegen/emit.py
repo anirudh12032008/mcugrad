@@ -143,7 +143,7 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
     x, y = n.inputs[0], n.outputs[0]
     amin, amax = a.get("act_min", -128), a.get("act_max", 127)
     decls = ""
-    if op == "conv2d_fused":
+    if op in ("conv2d", "conv2d_fused"):
         N, H, W, C = _nhwc(g, x)
         w = g.consts[n.inputs[1]]
         O, KH, KW, _ = w.shape
@@ -157,7 +157,7 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
                 f"{sh}, {sw}, {ph}, {pw}, {a.get('groups', 1)}, {a['x_zp']}, {a['y_zp']}, "
                 f"mult_{i}, shift_{i}, {amin}, {amax});")
         return decls, call, "mg_conv2d_nhwc_s8"
-    if op == "matmul_fused":
+    if op in ("matmul", "matmul_fused"):
         N, K = g.values[x].shape
         w = g.consts[n.inputs[1]]
         K2, M = w.shape
@@ -171,6 +171,14 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
         call = (f"mg_fc_s8({ptr[x]}, {N}, {K}, w_{i}, {M}, b_{i}, {ptr[y]}, {a['x_zp']}, {a['y_zp']}, "
                 f"mult_{i}, shift_{i}, {amin}, {amax});")
         return decls, call, "mg_fc_s8"
+    if op == "affine":   # unfused bias_add / relu: per-channel requant on the last axis
+        s = g.values[y].shape
+        decls += _c_array("int32_t", f"b_{i}", g.consts[n.inputs[1]].data)
+        decls += _c_array("int32_t", f"mult_{i}", a["out_mult"])
+        decls += _c_array("int32_t", f"shift_{i}", a["out_shift"])
+        call = (f"mg_affine_s8({ptr[x]}, {prod(s)}, {s[-1]}, b_{i}, {ptr[y]}, "
+                f"{a['x_zp']}, {a['y_zp']}, mult_{i}, shift_{i}, {amin}, {amax});")
+        return decls, call, "mg_affine_s8"
     if op in ("maxpool2d", "avgpool2d"):
         N, H, W, C = _nhwc(g, x)
         kh, kw = a["kernel"]

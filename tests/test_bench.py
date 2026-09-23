@@ -79,12 +79,15 @@ def test_merge_csv_replaces_rather_than_appends_the_same_model(tmp_path):
 
 
 def test_fusion_ablation_changes_nodes_and_arena_but_not_weights():
-    """What results/ABLATIONS.md claims: fusion removes nodes/buffers, never weights."""
+    """What results/ABLATIONS.md claims, read out of both emitted models: fusion removes
+    nodes/buffers and the per-node requant tables, never a weight byte."""
     d = bench_ablations.measure("mnist_cnn")
     on, off = d["on"], d["off"]
     assert off["nodes"] > on["nodes"] and off["buffers"] > on["buffers"]
-    assert off["weight_bytes"] == on["weight_bytes"] == 9200  # M6: emitted mnist_cnn weight bytes
-    assert off["arena"] > on["arena"] == 7840  # M4/M6: planned arena peak
+    assert off["weight_bytes"] == on["weight_bytes"] == 9064   # M6: emitted `w_<i>` bytes
+    # every unfused bias_add/relu needs its own int32 bias + per-channel (mult, shift)
+    assert off["bias_bytes"] + off["requant_bytes"] > on["bias_bytes"] + on["requant_bytes"]
+    assert off["arena"] > on["arena"] == 7840  # M4/M6: planned arena peak, == MODEL_ARENA_BYTES
     assert on["no_planner"] > on["arena"]
 
 
@@ -107,7 +110,7 @@ def test_static_cells_match_the_committed_size_files():
     for r in rows:
         sizes = ROOT / "results" / "sizes" / ("" if r["runtime"] == "mcugrad" else r["runtime"])
         covered.setdefault(sizes, set())
-        f = sizes / f"{r['board']}_{r['model']}.size"
+        f = sizes / f"{collect_static.size_stem(r)}.size"   # fusion=off -> <board>_<model>_nofuse
         cells = (r["flash_bytes"], r["static_ram_bytes"])
         if not f.exists():
             assert cells == (collect_static.PENDING, collect_static.PENDING), r

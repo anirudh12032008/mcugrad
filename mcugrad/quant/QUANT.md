@@ -5,6 +5,9 @@ Input: an *optimized* fp32 IR graph (`passes.optimize`: NHWC, BN folded, `conv2d
 attrs, executable bit-exactly by `sim.run_int8` (Python) and by the C kernels in
 `codegen/kernels/mg_int8.{h,c}`.
 
+The **fusion-off** graph (same pipeline without `ir.passes.fuse`, the M6 ablation) is quantized
+too: see "Unfused chains" below.
+
 ## Pipeline
 
 ```python
@@ -42,6 +45,7 @@ double-rounding path exactly, including the absence of a `shift > 30` clamp.
 | add | – | TFLite PrepareAdd | `twice_max=2*max(s1,s2)`, `x1_real=s1/twice_max`, `x2_real=s2/twice_max`, `out_real=twice_max/((1<<20)*s_out)`, each through `quantize_multiplier`; `left_shift=20` |
 | softmax | int8 | fixed output | `exp_lut[d]=round(exp(-d*x_scale)*2^16)`, `d in 0..255`; output scale `1/256`, zp `-128` |
 | pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` becomes the zp |
+| `affine` (unfused `bias_add` / `relu`) | – | per channel (last axis) | `(mult,shift)=quantize_multiplier(x_scale/y_scale)` replicated per channel; `bias_add`: `bias_q_c=round(b_c/y_scale)` (int32), `act_min=-128`; `relu`: `bias_q=0`, `act_min=y_zp`. `y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_q_c + y_zp, act_min, act_max)` |
 
 Graph inputs are quantized from their calibration range like any activation.
 
@@ -64,14 +68,35 @@ Graph inputs are quantized from their calibration range like any activation.
 - `graph.inputs` / `graph.outputs` `Value`s carry their quant; JSON (`to_json`/`from_json`)
   preserves `quant` on both `Value` and `Const` (attr lists come back as tuples).
 
-Unsupported in int8: `mul`, bare `relu`, `batchnorm`, non-spatial `pad`, broadcasting `add`,
-`softmax` on a non-last axis (quantize/sim raise).
+  - `affine`: `x_zp, y_zp, out_mult[C], out_shift[C], act_min, act_max`, plus an int32 bias
+    `Const` as `inputs[1]` (synthesized zeros for a `relu`, which has no bias of its own).
+
+Unsupported in int8: `mul`, `batchnorm`, non-spatial `pad`, broadcasting `add`, `bias_add` on a
+non-channel axis, `softmax` on a non-last axis (quantize/sim raise).
+
+## Unfused chains (fusion off)
+
+With `ir.passes.fuse` removed the graph keeps bare `conv2d`/`matmul` followed by `bias_add` and
+`relu` nodes. `quantize` handles all four:
+
+* a bare `conv2d`/`matmul` is quantized exactly like its fused form -- same weight/bias/requant
+  scheme, same `mg_conv2d_nhwc_s8`/`mg_fc_s8` kernel -- with a **zero int32 bias** const and
+  `act_min, act_max = -128, 127`. No new conv kernel exists or is needed.
+* `bias_add` and `relu` both become one new op, `affine` (kernel `mg_affine_s8`), per the table
+  above. The channel axis is the tensor's last axis (NHWC channel, or the matmul output column);
+  a `bias_add` on any other axis raises.
+
+Each node's output scale/zero point comes from the calibration range of **its own** output
+(`collect_ranges` records every activation), so an unfused conv -> bias_add -> relu chain pays
+three requants and three roundings to int8 where the fused node pays one. That is the honest
+arithmetic cost of not fusing, and it is why the fusion-off model can score slightly differently
+from the fused one on the same images (`results/ABLATIONS.md`, `results/MILESTONE_6.md`).
 
 ## Bit-exactness
 
 `sim.run_int8` executes every node with the integer-only functions in `int8ops.py`
-(`conv2d_nhwc_s8`, `fc_s8`, `maxpool2d/avgpool2d_nhwc_s8`, `add_s8`, `softmax_s8`, `pad_s8`,
-`transpose_nchw_to_nhwc_s8`); reshape/flatten/other transposes are pure index shuffles.
+(`conv2d_nhwc_s8`, `fc_s8`, `affine_s8`, `maxpool2d/avgpool2d_nhwc_s8`, `add_s8`, `softmax_s8`,
+`pad_s8`, `transpose_nchw_to_nhwc_s8`); reshape/flatten/other transposes are pure index shuffles.
 `int8ops` mirrors `mg_int8.h` line for line (SRDHM / RDBPOT / requant rounding documented there).
 `run_int8(gq, inputs, ops=int8ops.load_c())` runs the identical node sequence through the C
 library via ctypes; `tests/test_quant.py` asserts the two outputs are byte-identical, and

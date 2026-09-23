@@ -31,7 +31,7 @@ def run_int8(graph: Graph, inputs: dict, ops=int8ops) -> dict[str, array]:
         a, x, y = n.attrs, n.inputs[0], n.outputs[0]
         xs = graph.values[x].shape
         xd = env[x]
-        if n.op == "conv2d_fused":
+        if n.op in ("conv2d", "conv2d_fused"):
             N, H, W, C = xs
             wn = n.inputs[1]
             O, KH, KW, _ = graph.consts[wn].shape
@@ -39,13 +39,17 @@ def run_int8(graph: Graph, inputs: dict, ops=int8ops) -> dict[str, array]:
                 xd, N, H, W, C, env[wn], O, KH, KW, env[n.inputs[2]],
                 *a.get("stride", (1, 1)), *a.get("pad", (0, 0)), a.get("groups", 1),
                 a["x_zp"], a["y_zp"], a["out_mult"], a["out_shift"], a["act_min"], a["act_max"])
-        elif n.op == "matmul_fused":
+        elif n.op in ("matmul", "matmul_fused"):
             N, K = xs
             wn = n.inputs[1]
             M = graph.consts[wn].shape[1]
             w_mk, _ = _transpose_idx(env[wn], (K, M), (1, 0))  # kernel takes [M,K]
             env[y] = ops.fc_s8(xd, N, K, array("b", w_mk), M, env[n.inputs[2]],
                                a["x_zp"], a["y_zp"], a["out_mult"], a["out_shift"], a["act_min"], a["act_max"])
+        elif n.op == "affine":
+            env[y] = ops.affine_s8(xd, prod(xs), xs[-1], env[n.inputs[1]],
+                                   a["x_zp"], a["y_zp"], a["out_mult"], a["out_shift"],
+                                   a["act_min"], a["act_max"])
         elif n.op in ("maxpool2d", "avgpool2d"):
             N, H, W, C = xs
             kh, kw = a["kernel"]

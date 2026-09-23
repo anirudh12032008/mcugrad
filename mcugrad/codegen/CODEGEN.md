@@ -10,7 +10,10 @@ returns `{"model.h": str, "model.c": str}`; `emit_testset(images, labels, n)` re
   All 4-D activations are NHWC.
 - Consts: conv weights `i8` OHWI `[O,KH,KW,C/groups]`; matmul weights `i8` `[K,M]` (transposed to
   the fc kernel's `[M,K]` at emit time); biases `i32` (`has_bias` always true).
-- Node attrs: `conv2d_fused`/`matmul_fused` add `x_zp,y_zp,out_mult[],out_shift[],act_min,act_max`;
+- Node attrs: `conv2d_fused`/`matmul_fused` (and the fusion-off bare `conv2d`/`matmul`, which
+  emit the same two kernels) add `x_zp,y_zp,out_mult[],out_shift[],act_min,act_max`;
+  `affine` (the fusion-off `bias_add`/`relu`, kernel `mg_affine_s8`) has the same attrs plus an
+  int32 bias const, per-channel on the last axis;
   `add` has `x1_zp,x2_zp,y_zp,left_shift(=20),x1_mult,x1_shift,x2_mult,x2_shift,out_mult,out_shift`
   (equal input shapes, no broadcast); `softmax` has `x_zp,exp_lut[256],lut_bits` (last axis only);
   `pad` uses `before/after` on H,W only with `value` = output zp; `maxpool2d/avgpool2d` take

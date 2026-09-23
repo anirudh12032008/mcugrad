@@ -308,10 +308,13 @@ def extra_numbers(ir, t, p, dev, tflm) -> None:
         for r in rows or []:
             if r["board"] != "rp2040":
                 continue
-            k = f"Rp{tag}{camel(r['model'])}"
+            # fusion=off rows get their own macro names so they cannot overwrite the fused ones
+            suffix = "" if r.get("fusion", "on") == "on" else "Nofuse"
+            gen_dir = r["model"] + ("_nofuse" if suffix else "")
+            k = f"Rp{tag}{camel(r['model'])}{suffix}"
             if r["flash_bytes"].isdigit():
                 m[f"Flash{k}"] = num(r["flash_bytes"], "kb")
-                ts = testset_bytes(r["model"])
+                ts = testset_bytes(gen_dir)
                 if ts is not None:
                     m[f"FlashModelOnly{k}"] = num(str(int(r["flash_bytes"]) - ts), "kb")
                     m[f"TestsetFlash{k}"] = num(str(ts), "kb")

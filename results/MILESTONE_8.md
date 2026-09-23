@@ -284,7 +284,7 @@ Totals use `bench/collect_static.py`'s classifier (flash = `.boot2 + .text + .ro
 .binary_info +` the flash image of `.data`; RAM = `.data + .bss +` the RAM-resident sections;
 `.heap`, `.stack_dummy`, `.stack1_dummy` are link reservations and excluded). Each pair carries
 the same test set in `.rodata` (785,000 B / 1,229,200 B); subtracting it, code+data is 52,952 B
-for mcugrad against 176,368 B for TFLM on `mnist_cnn`, and 98,384 B against 233,848 B on
+for mcugrad against 176,368 B for TFLM on `mnist_cnn`, and 96,440 B against 227,600 B on
 `cifar_mobilenet` — TFLM's interpreter plus its reference kernels costs roughly 100-135 KB of
 `.text`+`.bss` that mcugrad's straight-line generated C does not need. Static RAM is the sharper
 contrast: 23,880 vs 66,536 B on `mnist_cnn` and 31,720 vs 112,296 B on `cifar_mobilenet`, though

@@ -8,6 +8,12 @@ Both runtimes land in the one file, told apart by the `runtime` column (results/
     runtime=tflm      firmware/tflm/models/<model>.tflite  results/sizes/tflm/<board>_<model>.size
                                                         results/logs/device/tflm/<board>_<model>.log
 
+A `firmware/generated/<model>_nofuse/` directory is the same model emitted with
+`ir.passes.fuse` removed: it becomes a `model=<model>, fusion=off` row, and its evidence files
+keep the directory name (`results/sizes/<board>_<model>_nofuse.size`, likewise the log) --
+`size_stem(row)` is the one place that mapping lives, and tests/test_bench.py re-derives every
+static cell through it.
+
 Static cells come from section-level (sysv) `<prefix>size -A <elf>` captured verbatim into
 `results/sizes/<board>_<model>.size`:
 
@@ -48,6 +54,7 @@ import parse_uart  # noqa: E402  (repo-local, stdlib only)
 
 PENDING = "PENDING DEVICE"
 BOARDS = ("rp2040", "esp32s3")
+NOFUSE = "_nofuse"       # firmware/generated/<model>_nofuse -> model=<model>, fusion=off
 COLS = ["board", "runtime", "model", "quant", "fusion", "planner", "n", "acc",
         "cycles_median", "us_median", "arena_bytes", "static_ram_bytes",
         "flash_bytes", "stack_bytes", "clock_hz"]
@@ -103,23 +110,35 @@ def parse_size(text: str) -> dict[str, int]:
     return {"flash_bytes": flash, "static_ram_bytes": ram}
 
 
+def split_fusion(dirname: str) -> tuple[str, str]:
+    """`firmware/generated/` subdirectory name -> (model, fusion)."""
+    return (dirname[:-len(NOFUSE)], "off") if dirname.endswith(NOFUSE) else (dirname, "on")
+
+
+def size_stem(r: dict[str, str]) -> str:
+    """Row -> the `<board>_<name>` stem of its .size / .log evidence files."""
+    return f"{r['board']}_{r['model']}" + (NOFUSE if r["fusion"] == "off" else "")
+
+
 def arena_bytes(model_dir: Path) -> str:
     m = re.search(r"#define\s+MODEL_ARENA_BYTES\s+(\d+)", (model_dir / "model.h").read_text())
     return m.group(1) if m else PENDING
 
 
-def row(board: str, model: str, results: Path, generated: Path, runtime: str = "mcugrad") -> dict[str, str]:
+def row(board: str, name: str, results: Path, generated: Path, runtime: str = "mcugrad") -> dict[str, str]:
+    """`name` is the firmware/generated/ subdirectory (or the .tflite stem for tflm)."""
     sub = "" if runtime == "mcugrad" else runtime      # tflm inputs live one level down
+    model, fusion = split_fusion(name) if runtime == "mcugrad" else (name, "on")
     r = dict.fromkeys(COLS, PENDING)
-    r.update(board=board, runtime=runtime, model=model, quant="int8", fusion="on", planner="on")
+    r.update(board=board, runtime=runtime, model=model, quant="int8", fusion=fusion, planner="on")
     # mcugrad's arena is a #define in the generated header; TFLM's is only knowable at run time
     # (interpreter.arena_used_bytes()), so its cell stays PENDING until a board has run.
     if runtime == "mcugrad":
-        r["arena_bytes"] = arena_bytes(generated / model)
-    size_file = results / "sizes" / sub / f"{board}_{model}.size"
+        r["arena_bytes"] = arena_bytes(generated / name)
+    size_file = results / "sizes" / sub / f"{size_stem(r)}.size"
     if size_file.exists():
         r.update({k: str(v) for k, v in parse_size(size_file.read_text()).items()})
-    log_file = results / "logs" / "device" / sub / f"{board}_{model}.log"
+    log_file = results / "logs" / "device" / sub / f"{size_stem(r)}.log"
     if log_file.exists():
         kv = parse_uart.parse(log_file.read_text(errors="replace"))
         r.update({col: kv[key] for col, key in FROM_LOG.items() if key in kv})

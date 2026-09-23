@@ -39,6 +39,10 @@
  * add:     TFLite int8 add with left_shift = 20:
  *          s1 = requant((x1 - x1_zp) << 20, x1_mult, x1_shift), s2 likewise,
  *          y = clamp(requant(s1 + s2, out_mult, out_shift) + y_zp, act_min, act_max).
+ * affine:  per-channel requant of one tensor, c = i % C (C = last-axis size):
+ *          y = clamp(requant(x - x_zp, mult[c], shift[c]) + bias[c] + y_zp, act_min, act_max).
+ *          This is the unfused `bias_add` (bias[c] = round(b_c / y_scale), act_min = -128) and
+ *          the unfused `relu` (bias[c] = 0, act_min = y_zp); see mcugrad/quant/QUANT.md.
  * softmax: integer-only LUT softmax; output has fixed scale 1/256, zero point -128 (as TFLite).
  *          d = max(row) - x_i in [0,255]; e_i = exp_lut[d] (exp_lut[d] = round(exp(-d*x_scale) * 2^B),
  *          exp_lut[0] > 0, built at compile time by int8ops.softmax_exp_lut);
@@ -94,6 +98,8 @@ static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
 
 
 
+
+/* x, y: [n]; per-channel params indexed by i % C (C = size of the last axis). */
 
 /* x, y: [N,C]; exp_lut: 256 entries. */
 

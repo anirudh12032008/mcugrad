@@ -1,0 +1,30 @@
+firmware/rp2040/build-cifar_mobilenet_nofuse/mcugrad_bench.elf  :
+section                  size        addr
+.boot2                    256   268435456
+.text                   48284   268435712
+.rodata               1297632   268484000
+.binary_info               44   269781632
+.ram_vector_table         192   536870912
+.uninitialized_data         0   536871104
+.data                    3944   536871104
+.tdata                      0   536875048
+.tbss                       0   536875048
+.bss                    39872   536875056
+.heap                    2048   536914928
+.scratch_x                  0   537133056
+.scratch_y                  0   537137152
+.stack_dummy             4096   537137152
+.ARM.attributes            40           0
+.comment                   70           0
+.debug_info            237905           0
+.debug_abbrev           38470           0
+.debug_loclists        163456           0
+.debug_aranges           6120           0
+.debug_rnglists         25914           0
+.debug_line            185868           0
+.debug_str              37826           0
+.debug_frame            12816           0
+.debug_line_str           841           0
+Total                 2105694
+
+

@@ -230,6 +230,72 @@ through the host bit-exact check, only 400 of them are baked into flash.
 `testset.c` for MNIST is 4.9 MB of source but only 1000*784 + 1000 = 785,000 bytes of `const`
 data; it has always fitted, and `mnist_cnn` stays at 1000 images.
 
+## Fusion-off variants (M9 ablation)
+
+`bench/bench_codegen.py --fusion off` (included in the default `--fusion both`) emits the same
+two trained checkpoints with `ir.passes.fuse` removed, into
+`firmware/generated/{mnist_cnn,cifar_mobilenet}_nofuse/`. The fusion-off graph keeps bare
+`conv2d`/`matmul` nodes plus `bias_add` and `relu`; `mcugrad.quant.quantize` gives the bare
+conv/matmul a zero int32 bias (same kernels, `act_min/act_max = -128/127`) and turns every
+`bias_add`/`relu` into one new int8 op, `affine`
+(`y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_c + y_zp, act_min, act_max)`, per channel
+on the last axis, kernel `mg_affine_s8`). `mcugrad/quant/QUANT.md` has the scheme.
+
+Same weights, same 512 calibration images, same 1000 test images as the fused builds, so the
+only variable is the pass:
+
+```
+model=mnist_cnn fusion=on n=1000 testset_n=1000 mismatches=0 int8_acc=0.982 arena=7840 lower_bound=7840 model_c_bytes=52425 weight_bytes=9200 n_ops=7
+model=cifar_mobilenet fusion=on n=1000 testset_n=400 mismatches=0 int8_acc=0.829 arena=20480 lower_bound=20480 model_c_bytes=207011 weight_bytes=40232 n_ops=15
+model=mnist_cnn_nofuse fusion=off n=1000 testset_n=1000 mismatches=0 int8_acc=0.981 arena=12544 lower_bound=12544 model_c_bytes=55629 weight_bytes=9432 n_ops=12
+model=cifar_mobilenet_nofuse fusion=off n=1000 testset_n=400 mismatches=0 int8_acc=0.827 arena=32768 lower_bound=32768 model_c_bytes=245038 weight_bytes=46672 n_ops=42
+fusion delta cifar_mobilenet: on=0.8290 off=0.8270 (-0.0020)
+fusion delta mnist_cnn: on=0.9820 off=0.9810 (-0.0010)
+```
+
+| model | fusion | ops emitted | arena | = lower bound | consts (weights+bias) | model.c | int8 acc (1000 imgs) | mismatches |
+|---|---|---|---|---|---|---|---|---|
+| mnist_cnn | on | 7 | 7840 B | yes | 9200 B | 52,425 B | 0.9820 | 0 |
+| mnist_cnn | off | 12 | 12544 B | yes | 9432 B | 55,629 B | 0.9810 | 0 |
+| cifar_mobilenet | on | 15 | 20480 B | yes | 40232 B | 207,011 B | 0.8290 | 0 |
+| cifar_mobilenet | off | 42 | 32768 B | yes | 46672 B | 245,038 B | 0.8270 | 0 |
+
+**0 mismatches on both fusion-off models too**: all 1000 int8 logit vectors from each emitted
+`model.c` are byte-identical to `mcugrad.quant.sim.run_int8`, so `results/host_bitexact.csv` now
+carries five rows, all 0. The fusion-off arena again equals the liveness lower bound.
+
+**Accuracy is not free.** Unfused, each node requantizes to its own calibrated output scale, so a
+`conv -> bias_add -> relu` chain rounds to int8 three times where the fused node rounds once.
+On identical images that costs **-0.10 pp** on `mnist_cnn` (982 -> 981 / 1000) and **-0.20 pp**
+on `cifar_mobilenet` (829 -> 827 / 1000). Both are within a couple of images of each other and
+neither is a reason to fuse on its own -- the memory and flash numbers are
+(`results/ABLATIONS.md`) -- but the arithmetic cost is real and is reported rather than hidden.
+
+Per-row numbers are in `results/codegen.csv` (new; schema in `results/schema.md`), the
+side-by-side table in `results/ABLATIONS.md`, and the per-board static sizes in
+`results/MILESTONE_7.md`.
+
+### The three fused models were re-emitted and are unchanged
+
+`mg_int8.h` gained the `mg_affine_s8` prototype and its paragraph of rounding documentation, and
+`codegen.emit` pastes that header (minus prototypes) into every `model.c`. So re-running
+`bench/bench_codegen.py` rewrote all three existing models' `model.c` with **+6 comment lines and
+nothing else** (+444 B of source each):
+
+```
+$ git diff --stat firmware/generated/
+ firmware/generated/cifar_mobilenet/model.c          | 6 ++++++
+ firmware/generated/cifar_mobilenet_randinit/model.c | 6 ++++++
+ firmware/generated/mnist_cnn/model.c                | 6 ++++++
+```
+`model.h`, `testset.h` and `testset.c` are byte-identical for all three, and so is the compiled
+object: `cc -O2 -std=c99 -Wall -Wextra -pedantic -Werror -c model.c` on the committed and the
+regenerated source gives the **same SHA-256** for each of the three models. `emit` only inlines
+the kernel *definitions* a model actually calls, so no fused model gained a byte of
+`mg_affine_s8` code, and every measured number is unmoved: mismatches 0/0/0, int8 acc
+0.982 / 0.095 / 0.829, arena 7840 / 20480 / 20480, weight bytes 9200 / 40232 / 40232, and the
+committed `results/sizes/{rp2040,esp32s3}_*.size` files still describe these ELFs.
+
 ## Device (PENDING DEVICE)
 
 Superseded by `results/device.csv` and `results/MILESTONE_7.md`: `flash_bytes` and

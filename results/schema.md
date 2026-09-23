@@ -62,7 +62,7 @@ One row per measured configuration. `n` inferences per measurement; medians repo
 | runtime | `mcugrad` / `tflm` | |
 | model | str | |
 | quant | str | `int8` / `fp32` |
-| fusion | `on` / `off` | conv+bn+relu fusion pass |
+| fusion | `on` / `off` | conv+bn+relu fusion pass. `off` rows come from `firmware/generated/<model>_nofuse/`; their evidence files keep that directory name (`results/sizes/<board>_<model>_nofuse.size`, `results/logs/device/<board>_<model>_nofuse.log`), while the `model` column stays the bare model id -- `bench/collect_static.size_stem()` is the mapping |
 | planner | `on` / `off` | memory planner (off = one buffer per tensor) |
 | n | int | inferences timed |
 | acc | float | on-device accuracy over the timed set, fraction |
@@ -79,9 +79,30 @@ One row per model: generated C (host build) vs `mcugrad.quant.sim` logits.
 
 | column | type | meaning |
 |---|---|---|
-| model | str | `mnist_cnn` and `cifar_mobilenet` (trained checkpoints), plus `cifar_mobilenet_randinit` (random weights, kernel coverage only) |
+| model | str | `mnist_cnn` and `cifar_mobilenet` (trained checkpoints), plus `cifar_mobilenet_randinit` (random weights, kernel coverage only). A `<model>_nofuse` row is the same checkpoint, calibration set and test images emitted with `ir.passes.fuse` removed (`bench/bench_codegen.py --fusion off`) |
 | n_images | int | images compared |
 | mismatches | int | images whose argmax or int8 logits differ (must be 0) |
+
+## codegen.csv
+One row per emitted model, written by `bench/bench_codegen.py` (which also writes
+`host_bitexact.csv`). A run rewrites only the rows of the models it built and carries the rest
+through verbatim. This is what the compiler measured about the C it just wrote into
+`firmware/generated/<model>/`, and it is where `bench/bench_ablations.py` reads the fusion
+on/off accuracies from.
+
+| column | type | meaning |
+|---|---|---|
+| model | str | emitted model name = the `firmware/generated/` subdirectory (`<model>_nofuse` for a fusion-off build) |
+| fusion | `on` / `off` | whether `ir.passes.fuse` ran |
+| n | int | test images verified against the int8 simulator |
+| testset_n | int | images baked into `testset.c` (flash); `<= n` |
+| mismatches | int | images whose C logits differ from the simulator (must be 0) |
+| int8_acc | float | argmax accuracy of the emitted C over the `n` verified images, fraction |
+| arena | int | `MODEL_ARENA_BYTES` (planner peak, `hill_climb`) |
+| lower_bound | int | `planner.lower_bound` over the same buffers |
+| model_c_bytes | int | size of the emitted `model.c` source |
+| weight_bytes | int | bytes of all int8/int32 consts the graph carries (weights + biases) |
+| n_ops | int | nodes emitted as C ops (`reshape`/`flatten` alias, so they are excluded) |
 
 ## ir.csv
 One row per (model, pass stage), written by `bench/bench_ir.py`. `stage` = `traced` (raw

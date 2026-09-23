@@ -416,6 +416,9 @@ are the `runtime=mcugrad` half (`quant=int8, fusion=on, planner=on` on every row
 | esp32s3 | cifar_mobilenet_randinit | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 36196 | 856851 | PENDING DEVICE | PENDING DEVICE |
 | esp32s3 | mnist_cnn | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | 29956 | 989187 | PENDING DEVICE | PENDING DEVICE |
 
+(M9 added four more `runtime=mcugrad` rows, `fusion=off`, for the two `_nofuse` builds --
+"Fusion-off rows" below. The six rows above are the `fusion=on` half.)
+
 What is measured and what is not:
 * **measured here** — `arena_bytes` (`MODEL_ARENA_BYTES` in the generated `model.h`) and, for
   **all six rows**, `static_ram_bytes` / `flash_bytes` from the linked ELFs above.
@@ -427,6 +430,54 @@ What is measured and what is not:
 * Nothing in this table is `PENDING DEVICE` for want of a toolchain or a link any more. The two
   gaps M7 shipped with — no ESP-IDF, and `cifar_mobilenet` overflowing the RP2040's flash — are
   both closed.
+
+### Fusion-off rows (M9)
+
+`firmware/generated/{mnist_cnn,cifar_mobilenet}_nofuse/` are the same two checkpoints emitted
+with `ir.passes.fuse` removed (`results/MILESTONE_6.md`, "Fusion-off variants"). Both link on
+both boards, with no change to any firmware source:
+
+```
+make m7-firmware M7_MODELS="mnist_cnn_nofuse cifar_mobilenet_nofuse"     # RP2040 + both compile-only proofs
+# ESP32-S3 (same loop as results/notes/esp32s3_build.md):
+. $HOME/esp/esp-idf/export.sh
+cd firmware/esp32s3
+for M in mnist_cnn_nofuse cifar_mobilenet_nofuse; do
+  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M set-target esp32s3
+  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M build
+  xtensa-esp32s3-elf-size -A build-$M/mcugrad_bench.elf > ../../results/sizes/esp32s3_$M.size
+  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig size > ../../results/sizes/esp32s3_$M.idfsize
+done
+cd ../.. && python3 bench/collect_static.py
+```
+
+A `<model>_nofuse` directory becomes a `model=<model>, fusion=off` row; its evidence files keep
+the directory name (`bench/collect_static.size_stem()`), so the fused rows' `.size` files are
+untouched:
+
+| board | model | fusion | arena_bytes | static_ram_bytes | flash_bytes | .size file |
+|---|---|---|---|---|---|---|
+| rp2040 | mnist_cnn | on | 7840 | 23880 | 837952 | `rp2040_mnist_cnn.size` |
+| rp2040 | mnist_cnn | off | 12544 | 28584 | 839792 | `rp2040_mnist_cnn_nofuse.size` |
+| rp2040 | cifar_mobilenet | on | 20480 | 31720 | 1325640 | `rp2040_cifar_mobilenet.size` |
+| rp2040 | cifar_mobilenet | off | 32768 | 44008 | 1350160 | `rp2040_cifar_mobilenet_nofuse.size` |
+| esp32s3 | mnist_cnn | on | 7840 | 29956 | 989187 | `esp32s3_mnist_cnn.size` |
+| esp32s3 | mnist_cnn | off | 12544 | 34660 | 990359 | `esp32s3_mnist_cnn_nofuse.size` |
+| esp32s3 | cifar_mobilenet | on | 20480 | 37796 | 1471427 | `esp32s3_cifar_mobilenet.size` |
+| esp32s3 | cifar_mobilenet | off | 32768 | 50084 | 1492235 | `esp32s3_cifar_mobilenet_nofuse.size` |
+
+The RAM delta is exactly the arena delta on every board (`+4704` B for `mnist_cnn`, `+12288` B
+for `cifar_mobilenet`): the arena is `.bss`, and nothing else in the image changed size. The
+flash delta is the extra per-node int32 bias + `(mult, shift)` tables and the `mg_affine_s8`
+code: `+1840` / `+24520` B on RP2040 and `+1172` / `+20808` B on ESP32-S3. `idf.py size` agrees
+with the ESP32-S3 `flash_bytes` to the byte on both (`Total image size: 990359` / `1492235`;
+`results/sizes/esp32s3_*_nofuse.idfsize`), and `mcugrad_bench.bin` for
+`cifar_mobilenet_nofuse` is `0x16c580` with 53% of the 3 MB partition free.
+
+Compile-only proof, both cross compilers, `-Wall -Wextra -pedantic -Werror -Os -ffreestanding
+-nostdlib`: clean on both `_nofuse` models, and `nm -u` shows the same libgcc integer helpers as
+the fused models and **no libm** -- `__aeabi_idiv`, `__aeabi_llsl`, `__aeabi_lmul` (Cortex-M0+),
+`__ashldi3` (Xtensa).
 
 ## On-device procedure (run this when a board is attached)
 
