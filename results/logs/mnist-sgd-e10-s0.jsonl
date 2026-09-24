@@ -1,0 +1,11 @@
+{"ts": 1790171489.095565, "header": true, "meta": {"seed": 0, "git": "19829bdf2c8a5047d83b279204f1eedebf265ae3", "dataset": "mnist", "model": "mnist_cnn", "dataset_hash": "d18cfd466eb143ac1097fde604dba9eec4116885869d04cc648b510949f9e88c", "param_count": 9122, "layout": "NCHW", "opt": "sgd", "lr": 0.05, "weight_decay": 0.0, "batch": 64, "epochs": 10, "augment": false, "argv": ["bench/train.py", "--dataset", "mnist", "--epochs", "10", "--seed", "0", "--run", "mnist-sgd-e10-s0"]}}
+{"ts": 1790174800.182178, "epoch": 1, "train_loss": 0.1686225467423598, "train_acc": 0.9506, "val_acc": 0.9787, "wall_s": 3311.2171370419674}
+{"ts": 1790175728.310184, "epoch": 2, "train_loss": 0.06510241982266307, "train_acc": 0.9796833333333334, "val_acc": 0.9819, "wall_s": 4239.33928062499}
+{"ts": 1790176705.5247738, "epoch": 3, "train_loss": 0.050170440888529025, "train_acc": 0.9842, "val_acc": 0.9856, "wall_s": 5216.548062167014}
+{"ts": 1790177675.173375, "epoch": 4, "train_loss": 0.042000531422750405, "train_acc": 0.9868166666666667, "val_acc": 0.9833, "wall_s": 6186.192177374964}
+{"ts": 1790178663.524904, "epoch": 5, "train_loss": 0.035456508089012156, "train_acc": 0.9884833333333334, "val_acc": 0.9866, "wall_s": 7174.537565124978}
+{"ts": 1790179641.051188, "epoch": 6, "train_loss": 0.029603595638119925, "train_acc": 0.99075, "val_acc": 0.9875, "wall_s": 8152.057909291994}
+{"ts": 1790180622.415152, "epoch": 7, "train_loss": 0.02517353760426243, "train_acc": 0.9924333333333333, "val_acc": 0.988, "wall_s": 9133.414692124992}
+{"ts": 1790181610.924536, "epoch": 8, "train_loss": 0.021963645967515186, "train_acc": 0.9935833333333334, "val_acc": 0.9888, "wall_s": 10121.915172167006}
+{"ts": 1790182587.011664, "epoch": 9, "train_loss": 0.01981092786807567, "train_acc": 0.9941833333333333, "val_acc": 0.9888, "wall_s": 11097.993931708974}
+{"ts": 1790183564.4479759, "epoch": 10, "train_loss": 0.01866174908677737, "train_acc": 0.9947166666666667, "val_acc": 0.9887, "wall_s": 12075.422384042002}

@@ -1122,21 +1122,14 @@ Underfull \hbox (badness 1478) in paragraph at lines 257--272
 t/m/n/10 mnist_cnn\TU/TeXGyreTermesX(0)/m/n/10 ,
  []
 
-
-Underfull \hbox (badness 3471) in paragraph at lines 301--314
-\TU/TeXGyreTermesX(0)/m/n/10 ING$\LMS/ntxsy/m/n/10 ^^F$\TU/TeXGyreTermesX(0)/m/
-n/10 PENDING%. \TU/lmtt/m/n/10 resnet8 \TU/TeXGyreTermesX(0)/m/n/10 reaches PEN
-DING%. The
- []
-
 (tables/quant) [3] (tables/device)
-Underfull \hbox (badness 1478) in paragraph at lines 357--374
+Underfull \hbox (badness 1478) in paragraph at lines 358--375
 []\TU/TeXGyreTermesX(0)/m/n/10 With reference kernels instead of CMSIS-NN, TFLM
 
  []
 
 
-Underfull \hbox (badness 1360) in paragraph at lines 357--374
+Underfull \hbox (badness 1360) in paragraph at lines 358--375
 \TU/TeXGyreTermesX(0)/m/n/10 on the RP2040 needs 149 and 187KB, so the vendor
  []
 
@@ -1242,4 +1235,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 8DC26C4701982FDB4683A87B7F4B345A;1688.
  )
-Output written on main.xdv (7 pages, 430212 bytes).
+Output written on main.xdv (7 pages, 430940 bytes).

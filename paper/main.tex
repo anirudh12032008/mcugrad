@@ -303,7 +303,8 @@ epochs. The deployed five-epoch recipe is not seed-robust: across \SeedsMnistSgd
 best accuracy is \SeedsMnistSgdBestValMean\,$\pm$\,\SeedsMnistSgdBestValCi\% (95\% t-interval;
 std \SeedsMnistSgdBestValStd\,pp), because seed~1 has not converged in five epochs. With ten
 epochs, \SeedsMnistSgdEOneZeroN\ seeds give \SeedsMnistSgdEOneZeroBestValMean\,$\pm$\,%
-\SeedsMnistSgdEOneZeroBestValCi\% (std \SeedsMnistSgdEOneZeroBestValStd\,pp). The single-seed
+\SeedsMnistSgdEOneZeroBestValCi\% (std \SeedsMnistSgdEOneZeroBestValStd\,pp; worst seed
+\SeedsMnistSgdEOneZeroBestValMin\%), so the short schedule, not seed~1 itself, caused most of the spread. The single-seed
 \texttt{cifar\_mobilenet} reaches \TrainCifarOneZeroSgdSZeroBestVal\% after
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs, and \SeedsCifarOneZeroSgdN\ seeds give
 \SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\%. \texttt{resnet8}
