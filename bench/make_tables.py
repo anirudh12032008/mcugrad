@@ -103,18 +103,33 @@ def planner_peaks(p: list[dict[str, str]] | None) -> None:
 
 
 def ablations(dev: list[dict[str, str]] | None) -> None:
-    rows = [
-        [tex(r["board"]), tex(r["model"]), tex(r["fusion"]), tex(r["planner"]),
-         num(r["us_median"], "ms"), num(r["arena_bytes"], "kb"), num(r["flash_bytes"], "kb")]
-        for r in dev or [] if r["runtime"] == "mcugrad"
-    ]
-    write("ablations", "llllrrr",
-          ["Board", "Model", "Fusion", "Planner", "Latency (ms)", "Arena (KB)", "Flash (KB)"], rows)
+    """Fusion/planner rows of the emitted mcugrad images: arena and model-only flash (ELF total
+    minus the embedded test set). Latency is omitted until a board fills it; randinit omitted."""
+    rows = []
+    for r in dev or []:
+        if r["runtime"] != "mcugrad" or "_randinit" in r["model"]:
+            continue
+        ts = testset_bytes(r["model"])
+        flash = str(int(r["flash_bytes"]) - ts) if r["flash_bytes"].isdigit() and ts else ""
+        rows.append([tex(r["board"]), tex(r["model"].removesuffix("_nofuse")), tex(r["fusion"]),
+                     tex(r["planner"]), num(r["arena_bytes"], "kb"), pend(flash, "kb")])
+    write("ablations", "llllrr", ["Board", "Model", "Fusion", "Planner", "Arena", "Flash"], rows)
 
 
 def host_bitexact(h: list[dict[str, str]] | None) -> None:
     rows = [[tex(r["model"]), num(r["n_images"], "int"), num(r["mismatches"], "int")] for r in h or []]
     write("host_bitexact", "lrr", ["Model", "Images", "Mismatches"], rows)
+
+
+def run_complete(run: str) -> bool:
+    """True if results/logs/<run>.jsonl logged as many epochs as its header planned."""
+    import json
+    path = RESULTS / "logs" / f"{run}.jsonl"
+    if not path.exists():
+        return True  # pre-header runs: trust train_curves.csv
+    lines = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    planned = next((x["meta"]["epochs"] for x in lines if x.get("header")), None)
+    return planned is None or max((x.get("epoch", 0) for x in lines), default=0) >= planned
 
 
 def numbers(q, p, h, t) -> None:
@@ -151,24 +166,33 @@ def numbers(q, p, h, t) -> None:
         cur = best.get(r["run"])
         best[r["run"]] = max(cur, (v, e)) if cur else (v, e)
     for run, (v, _e) in best.items():
+        if not run_complete(run):
+            continue  # still training: its best-so-far is not a result
         mk = "".join(w.capitalize() for w in run.replace("-", "_").split("_"))
         m[f"Train{mk}BestVal"] = f"{100 * v:.2f}"
         m[f"Train{mk}Epochs"] = str(max(int(r["epoch"]) for r in t if r["run"] == run))
-    # Across seeds of one (dataset, model): mean and sample std of best val acc, if >= 2 seeds.
-    by_model: dict[tuple[str, str], dict[str, float]] = {}
+    # Across seeds of one recipe: runs named <recipe>-s<seed> (bench/train.py) group by <recipe>,
+    # so a 10-epoch MNIST sweep never merges with the 5-epoch seeds. Mean, sample std and a
+    # two-sided 95% Student-t interval on the mean of best val acc, if >= 2 seeds.
+    t95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262}
+    by_recipe: dict[str, dict[str, float]] = {}
     for r in t or []:
-        d = by_model.setdefault((r["dataset"], r["model"]), {})
-        d[r["seed"]] = max(d.get(r["seed"], 0.0), float(r["val_acc"]))
-    for (_ds, model), seeds in by_model.items():
+        recipe, _, seed = r["run"].rpartition("-s")
+        if not recipe or not seed.isdigit() or not run_complete(r["run"]):
+            continue  # e.g. mnist-sgd-s0-aborted12, or a run still training
+        d = by_recipe.setdefault(recipe, {})
+        d[seed] = max(d.get(seed, 0.0), float(r["val_acc"]))
+    for recipe, seeds in by_recipe.items():
         if len(seeds) < 2:
             continue
         vals = list(seeds.values())
         mean = sum(vals) / len(vals)
         std = (sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)) ** 0.5
-        mk = "".join(w.capitalize() for w in model.split("_"))
+        mk = "".join(w.capitalize() for w in recipe.replace("-", "_").split("_"))
         m[f"Seeds{mk}N"] = str(len(vals))
         m[f"Seeds{mk}BestValMean"] = f"{100 * mean:.2f}"
         m[f"Seeds{mk}BestValStd"] = f"{100 * std:.2f}"
+        m[f"Seeds{mk}BestValCi"] = f"{100 * t95.get(len(vals) - 1, 1.96) * std / len(vals) ** 0.5:.2f}"
         m[f"Seeds{mk}BestValMin"] = f"{100 * min(vals):.2f}"
         m[f"Seeds{mk}BestValMax"] = f"{100 * max(vals):.2f}"
     try:
@@ -196,7 +220,6 @@ def main() -> None:
     dev = read("device.csv")
     device_latency(dev)
     device_memory(dev)
-    ablations(dev)
     quant_accuracy(read("quant.csv"))
     planner_peaks(read("planner.csv"))
     host_bitexact(read("host_bitexact.csv"))
@@ -269,7 +292,7 @@ def testset_bytes(model: str) -> int | None:
     return n * (b + 1)
 
 
-def extra_numbers(ir, t, p, dev, tflm) -> None:
+def extra_numbers(ir, t, p, dev, tflm, others=None) -> None:
     """Append the M3/M7/M8 macros to paper/tables/numbers.tex (written by numbers() above).
     Sources: ir.csv, train_curves.csv, planner.csv, device*.csv, results/sizes/*.size
     (via bench/collect_static.parse_size) and results/logs/host/*.log (via firmware/parse_uart).
@@ -288,6 +311,8 @@ def extra_numbers(ir, t, p, dev, tflm) -> None:
     for r in t or []:
         runs.setdefault(r["run"], []).append(r)
     for run, rows in runs.items():
+        if not run_complete(run):
+            continue
         k = f"Train{camel(run)}"
         best = max(rows, key=lambda r: (float(r["val_acc"]), -int(r["epoch"])))
         final = max(rows, key=lambda r: int(r["epoch"]))
@@ -304,7 +329,8 @@ def extra_numbers(ir, t, p, dev, tflm) -> None:
         off = peaks.get((model, "no_planner"))
         if strat == "hill_climb" and off:
             m[f"PlannerSavingPct{camel(model)}"] = f"{100 * (off - on) / off:.1f}"
-    for rows, tag in ((dev, ""), (tflm, "Tflm")):
+    # others: {macro tag: rows} for the extra baselines (tflm_ref -> TflmRef, onnx2c -> OnnxTwoc)
+    for rows, tag in ((dev, ""), (tflm, "Tflm"), *((v, k) for k, v in (others or {}).items())):
         for r in rows or []:
             if r["board"] != "rp2040":
                 continue
@@ -370,10 +396,9 @@ def device(dev: list[dict[str, str]] | None) -> None:
         ts = testset_bytes(r["model"])
         flash = pend(str(int(r["flash_bytes"]) - ts), "kb") if r["flash_bytes"].isdigit() and ts else "---"
         rows.append([tex(r["board"]), tex(r["runtime"]), tex(r["model"]), flash,
-                     pend(r["static_ram_bytes"], "kb"), pend(r["arena_bytes"], "kb"),
-                     pend(r["us_median"], "ms"), pend(r["acc"], "pct")])
-    write("device", "lllrrrrr",
-          ["Board", "Runtime", "Model", "Flash", "RAM", "Arena", "ms", "Acc."], rows)  # units in the caption
+                     pend(r["static_ram_bytes"], "kb"), pend(r["arena_bytes"], "kb")])
+    # latency/accuracy stay in device.csv; the paper table is footprint only until a board runs
+    write("device", "lllrrr", ["Board", "Runtime", "Model", "Flash", "RAM", "Arena"], rows)
 
 
 def quant(q: list[dict[str, str]] | None, h: list[dict[str, str]] | None) -> None:
@@ -417,14 +442,66 @@ def main_extra() -> None:
     """Run after main(): the IR pass table, the merged tables and the extra scalar macros."""
     ir_passes(read("ir.csv"))
     device(read("device.csv"))
+    ablations(read("device.csv"))
     quant(read("quant.csv"), read("host_bitexact.csv"))
     # both runtimes now share results/device.csv (bench/collect_static.py); split them here so
     # the Rp* / RpTflm* macro names stay what they were when tflm had its own CSV.
     dev = read("device.csv") or []
     extra_numbers(read("ir.csv"), read("train_curves.csv"), read("planner.csv"),
                   [r for r in dev if r["runtime"] == "mcugrad"],
-                  [r for r in dev if r["runtime"] == "tflm"])
+                  [r for r in dev if r["runtime"] == "tflm"],
+                  {"TflmRef": [r for r in dev if r["runtime"] == "tflm_ref"],
+                   "OnnxTwoc": [r for r in dev if r["runtime"] == "onnx2c"]})
     codegen_numbers()
+    scale_rounding(read("scale_rounding.csv"), read("quant.csv"))
+
+
+def scale_rounding(sr: list[dict[str, str]] | None, q: list[dict[str, str]] | None) -> None:
+    """paper/tables/scale_rounding.tex + ScaleRnd* macros (results/scale_rounding.csv), and 95%
+    normal-approximation half-widths for the full-test-set accuracies in quant.csv (n=10,000)."""
+    m: dict[str, str] = {}
+    for r in q or []:
+        if r["layer"] != "all":
+            continue
+        mk = "" if r["model"] == "mnist_cnn" else camel(r["model"])
+        k = camel(r["scheme"])
+        for col, name in (("fp32_acc", f"Quant{mk}FpAccCi"), ("int8_acc", f"Quant{mk}Int{k}AccCi")):
+            pv = float(r[col])
+            m[name] = f"{100 * 1.96 * (pv * (1 - pv) / 10000) ** 0.5:.2f}"
+    rows = []
+    agg = {"All": sr or [], "Trained": [r for r in sr or [] if r["trained"] == "1"],
+           "Randinit": [r for r in sr or [] if r["trained"] == "0"]}
+    for r in sr or []:
+        if r["trained"] == "1":  # untrained controls are summarized by the ScaleRndRandinit* macros
+            rows.append([tex(r["label"]), r["fusion"], f"{int(r['mults_diff']):,} / {int(r['n_mults']):,}",
+                         f"{int(r['images_logit_diff']):,} / {int(r['n_images']):,}",
+                         f"{int(r['logits_diff']):,}", r["max_abs_logit_diff"], r["argmax_flips"],
+                         f"{100 * (float(r['acc_f64']) - float(r['acc_f32'])):+.2f}"])
+        mk = camel(r["label"].replace("-", "_"))
+        for c in ("n_images", "n_mults", "mults_diff", "images_logit_diff", "logits_diff",
+                  "argmax_flips", "max_abs_logit_diff"):
+            m[f"ScaleRnd{mk}{camel(c)}"] = f"{int(r[c]):,}"
+        m[f"ScaleRnd{mk}ActsDiffPpm"] = (f"{1e6 * int(r['acts_diff']) / int(r['acts_total']):.1f}"
+                                         if int(r["acts_total"]) else "0")
+    for name, rs in agg.items():
+        if not rs:
+            continue
+        m[f"ScaleRnd{name}Models"] = str(len(rs))
+        for c in ("n_images", "n_mults", "mults_diff", "images_logit_diff", "logits_diff",
+                  "argmax_flips", "weights_diff", "bias_diff", "zp_diff"):
+            m[f"ScaleRnd{name}{camel(c)}"] = f"{sum(int(r[c]) for r in rs):,}"
+        m[f"ScaleRnd{name}GraphsWithDiff"] = str(sum(int(r["images_logit_diff"]) > 0 for r in rs))
+        m[f"ScaleRnd{name}MaxAbsLogitDiff"] = str(max(int(r["max_abs_logit_diff"]) for r in rs))
+        m[f"ScaleRnd{name}MultsDiffPct"] = f"{100 * sum(int(r['mults_diff']) for r in rs) / max(1, sum(int(r['n_mults']) for r in rs)):.1f}"
+        m[f"ScaleRnd{name}ImagesDiffPct"] = f"{100 * sum(int(r['images_logit_diff']) for r in rs) / max(1, sum(int(r['n_images']) for r in rs)):.2f}"
+        m[f"ScaleRnd{name}MaxRelMult"] = sci(f"{max(float(r['max_rel_mult_diff']) for r in rs):.2g}")
+    write("scale_rounding", "llrrrrrr",
+          ["Checkpoint", "Fusion", "Mult.\\ diff", "Img.\\ diff", "Logits", "Max", "Flips", "$\\Delta$acc"],
+          rows)
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    with (TABLES / "numbers.tex").open("a") as f:
+        f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
+    print(f"appended {len(m)} scale-rounding / CI macros")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,14 @@
+\begin{tabular}{llrrrrrr}
+\toprule
+Checkpoint & Fusion & Mult.\ diff & Img.\ diff & Logits & Max & Flips & $\Delta$acc \\
+\midrule
+mnist-sgd-s0 & on & 34 / 34 & 0 / 10,000 & 0 & 0 & 0 & +0.00 \\
+mnist-sgd-s0-nofuse & off & 84 / 92 & 3 / 10,000 & 3 & 1 & 0 & +0.00 \\
+cifar10-sgd-s0 & on & 803 / 810 & 32 / 10,000 & 52 & 1 & 2 & +0.00 \\
+cifar10-sgd-s0-nofuse & off & 2,403 / 2,420 & 133 / 10,000 & 352 & 2 & 1 & +0.01 \\
+mnist-sgd-s1 & on & 34 / 34 & 3 / 10,000 & 5 & 1 & 0 & +0.00 \\
+mnist-sgd-s1-nofuse & off & 92 / 92 & 0 / 10,000 & 0 & 0 & 0 & +0.00 \\
+mnist-sgd-s2 & on & 34 / 34 & 1 / 10,000 & 1 & 1 & 0 & +0.00 \\
+mnist-sgd-s2-nofuse & off & 90 / 92 & 1 / 10,000 & 1 & 1 & 0 & +0.00 \\
+\bottomrule
+\end{tabular}

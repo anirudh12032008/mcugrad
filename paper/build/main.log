@@ -562,261 +562,261 @@ language=dflt;-ss05;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;"
 ;language=dflt;-ss05;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;"
 
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 10.0pt on input line 29.
+(Font)              scaled to size 10.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Regular.otf
  (main.aux)
 \openout1 = `main.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/ntxmi/m/it on input line 29.
+LaTeX Font Info:    Checking defaults for OML/ntxmi/m/it on input line 34.
 LaTeX Font Info:    Trying to load font information for OML+ntxmi on input line
- 29.
+ 34.
  (omlntxmi.fd
 File: omlntxmi.fd 2015/08/25 Fontinst v1.933 font definitions for OML/ntxmi.
 )
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 29.
-LaTeX Font Info:    Trying to load font information for TS1+cmr on input line 2
-9.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 34.
+LaTeX Font Info:    Trying to load font information for TS1+cmr on input line 3
+4.
  (ts1cmr.fd
 File: ts1cmr.fd 2019/12/16 v2.5j Standard LaTeX font definitions
 )
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for TU/lmr/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for U/ntxexa/m/n on input line 29.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for TU/lmr/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for U/ntxexa/m/n on input line 34.
 LaTeX Font Info:    Trying to load font information for U+ntxexa on input line 
-29.
+34.
  (untxexa.fd
 File: untxexa.fd 2012/04/16 Fontinst v1.933 font definitions for U/ntxexa.
 )
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for LMS/ntxsy/m/n on input line 29.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for LMS/ntxsy/m/n on input line 34.
 LaTeX Font Info:    Trying to load font information for LMS+ntxsy on input line
- 29.
+ 34.
 
 (lmsntxsy.fd
 File: lmsntxsy.fd 2016/07/02 Fontinst v1.933 font definitions for LMS/ntxsy.
 )
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for LMX/ntxexx/m/n on input line 29.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for LMX/ntxexx/m/n on input line 34.
 LaTeX Font Info:    Trying to load font information for LMX+ntxexx on input lin
-e 29.
+e 34.
  (lmxntxexx.fd
 File: lmxntxexx.fd 2016/07/03 Fontinst v1.933 font definitions for LMX/ntxexx.
 )
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 29.
-LaTeX Font Info:    ... okay on input line 29.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 34.
+LaTeX Font Info:    ... okay on input line 34.
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 5.0pt on input line 29.
+(Font)              scaled to size 5.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 5.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 5.0pt on input line 29.
+(Font)              scaled to size 5.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 5.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 5.0pt on input line 29.
+(Font)              scaled to size 5.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 5.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 5.0pt on input line 29.
+(Font)              scaled to size 5.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 5.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 7.0pt on input line 29.
+(Font)              scaled to size 7.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 7.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 7.0pt on input line 29.
+(Font)              scaled to size 7.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 7.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 7.0pt on input line 29.
+(Font)              scaled to size 7.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 7.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 7.0pt on input line 29.
+(Font)              scaled to size 7.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 7.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 8.0pt on input line 29.
+(Font)              scaled to size 8.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 8.0pt on input line 29.
+(Font)              scaled to size 8.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 8.0pt on input line 29.
+(Font)              scaled to size 8.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 8.0pt on input line 29.
+(Font)              scaled to size 8.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 9.0pt on input line 29.
+(Font)              scaled to size 9.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 9.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 9.0pt on input line 29.
+(Font)              scaled to size 9.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 9.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 9.0pt on input line 29.
+(Font)              scaled to size 9.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 9.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 9.0pt on input line 29.
+(Font)              scaled to size 9.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 9.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 10.0pt on input line 29.
+(Font)              scaled to size 10.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 10.0pt on input line 29.
+(Font)              scaled to size 10.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 10.0pt on input line 29.
+(Font)              scaled to size 10.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 11.0pt on input line 29.
+(Font)              scaled to size 11.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 11.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 11.0pt on input line 29.
+(Font)              scaled to size 11.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 11.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 11.0pt on input line 29.
+(Font)              scaled to size 11.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 11.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 11.0pt on input line 29.
+(Font)              scaled to size 11.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 11.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 12.0pt on input line 29.
+(Font)              scaled to size 12.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 12.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 12.0pt on input line 29.
+(Font)              scaled to size 12.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 12.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 12.0pt on input line 29.
+(Font)              scaled to size 12.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 12.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 12.0pt on input line 29.
+(Font)              scaled to size 12.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 12.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 17.0pt on input line 29.
+(Font)              scaled to size 17.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 17.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 17.0pt on input line 29.
+(Font)              scaled to size 17.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 17.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 17.0pt on input line 29.
+(Font)              scaled to size 17.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 17.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 17.0pt on input line 29.
+(Font)              scaled to size 17.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 17.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 20.0pt on input line 29.
+(Font)              scaled to size 20.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 20.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 20.0pt on input line 29.
+(Font)              scaled to size 20.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 20.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 20.0pt on input line 29.
+(Font)              scaled to size 20.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 20.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 20.0pt on input line 29.
+(Font)              scaled to size 20.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 20.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 24.0pt on input line 29.
+(Font)              scaled to size 24.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 24.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/n' will be
-(Font)              scaled to size 24.0pt on input line 29.
+(Font)              scaled to size 24.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;mapping=tex-text;" at 24.0pt
  -> TeXGyreTermesX-Bold.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/it' will be
-(Font)              scaled to size 24.0pt on input line 29.
+(Font)              scaled to size 24.0pt on input line 34.
 Requested font "[TeXGyreTermesX-Italic.otf]/OT:script=latn;language=dflt;-ss05;
 +tnum;+lnum;mapping=tex-text;" at 24.0pt
  -> TeXGyreTermesX-Italic.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/it' will be
-(Font)              scaled to size 24.0pt on input line 29.
+(Font)              scaled to size 24.0pt on input line 34.
 Requested font "[TeXGyreTermesX-BoldItalic.otf]/OT:script=latn;language=dflt;-s
 s05;+tnum;+lnum;mapping=tex-text;" at 24.0pt
  -> TeXGyreTermesX-BoldItalic.otf
 
 -- Lines per column: 56 (exact).
-Package hyperref Info: Link coloring OFF on input line 29.
+Package hyperref Info: Link coloring OFF on input line 34.
 (nameref.sty
 Package: nameref 2021-04-02 v2.47 Cross-referencing by name of section
  (refcount.sty
@@ -826,26 +826,21 @@ Package: gettitlestring 2019/12/15 v1.6 Cleanup title references (HO)
 )
 \c@section@level=\count317
 )
-LaTeX Info: Redefining \ref on input line 29.
-LaTeX Info: Redefining \pageref on input line 29.
-LaTeX Info: Redefining \nameref on input line 29.
+LaTeX Info: Redefining \ref on input line 34.
+LaTeX Info: Redefining \pageref on input line 34.
+LaTeX Info: Redefining \nameref on input line 34.
  (main.out) (main.out)
 \@outlinefile=\write3
 \openout3 = `main.out'.
 
-
-Underfull \hbox (badness 1430) in paragraph at lines 39--61
-[]\TU/TeXGyreTermesX(0)/b/it/9 Abstract\TU/TeXGyreTermesX(0)/b/n/9 —Deploying c
-onvolutional networks on microcon-
- []
-
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/sc' will be
-(Font)              scaled to size 10.0pt on input line 67.
+(Font)              scaled to size 10.0pt on input line 63.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Trying to load font information for OT1+minntx on input lin
-e 100.
+e 91.
+
 (ot1minntx.fd
 File: ot1minntx.fd 2022/01/20 v1.0 font definition file for OT1/minntx
 )
@@ -873,8 +868,8 @@ Requested font "ntxexx" at 7.3pt
  -> ntxexx
 Requested font "ntxexx" at 5.5pt
  -> ntxexx
-LaTeX Font Info:    Trying to load font information for U+msa on input line 100
-.
+LaTeX Font Info:    Trying to load font information for U+msa on input line 91.
+
  (umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
 )
@@ -884,8 +879,8 @@ Requested font "msam7" at 7.3pt
  -> msam7
 Requested font "msam5" at 5.5pt
  -> msam5
-LaTeX Font Info:    Trying to load font information for U+msb on input line 100
-.
+LaTeX Font Info:    Trying to load font information for U+msb on input line 91.
+
  (umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
@@ -896,7 +891,7 @@ Requested font "msbm7" at 7.3pt
 Requested font "msbm5" at 5.5pt
  -> msbm5
 LaTeX Font Info:    Trying to load font information for U+ntxmia on input line 
-100.
+91.
  (untxmia.fd
 File: untxmia.fd 2018/04/14 Fontinst v1.933 font definitions for U/ntxmia.
 )
@@ -907,7 +902,7 @@ Requested font "ntxmia" at 7.3pt
 Requested font "ntxmia" at 5.5pt
  -> ntxmia
 LaTeX Font Info:    Trying to load font information for U+ntxsym on input line 
-100.
+91.
  (untxsym.fd
 File: untxsym.fd 2015/03/20 Fontinst v1.933 font definitions for U/ntxsym.
 )
@@ -918,7 +913,7 @@ Requested font "ntxsym" at 7.3pt
 Requested font "ntxsym" at 5.5pt
  -> ntxsym
 LaTeX Font Info:    Trying to load font information for U+ntxsyc on input line 
-100.
+91.
  (untxsyc.fd
 File: untxsyc.fd 2012/04/12 Fontinst v1.933 font definitions for U/ntxsyc.
 )
@@ -935,11 +930,16 @@ Requested font "ntxexa" at 7.3pt
 Requested font "ntxexa" at 5.5pt
  -> ntxexa
 
+Underfull \hbox (badness 1424) in paragraph at lines 99--102
+[]\TU/TeXGyreTermesX(0)/m/n/10 Footprint of the generated C against an interpre
+ter
+ []
+
 [1
 
 
 ]
-Underfull \hbox (badness 1748) in paragraph at lines 162--169
+Underfull \hbox (badness 1748) in paragraph at lines 146--152
 []\TU/TeXGyreTermesX(0)/b/n/10 Benchmarking and testing. \TU/TeXGyreTermesX(0)/
 m/n/10 MLPerf Tiny [[]], [[]]
  []
@@ -947,12 +947,12 @@ m/n/10 MLPerf Tiny [[]], [[]]
 Requested font "[lmmono10-regular]:" at 10.0pt
  -> lmmono10-regular
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 7.3pt on input line 176.
+(Font)              scaled to size 7.3pt on input line 157.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 7.3pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 5.5pt on input line 176.
+(Font)              scaled to size 5.5pt on input line 157.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 5.5pt
  -> TeXGyreTermesX-Regular.otf
@@ -962,134 +962,82 @@ Requested font "ntx-Italic-tlf-ot1" at 7.3pt
  -> ntx-Italic-tlf-ot1
 Requested font "ntx-Italic-tlf-ot1" at 5.5pt
  -> ntx-Italic-tlf-ot1
+
+Underfull \hbox (badness 2626) in paragraph at lines 189--197
+[]\TU/TeXGyreTermesX(0)/b/n/10 Code generation. \TU/TeXGyreTermesX(0)/m/n/10 Th
+e emitter writes one C99 file:
+ []
+
+
+Underfull \hbox (badness 3019) in paragraph at lines 189--197
+\TU/TeXGyreTermesX(0)/m/n/10 quantized weights as \TU/lmtt/m/n/10 static const 
+\TU/TeXGyreTermesX(0)/m/n/10 arrays, one static
+ []
+
+
+Underfull \hbox (badness 2326) in paragraph at lines 189--197
+\TU/lmtt/m/n/10 int8_t \TU/TeXGyreTermesX(0)/m/n/10 arena at the planner’s offs
+ets, and a straight-
+ []
+
+
+Underfull \hbox (badness 3849) in paragraph at lines 189--197
+\TU/lmtt/m/n/10 -Werror -ffreestanding -nostdlib \TU/TeXGyreTermesX(0)/m/n/10 b
+y Apple clang,
+ []
+
+
+Underfull \hbox (badness 3168) in paragraph at lines 189--197
+\TU/lmtt/m/n/10 arm-none-eabi-gcc \TU/TeXGyreTermesX(0)/m/n/10 and \TU/lmtt/m/n
+/10 xtensa-esp32s3-elf-gcc\TU/TeXGyreTermesX(0)/m/n/10 , it
+ []
+
+
+Underfull \hbox (badness 1715) in paragraph at lines 189--197
+\TU/TeXGyreTermesX(0)/m/n/10 builds warning-free and references only \TU/lmtt/m
+/n/10 libgcc \TU/TeXGyreTermesX(0)/m/n/10 integer
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 199--211
+[]\TU/TeXGyreTermesX(0)/b/n/10 Models. \TU/lmtt/m/n/10 mnist_cnn \TU/TeXGyreTer
+mesX(0)/m/n/10 (9,122 parameters) has two
+ []
+
+
+Underfull \hbox (badness 3312) in paragraph at lines 199--211
+\TU/TeXGyreTermesX(0)/m/n/10 conv$\OT1/minntx/m/n/10 3[]3$\TU/TeXGyreTermesX(0)
+/m/n/10 –BN–ReLU–maxpool stages and a linear head.
+ []
+
+
+Underfull \hbox (badness 2150) in paragraph at lines 199--211
+\TU/TeXGyreTermesX(0)/m/n/10 has the topology of MLPerf Tiny’s image-classifica
+tion
+ []
+
+
+Underfull \hbox (badness 2435) in paragraph at lines 212--224
+\TU/TeXGyreTermesX(0)/m/n/10 SRAM, 2MB flash on the Pico; no hardware divide,
+ []
+
+
+Underfull \hbox (badness 2134) in paragraph at lines 212--224
+\TU/TeXGyreTermesX(0)/m/n/10 SIMD or DWT counter) built with pico-sdk [[]] and
+ []
+
+
+Underfull \hbox (badness 4378) in paragraph at lines 212--224
+\TU/lmtt/m/n/10 arm-none-eabi-gcc \TU/TeXGyreTermesX(0)/m/n/10 at \TU/lmtt/m/n/
+10 -O3\TU/TeXGyreTermesX(0)/m/n/10 ; ESP32-S3 (Xtensa LX7,
+ []
+
 [2]
-Underfull \hbox (badness 3088) in paragraph at lines 237--254
-\TU/TeXGyreTermesX(0)/m/n/10 der \TU/lmtt/m/n/10 -std=c99 -Wall -Wextra -pedant
-ic -Werror -Os
- []
-
-
-Underfull \hbox (badness 1430) in paragraph at lines 237--254
-\TU/lmtt/m/n/10 -ffreestanding -nostdlib\TU/TeXGyreTermesX(0)/m/n/10 , the obje
-ct references only
- []
-
-
-Underfull \hbox (badness 2065) in paragraph at lines 237--254
-\TU/TeXGyreTermesX(0)/m/n/10 firmware with \TU/lmtt/m/n/10 arm-none-eabi-gcc \T
-U/TeXGyreTermesX(0)/m/n/10 and into ESP32-S3
- []
-
-
-Underfull \hbox (badness 5862) in paragraph at lines 283--289
-[]\TU/TeXGyreTermesX(0)/b/n/10 Toolchains. \TU/TeXGyreTermesX(0)/m/n/10 RP2040 
-images are built with CMake
- []
-
-
-Underfull \hbox (badness 10000) in paragraph at lines 283--289
-\TU/TeXGyreTermesX(0)/m/n/10 and pico-sdk [[]] using the Arm GNU Toolchain
- []
-
-
-Underfull \hbox (badness 1448) in paragraph at lines 283--289
-\TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 arm-none-eabi-gcc \TU/TeXGyreTerm
-esX(0)/m/n/10 with newlib) at pico-sdk’s default
- []
-
-
-Underfull \hbox (badness 10000) in paragraph at lines 290--300
-[]\TU/TeXGyreTermesX(0)/b/n/10 Harness. \TU/TeXGyreTermesX(0)/m/n/10 One portab
-le loop
- []
-
-
-Underfull \hbox (badness 3396) in paragraph at lines 290--300
-\TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 firmware/common/bench_main.c\TU/T
-eXGyreTermesX(0)/m/n/10 ) is linked with per-
- []
-
-
-Underfull \hbox (badness 2050) in paragraph at lines 290--300
-\TU/TeXGyreTermesX(0)/m/n/10 first 400 CIFAR-10 test images for \TU/lmtt/m/n/10
- cifar_mobilenet\TU/TeXGyreTermesX(0)/m/n/10 ,
- []
-
-
-Underfull \hbox (badness 1546) in paragraph at lines 290--300
-\TU/TeXGyreTermesX(0)/m/n/10 untimed warm-up inference to populate the XIP cach
-e,
- []
-
-
-Underfull \hbox (badness 1681) in paragraph at lines 290--300
-\TU/TeXGyreTermesX(0)/m/n/10 the board times \TU/lmtt/m/n/10 model_run \TU/TeXG
-yreTermesX(0)/m/n/10 on each of the $\OML/ntxmi/m/it/10 n$ \TU/TeXGyreTermesX(0
-)/m/n/10 images
- []
-
-
-Underfull \hbox (badness 3323) in paragraph at lines 290--300
-\TU/TeXGyreTermesX(0)/m/n/10 in five passes (compile-time \TU/lmtt/m/n/10 BENCH
-_RUNS\TU/TeXGyreTermesX(0)/m/n/10 ), checks the
- []
-
-
-Underfull \hbox (badness 2134) in paragraph at lines 301--322
-[]\TU/TeXGyreTermesX(0)/b/n/10 Measurement. \TU/TeXGyreTermesX(0)/m/n/10 Latenc
-y follows MLPerf Tiny’s proto-
- []
-
-[3]
-Underfull \hbox (badness 2103) in paragraph at lines 323--345
-\TU/TeXGyreTermesX(0)/m/n/10 a hand-encoded TFLite flatbuffer; no TensorFlow pa
-ck-
- []
-
-
-Underfull \hbox (badness 1424) in paragraph at lines 323--345
-\TU/TeXGyreTermesX(0)/m/n/10 age is involved, and its structure is verified by 
-reflec-
- []
-
-
-Underfull \hbox (badness 2111) in paragraph at lines 323--345
-\TU/TeXGyreTermesX(0)/m/n/10 mark links the \TU/TeXGyreTermesX(0)/m/it/10 same 
-\TU/TeXGyreTermesX(0)/m/n/10 board hooks, compiles the \TU/TeXGyreTermesX(0)/m/
-it/10 same
- []
-
-
-Underfull \hbox (badness 10000) in paragraph at lines 349--372
-[]\TU/TeXGyreTermesX(0)/m/n/10 Both reference models train end to end in
- []
-
-
-Underfull \hbox (badness 4156) in paragraph at lines 349--372
-\TU/TeXGyreTermesX(0)/m/n/10 mcugrad with fp32 C kernels driven by the Python
- []
-
-
-Underfull \hbox (badness 3039) in paragraph at lines 349--372
-\TU/TeXGyreTermesX(0)/m/n/10 autograd on a single CPU core (per-epoch curves in
-
- []
-
-
-Underfull \hbox (badness 10000) in paragraph at lines 349--372
-\TU/lmtt/m/n/10 results/figures/train_curves.pdf\TU/TeXGyreTermesX(0)/m/n/10 ).
- \TU/lmtt/m/n/10 mnist_cnn
- []
-
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/sc' will be
-(Font)              scaled to size 8.0pt on input line 377.
+(Font)              scaled to size 8.0pt on input line 245.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
-(tables/ir_passes
-Requested font "[lmmono8-regular]:" at 7.0pt
- -> lmmono8-regular
-) [4]
 Requested font "ntx-Regular-tlf-ot1" at 8.0pt
  -> ntx-Regular-tlf-ot1
 Requested font "ntx-Regular-tlf-ot1" at 6.2pt
@@ -1134,95 +1082,146 @@ Requested font "ntxexa" at 8.0pt
  -> ntxexa
 Requested font "ntxexa" at 6.2pt
  -> ntxexa
- (tables/quant)
-File: ../results/figures//quant_layers.pdf Graphic file (type pdf)
-<use ../results/figures//quant_layers.pdf>
- (tables/planner_peaks)
-File: ../results/figures//planner.pdf Graphic file (type pdf)
-<use ../results/figures//planner.pdf>
- [5]
-(tables/ablations) (tables/device) [6] [7] (main.bbl [8]
+ (tables/scale_rounding)
+Underfull \hbox (badness 6592) in paragraph at lines 249--256
+[]\TU/TeXGyreTermesX(0)/m/n/10 The first host differential test between the gen
+er-
+ []
+
+
+Underfull \hbox (badness 3312) in paragraph at lines 249--256
+\TU/TeXGyreTermesX(0)/m/n/10 int8 graph, agreed on every argmax but not on ev-
+ []
+
+
+Underfull \hbox (badness 2495) in paragraph at lines 249--256
+\TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 results/notes/tflm_mismatch.md\TU
+/TeXGyreTermesX(0)/m/n/10 ) located the diver-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 257--272
+[]\TU/TeXGyreTermesX(0)/m/n/10 To measure how much this matters,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 257--272
+\TU/lmtt/m/n/10 bench/bench_scale_rounding.py \TU/TeXGyreTermesX(0)/m/n/10 quan
+tizes each
+ []
+
+
+Underfull \hbox (badness 4981) in paragraph at lines 257--272
+\TU/TeXGyreTermesX(0)/m/n/10 checkpoints (\TU/lmtt/m/n/10 mnist_cnn \TU/TeXGyre
+TermesX(0)/m/n/10 seeds 0–2, \TU/lmtt/m/n/10 cifar_mobilenet
+ []
+
+
+Underfull \hbox (badness 1478) in paragraph at lines 257--272
+\TU/TeXGyreTermesX(0)/m/n/10 18 untrained controls (three seeds each of \TU/lmt
+t/m/n/10 mnist_cnn\TU/TeXGyreTermesX(0)/m/n/10 ,
+ []
+
+
+Underfull \hbox (badness 3471) in paragraph at lines 301--314
+\TU/TeXGyreTermesX(0)/m/n/10 ING$\LMS/ntxsy/m/n/10 ^^F$\TU/TeXGyreTermesX(0)/m/
+n/10 PENDING%. \TU/lmtt/m/n/10 resnet8 \TU/TeXGyreTermesX(0)/m/n/10 reaches PEN
+DING%. The
+ []
+
+(tables/quant) [3] (tables/device)
+Underfull \hbox (badness 1478) in paragraph at lines 357--374
+[]\TU/TeXGyreTermesX(0)/m/n/10 With reference kernels instead of CMSIS-NN, TFLM
+
+ []
+
+
+Underfull \hbox (badness 1360) in paragraph at lines 357--374
+\TU/TeXGyreTermesX(0)/m/n/10 on the RP2040 needs 149 and 187KB, so the vendor
+ []
+
+(tables/ablations) [4] (main.bbl [5]
 Requested font "[lmmono8-regular]:" at 8.0pt
  -> lmmono8-regular
 
-Underfull \hbox (badness 10000) in paragraph at lines 228--231
+Underfull \hbox (badness 10000) in paragraph at lines 239--242
 []\TU/TeXGyreTermesX(0)/m/n/8 Apache TVM Community, “USMP hill climb allocator
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 228--231
+Underfull \hbox (badness 10000) in paragraph at lines 239--242
 \TU/TeXGyreTermesX(0)/m/n/8 (\TU/lmtt/m/n/8 tir.usmp.algo.hill_climb\TU/TeXGyre
 TermesX(0)/m/n/8 ),” []$[][][][][] [] [] [] [][][][][][] [] [][][] [] [][][][][
 ][] [] [][][] []
  []
 
 
-Underfull \hbox (badness 4279) in paragraph at lines 245--248
+Underfull \hbox (badness 4279) in paragraph at lines 251--254
 []\TU/TeXGyreTermesX(0)/m/n/8 Google LLC, “gemmlowp: a small self-contained low
 -precision
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 245--248
+Underfull \hbox (badness 10000) in paragraph at lines 251--254
 \TU/TeXGyreTermesX(0)/m/n/8 GEMM library,” []$[][][][][] [] [] [] [][][][][][] 
 [] [][][] [] [][][][][][] [] [][][][][][][][]$[], 2017,
  []
 
 
-Underfull \hbox (badness 1484) in paragraph at lines 344--348
+Underfull \hbox (badness 1484) in paragraph at lines 360--364
 []\TU/TeXGyreTermesX(0)/m/n/8 A. G. Howard, M. Zhu, B. Chen, D. Kalenichenko, W
 . Wang,
  []
 
 
-Underfull \hbox (badness 1642) in paragraph at lines 359--361
+Underfull \hbox (badness 1642) in paragraph at lines 375--377
 []\TU/TeXGyreTermesX(0)/m/n/8 Raspberry Pi Ltd, “Raspberry Pi Pico SDK,” []$[][
 ][][][] [] [] [] [][][][][][] [] [][][] []
  []
 
 
-Underfull \hbox (badness 1762) in paragraph at lines 373--376
+Underfull \hbox (badness 1762) in paragraph at lines 389--392
 \TU/TeXGyreTermesX(0)/m/n/8 repository,” []$[][][][][] [] [] [] [][][][][][] []
  [][][] [] [][][][][][][][][][] [] [][][][][][][][][][][][][]$[], 2026, commit
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 422--425
+Underfull \hbox (badness 2856) in paragraph at lines 422--426
+[]\TU/TeXGyreTermesX(0)/m/n/8 R. Chhetri, S. Dhakal, and A. Gautam, “Benchmarki
+ng NIST-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 428--431
 []\TU/TeXGyreTermesX(0)/m/n/8 A. Allan, “A big bang update for TensorFlow Lite
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 422--425
+Underfull \hbox (badness 10000) in paragraph at lines 428--431
 \TU/TeXGyreTermesX(0)/m/n/8 for microcontrollers,” []$[][][][][] [] [] [] [][][
 ] [] [][][][][][][][][][][] [] [][][] [] [][][][] []
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 422--425
+Underfull \hbox (badness 10000) in paragraph at lines 428--431
 [][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][
 ][][][][][][][][][][][][][][][][][][][][][][][][][][][]$[]\TU/TeXGyreTermesX(0)
 /m/n/8 , 2024,
  []
 
-[9]
-Underfull \hbox (badness 10000) in paragraph at lines 434--438
+
+Underfull \hbox (badness 10000) in paragraph at lines 433--437
 []\TU/TeXGyreTermesX(0)/m/n/8 Association for Computing Machinery, “Artifact re
 view and
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 434--438
+Underfull \hbox (badness 10000) in paragraph at lines 433--437
 \TU/TeXGyreTermesX(0)/m/n/8 badging, version 1.1,” []$[][][][][] [] [] [] [][][
 ] [] [][][] [] [][][] [] [][][][][][][][][][][][] [] [][][][][][][][] []
  []
 
-
-Underfull \hbox (badness 2856) in paragraph at lines 440--444
-[]\TU/TeXGyreTermesX(0)/m/n/8 R. Chhetri, S. Dhakal, and A. Gautam, “Benchmarki
-ng NIST-
- []
-
-)
+[6])
 
 ** Conference Paper **
 Before submitting the final camera ready copy, remember to:
@@ -1234,13 +1233,13 @@ Before submitting the final camera ready copy, remember to:
  uses only Type 1 fonts and that every step in the generation
  process uses the appropriate paper size.
 
-[10
+[7
 
 ] (main.aux)
 
 LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: A8BBFAFC7B36E15DABC9619F16EC53E2;2356.
+(rerunfilecheck)             Checksum: 8DC26C4701982FDB4683A87B7F4B345A;1688.
  )
-Output written on main.xdv (10 pages, 612448 bytes).
+Output written on main.xdv (7 pages, 430212 bytes).
