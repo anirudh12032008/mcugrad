@@ -9,8 +9,12 @@ data/*
 firmware/generated/*/host_build/
 firmware/rp2040/build*/
 firmware/esp32s3/build*/
+firmware/esp32s3/sdkconfig
+firmware/esp32s3/sdkconfig.old
 firmware/tflm/rp2040/build*/
 firmware/tflm/esp32s3/build*/
+firmware/tflm/esp32s3/sdkconfig
+firmware/tflm/esp32s3/sdkconfig.old
 firmware/tflm/esp32s3/managed_components/
 firmware/tflm/esp32s3/dependencies.lock
 firmware/onnx2c/rp2040/build*/

@@ -9,6 +9,8 @@ common/stub/   fake model.[ch] + testset.[ch] so everything builds before codege
 common/host_main.c   host build of the same loop (sanity check, no hardware)
 rp2040/   pico-sdk project        esp32s3/   ESP-IDF v5 project
 parse_uart.py   log -> CSV row
+qemu/     ARMv6-M bare-metal port + instruction-count TCG plugin for QEMU (bench/run_emulated.py,
+          results/notes/emulation.md): target-ISA correctness + instruction counts, NOT latency
 ```
 
 ## Dropping in a generated model

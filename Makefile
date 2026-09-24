@@ -1,5 +1,5 @@
 .PHONY: test kernels m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
-        m7-firmware m8-tflm
+        m7-firmware m8-tflm emu
 
 test:
 	python -m pytest -q
@@ -29,6 +29,7 @@ m6-codegen:
 ARM_TOOLCHAIN     ?= $(HOME)/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi
 XTENSA_TOOLCHAIN  ?= $(HOME)/.espressif-toolchain/xtensa-esp-elf
 PICO_SDK_PATH     ?= $(HOME)/pico-sdk
+PICO_TFLMICRO_PATH ?= $(or $(TMPDIR),/tmp)/pico-tflmicro
 PICOTOOL_DIR      ?= /opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
 M7_MODELS         ?= $(notdir $(wildcard firmware/generated/*))
 
@@ -84,3 +85,10 @@ m8-tflm:
 	else \
 	  echo "skipping host TFLM run: no $(TFLM_ROOT)/gen (see firmware/tflm/README.md)"; \
 	fi
+
+# --- QEMU: target-ISA correctness + instruction counts (NOT device latency) ---
+# ARMv6-M on qemu-system-arm -M microbit (brew install qemu) and the real ESP32-S3 images on
+# Espressif's qemu-system-xtensa (idf_tools.py install qemu-xtensa). Writes results/emulated.csv
+# and results/logs/emu/; see results/notes/emulation.md. Fails if any logit differs from the host.
+emu:
+	PICO_TFLMICRO_PATH="$(PICO_TFLMICRO_PATH)" python3 bench/run_emulated.py
