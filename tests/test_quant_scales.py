@@ -68,3 +68,28 @@ def test_requant_multipliers_reproducible_from_float32_scales(gq):
             assert (mult, shift) == (n.attrs["out_mult"][c], n.attrs["out_shift"][c]), (n.outputs[0], c)
             checked += 1
     assert checked > 0
+
+
+def test_scale_rounding_bench_changes_only_multipliers():
+    """bench/bench_scale_rounding.py's premise: float64 vs float32 scales give the same int8
+    weights/biases/zero points and differ only in requant multipliers."""
+    import importlib.util
+    import pathlib
+    p = pathlib.Path(__file__).resolve().parents[1] / "bench" / "bench_scale_rounding.py"
+    spec = importlib.util.spec_from_file_location("bench_scale_rounding", p)
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    mcugrad.seed(0)
+    rng = random.Random(0)
+    m = models.mnist_cnn(layout="NCHW")
+    m.eval()
+    shape = (1, 1, 28, 28)
+    n = prod(shape)
+    g = optimize(trace(m, Tensor(array("f", [rng.uniform(-1, 1) for _ in range(n)]), shape, layout="NCHW")))
+    batches = [{g.inputs[0]: (array("f", [rng.uniform(-2, 2) for _ in range(n)]), shape)} for _ in range(3)]
+    g64, g32 = b.quantize_both(g, collect_ranges(g, batches, 3))
+    d = b.diff_graphs(g64, g32)
+    assert d["n_mults"] > 0 and d["mults_diff"] > 0
+    assert d["weights_diff"] == d["bias_diff"] == d["zp_diff"] == 0
+    # the patch is undone: a fresh quantize is float32-exact again
+    assert b.diff_graphs(g32, quantize(g, collect_ranges(g, batches, 3), per_channel=True))["mults_diff"] == 0
