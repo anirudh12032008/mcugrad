@@ -80,7 +80,7 @@ With `ir.passes.fuse` removed the graph keeps bare `conv2d`/`matmul` followed by
 `relu` nodes. `quantize` handles all four:
 
 * a bare `conv2d`/`matmul` is quantized exactly like its fused form -- same weight/bias/requant
-  scheme, same `mg_conv2d_nhwc_s8`/`mg_fc_s8` kernel -- with a **zero int32 bias** const and
+  scheme, same conv/fc kernels (`mcugrad/codegen/CODEGEN.md`) -- with a **zero int32 bias** const and
   `act_min, act_max = -128, 127`. No new conv kernel exists or is needed.
 * `bias_add` and `relu` both become one new op, `affine` (kernel `mg_affine_s8`), per the table
   above. The channel axis is the tensor's last axis (NHWC channel, or the matmul output column);
@@ -97,7 +97,10 @@ from the fused one on the same images (`results/ABLATIONS.md`, `results/MILESTON
 `sim.run_int8` executes every node with the integer-only functions in `int8ops.py`
 (`conv2d_nhwc_s8`, `fc_s8`, `affine_s8`, `maxpool2d/avgpool2d_nhwc_s8`, `add_s8`, `softmax_s8`,
 `pad_s8`, `transpose_nchw_to_nhwc_s8`); reshape/flatten/other transposes are pure index shuffles.
-`int8ops` mirrors `mg_int8.h` line for line (SRDHM / RDBPOT / requant rounding documented there).
+`int8ops` mirrors `mg_int8.h` line for line (SRDHM / RDBPOT / requant rounding documented there),
+except that the C conv/fc kernels run on a codegen-time zero-point-folded bias (`int8ops.fold_bias`,
+an exact integer identity; `mcugrad/codegen/CODEGEN.md`) while `int8ops` keeps the unfolded
+reference formula; `load_c()` folds before calling C, so both take the same arguments.
 `run_int8(gq, inputs, ops=int8ops.load_c())` runs the identical node sequence through the C
 library via ctypes; `tests/test_quant.py` asserts the two outputs are byte-identical, and
 `tests/test_int8_kernels.py` asserts each kernel is identical on random inputs.

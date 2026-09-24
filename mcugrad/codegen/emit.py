@@ -13,6 +13,7 @@ from array import array
 from ..ir.nodes import Graph, Node, prod
 from ..planner import Buffer, Plan
 from ..planner import plan as plan_buffers
+from ..quant.int8ops import conv_kernel, fold_bias
 
 _KDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernels")
 ALIAS_OPS = ("reshape", "flatten")  # output shares the input buffer, no code emitted
@@ -149,14 +150,23 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
         O, KH, KW, _ = w.shape
         sh, sw = a.get("stride", (1, 1))
         ph, pw = a.get("pad", (0, 0))
+        groups = a.get("groups", 1)
         decls += _c_array("int8_t", f"w_{i}", w.data)
-        decls += _c_array("int32_t", f"b_{i}", g.consts[n.inputs[2]].data)
+        # b_<i> is the zero-point-folded bias (int8ops.fold_bias; mg_int8.h "conv/fc")
+        decls += _c_array("int32_t", f"b_{i}", fold_bias(w.data, g.consts[n.inputs[2]].data, a["x_zp"], O))
         decls += _c_array("int32_t", f"mult_{i}", a["out_mult"])
         decls += _c_array("int32_t", f"shift_{i}", a["out_shift"])
-        call = (f"mg_conv2d_nhwc_s8({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, {KH}, {KW}, b_{i}, {ptr[y]}, "
-                f"{sh}, {sw}, {ph}, {pw}, {a.get('groups', 1)}, {a['x_zp']}, {a['y_zp']}, "
-                f"mult_{i}, shift_{i}, {amin}, {amax});")
-        return decls, call, "mg_conv2d_nhwc_s8"
+        rq = f"{a['y_zp']}, mult_{i}, shift_{i}, {amin}, {amax});"
+        k = conv_kernel(KH, KW, ph, pw, groups, C, O)
+        if k == "mg_conv1x1_nhwc_s8":
+            call = f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, b_{i}, {ptr[y]}, {sh}, {sw}, {rq}"
+        elif k == "mg_dwconv2d_nhwc_s8":
+            call = (f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {KH}, {KW}, b_{i}, {ptr[y]}, "
+                    f"{sh}, {sw}, {ph}, {pw}, {a['x_zp']}, {rq}")
+        else:
+            call = (f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, {KH}, {KW}, b_{i}, {ptr[y]}, "
+                    f"{sh}, {sw}, {ph}, {pw}, {groups}, {a['x_zp']}, {rq}")
+        return decls, call, k
     if op in ("matmul", "matmul_fused"):
         N, K = g.values[x].shape
         w = g.consts[n.inputs[1]]
@@ -165,10 +175,10 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
             raise ValueError(f"{y}: matmul K mismatch {K} vs {K2}")
         wt = [w.data[k * M + m] for m in range(M) for k in range(K)]  # [K,M] -> [M,K]
         decls += _c_array("int8_t", f"w_{i}", wt)
-        decls += _c_array("int32_t", f"b_{i}", g.consts[n.inputs[2]].data)
+        decls += _c_array("int32_t", f"b_{i}", fold_bias(wt, g.consts[n.inputs[2]].data, a["x_zp"], M))
         decls += _c_array("int32_t", f"mult_{i}", a["out_mult"])
         decls += _c_array("int32_t", f"shift_{i}", a["out_shift"])
-        call = (f"mg_fc_s8({ptr[x]}, {N}, {K}, w_{i}, {M}, b_{i}, {ptr[y]}, {a['x_zp']}, {a['y_zp']}, "
+        call = (f"mg_fc_s8({ptr[x]}, {N}, {K}, w_{i}, {M}, b_{i}, {ptr[y]}, {a['y_zp']}, "
                 f"mult_{i}, shift_{i}, {amin}, {amax});")
         return decls, call, "mg_fc_s8"
     if op == "affine":   # unfused bias_add / relu: per-channel requant on the last axis

@@ -183,6 +183,9 @@ def test_c_matches_python_bitexact(build, tmp_path):
     code = _strip_comments(files["model.c"])
     for bad in ("malloc", "float", "double", "math.h"):
         assert bad not in code, bad
+    if build is graph_a:  # 3x3, depthwise and 1x1 convs each get their own kernel
+        for k in ("mg_conv2d_nhwc_s8(", "mg_dwconv2d_nhwc_s8(", "mg_conv1x1_nhwc_s8("):
+            assert k in code, k
     _, p, _ = plan_graph(g)
     assert p.peak > 0
     assert f"#define MODEL_ARENA_BYTES  {p.peak}" in files["model.h"]

@@ -26,8 +26,16 @@
  *
  * y = clamp(requant(acc, mult[ch], shift[ch]) + y_zp, act_min, act_max); relu is fused via act_min = y_zp.
  *
- * conv/fc: acc = bias[o] + sum (x - x_zp) * w.  Padded taps are skipped, which is exactly
- *          equivalent to padding with x_zp (contribution (x_zp - x_zp) * w = 0).
+ * conv/fc: acc = bias[o] + sum (x - x_zp) * w  over all taps, a padded tap reading x = x_zp
+ *          (so it contributes 0). The kernels compute the same integer through the exact identity
+ *              acc = fbias[o] + sum x * w + x_zp * (sum of w over padded taps),
+ *              fbias[o] = bias[o] - x_zp * sum_k w[o][k]
+ *          where fbias is precomputed at codegen time (mcugrad.quant.int8ops.fold_bias, which
+ *          rejects any layer whose partial sums could leave int32). Every kernel below that takes
+ *          `bias` for conv/fc takes fbias. fc and the 1x1 kernel have no padding, so no x_zp.
+ *          Kernel choice (codegen and int8ops.load_c use the same rule, int8ops.conv_kernel):
+ *          groups==1, 1x1, no pad -> mg_conv1x1_nhwc_s8; groups==C==O -> mg_dwconv2d_nhwc_s8;
+ *          else mg_conv2d_nhwc_s8. All three give the same bytes on any shape they accept.
  * avgpool: TFLite: count = number of in-bounds taps;
  *          y = acc > 0 ? (acc + count/2) / count : (acc - count/2) / count   (truncating '/'),
  *          i.e. round-half-away-from-zero of acc / count; then clamp.
@@ -85,11 +93,50 @@ static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
     return (int8_t)(v < lo ? lo : (v > hi ? hi : v));
 }
 
+/* sum a[i]*b[i] and sum a[i] over n contiguous int8s (plain loops; the compiler may vectorise). */
+static inline int32_t mg_dot_s8(const int8_t *a, const int8_t *b, int n)
+{
+    int32_t acc = 0;
+    int i;
+    for (i = 0; i < n; i++) acc += (int32_t)a[i] * (int32_t)b[i];
+    return acc;
+}
+
+/* Two output channels at once: *a0 += x.w0, *a1 += x.w1 (one x load feeds two MACs). */
+static inline void mg_dot2_s8(const int8_t *x, const int8_t *w0, const int8_t *w1, int n,
+                              int32_t *a0, int32_t *a1)
+{
+    int32_t s0 = 0, s1 = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        const int32_t v = x[i];
+        s0 += v * (int32_t)w0[i];
+        s1 += v * (int32_t)w1[i];
+    }
+    *a0 += s0;
+    *a1 += s1;
+}
+
+/* Output stage shared by conv/fc: requant, add the output zero point, clamp. */
+static inline int8_t mg_out_s8(int32_t acc, int32_t mult, int32_t shift, int32_t y_zp,
+                               int32_t act_min, int32_t act_max)
+{
+    return mg_clamp_s8(mg_requant(acc, mult, (int)shift) + y_zp, act_min, act_max);
+}
+
+static inline int32_t mg_sum_s8(const int8_t *a, int n)
+{
+    int32_t s = 0;
+    int i;
+    for (i = 0; i < n; i++) s += a[i];
+    return s;
+}
+
 /* Non-inline export of mg_requant for host testing via ctypes. */
 int32_t mg_requant_s32(int32_t acc, int32_t mult, int shift);
 
 /* x: NHWC [N,H,W,C]; w: OHWI [O,KH,KW,C/groups]; y: NHWC [N,OH,OW,O],
- * OH = (H + 2*PH - KH)/SH + 1, OW likewise. Depthwise = groups == C == O. */
+ * OH = (H + 2*PH - KH)/SH + 1, OW likewise. bias = fbias (folded, see above). Any groups. */
 void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
                        const int8_t *w, int O, int KH, int KW,
                        const int32_t *bias, int8_t *y,
@@ -98,9 +145,25 @@ void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
                        const int32_t *out_mult, const int32_t *out_shift,
                        int32_t act_min, int32_t act_max);
 
-/* x: [N,K]; w: [M,K]; y: [N,M]. */
+/* Pointwise: KH = KW = 1, no padding, groups = 1, any stride; w: [O,C]. OH = (H-1)/SH + 1. */
+void mg_conv1x1_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
+                        const int8_t *w, int O, const int32_t *bias, int8_t *y,
+                        int SH, int SW, int32_t y_zp,
+                        const int32_t *out_mult, const int32_t *out_shift,
+                        int32_t act_min, int32_t act_max);
+
+/* Depthwise, channel multiplier 1: groups = C = O; w: [C,KH,KW,1]. */
+void mg_dwconv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
+                         const int8_t *w, int KH, int KW,
+                         const int32_t *bias, int8_t *y,
+                         int SH, int SW, int PH, int PW,
+                         int32_t x_zp, int32_t y_zp,
+                         const int32_t *out_mult, const int32_t *out_shift,
+                         int32_t act_min, int32_t act_max);
+
+/* x: [N,K]; w: [M,K]; y: [N,M]; bias = fbias. */
 void mg_fc_s8(const int8_t *x, int N, int K, const int8_t *w, int M,
-              const int32_t *bias, int8_t *y, int32_t x_zp, int32_t y_zp,
+              const int32_t *bias, int8_t *y, int32_t y_zp,
               const int32_t *out_mult, const int32_t *out_shift,
               int32_t act_min, int32_t act_max);
 
