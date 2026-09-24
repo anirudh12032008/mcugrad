@@ -82,12 +82,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--save", default=None, help="weights; default results/weights/<run>.mcg")
     p.add_argument("--limit-train", type=int, default=None, help="debug: use only N train images")
     p.add_argument("--augment", action="store_true", help="cifar: random crop pad-4 + hflip")
+    p.add_argument("--model", choices=sorted(models.MODELS), default=None,
+                   help="models.MODELS key; default = --dataset (cifar10_resnet: ResNet-8)")
     a = p.parse_args(argv)
 
     layout = a.layout or DEFAULT_LAYOUT[a.dataset]
     lr = a.lr if a.lr is not None else (1e-3 if a.opt == "adam" else 0.05)
     wd = a.wd if a.wd is not None else (5e-4 if a.dataset == "cifar10" else 0.0)
-    run = a.run or f"{a.dataset}-{a.opt}-s{a.seed}"
+    run = a.run or f"{a.model or a.dataset}-{a.opt}-s{a.seed}"
     log_path = a.out or os.path.join(ROOT, "results", "logs", f"{run}.jsonl")
     save_path = a.save or os.path.join(ROOT, "results", "weights", f"{run}.mcg")
 
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.limit_train:
         tr_images, tr_labels = tr_images[:a.limit_train], tr_labels[:a.limit_train]
 
-    model_name, build = models.MODELS[a.dataset]
+    model_name, build = models.MODELS[a.model or a.dataset]
     model = build(layout=layout)
     n_params = models.param_count(model)
     norm = NORM[a.dataset]
