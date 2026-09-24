@@ -2,6 +2,14 @@
  * All buffers row-major contiguous. Layout is handled by passing strides to
  * one generic core per op family, so NCHW/NHWC share the same loop.
  */
+/* Every multiply-accumulate is an explicit fmaf() and the library is built with
+ * -ffp-contract=off, so results no longer depend on whether (or where) the compiler contracts
+ * a*b+c. Before this, Apple clang on arm64 fused the scalar accumulates but emitted separate
+ * fmul.4s/fadd.4s in the vectorised backward loops, and GCC on x86-64 fused nothing, so conv
+ * results differed by compiler, ISA and even vector-vs-remainder iteration. Forward results
+ * are bit-identical to the previous macOS build; backward (dx/dw) now always uses a single
+ * rounding per multiply-accumulate, like the pure-Python reference. */
+#include <math.h>
 #include <math.h>   /* HUGE_VALF macro only; nothing here links libm */
 #include <string.h>
 
@@ -20,7 +28,7 @@ void mg_matmul_f32(const float *A, const float *B, float *C,
             const float *a = A + (long)i * a_i;
             const float *b = B + (long)j * b_j;
             for (int k = 0; k < K; k++)
-                s += a[(long)k * a_k] * b[(long)k * b_k];
+                s = fmaf(a[(long)k * a_k], b[(long)k * b_k], s);
             if (accumulate) C[(long)i * N + j] += s;
             else            C[(long)i * N + j]  = s;
         }
@@ -63,9 +71,9 @@ static void conv_core(int mode, const float *x, const float *w, const float *y,
                         long xi = n * xs.n + c * xs.c + ih * xs.h + iw * xs.w;
                         long wi = o * ws.n + cg * ws.c + kh * ws.h + kw * ws.w;
                         switch (mode) {
-                        case CONV_FWD: acc += x[xi] * w[wi]; break;
-                        case CONV_DX:  out[xi] += dy * w[wi]; break;
-                        default:       out[wi] += dy * x[xi]; break;
+                        case CONV_FWD: acc = fmaf(x[xi], w[wi], acc); break;
+                        case CONV_DX:  out[xi] = fmaf(dy, w[wi], out[xi]); break;
+                        default:       out[wi] = fmaf(dy, x[xi], out[wi]); break;
                         }
                     }
                 }
