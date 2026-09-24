@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # CLAUDE.md: Python 3.12+. actions/setup-python@v6 supports 3.14 (confirmed
+        # 2026-09), so it's in the matrix too.
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Build C kernels
+        run: make kernels
+      - name: Install test dependencies
+        # numpy: reference oracle (tests/, mcugrad/data/); flatbuffers: TFLite export
+        # round-trip in tests/test_tflite_export.py. Nothing else the suite imports is
+        # third-party (checked via grep over tests/*.py imports).
+        run: pip install pytest numpy flatbuffers
+      - name: Run tests
+        run: python -m pytest -q
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        # Version pinned to match pyproject.toml's [tool.ruff.lint] comment: "Pinned so
+        # 'ruff clean' means the same thing across ruff releases."
+        run: pip install ruff==0.16.8
+      - name: ruff check
+        run: ruff check .
+
+  cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install arm-none-eabi-gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi build-essential
+      - name: Compile-only proof (cross + host) for every generated model.c
+        run: bash bench/check_generated_c.sh

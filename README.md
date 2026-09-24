@@ -1,5 +1,7 @@
 # mcugrad
 
+[![CI](https://github.com/anirudh12032008/mcugrad/actions/workflows/ci.yml/badge.svg)](https://github.com/anirudh12032008/mcugrad/actions/workflows/ci.yml)
+
 A from-scratch deep learning framework (stdlib-only Python, `Tensor` + reverse-mode
 autograd) paired with an ahead-of-time compiler that traces a trained model to a graph
 IR, quantizes it to int8, and emits **one self-contained C99 file** — a single static
@@ -26,6 +28,17 @@ measurement or is explicitly marked `PENDING DEVICE` — nothing is fabricated o
 `results/ABLATIONS.md` (planner on/off, fusion on/off) and `results/notes/` (the
 `tflm_mismatch.md` root-cause diagnosis and `esp32s3_build.md` toolchain/build log) are
 supporting material for m4–m8, not separate milestones.
+
+## Continuous integration
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the
+pytest suite on Python 3.12/3.13/3.14 (`data/` is gitignored and not present in CI, so the
+handful of tests that need a downloaded dataset skip cleanly instead of failing), `ruff check`
+pinned to the version in `pyproject.toml`, and a `cross-compile` job that builds every
+`firmware/generated/*/model.c` with `arm-none-eabi-gcc` (freestanding, `-Werror`) and host `cc`,
+asserting the cross build's only undefined symbols are the libgcc integer helpers documented in
+[`results/MILESTONE_7.md`](results/MILESTONE_7.md) — no libc, no libm. The same check runs
+locally via `bash bench/check_generated_c.sh`.
 
 ## Headline numbers
 
