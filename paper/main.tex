@@ -42,18 +42,20 @@ and the Scale-Precision Rule for Cross-Runtime Bit-Exactness}
 \maketitle
 
 \begin{abstract}
-Int8 inference on microcontrollers is usually assembled from a training framework, a
-converter and a runtime with independent numerical semantics. mcugrad is one
-dependency-free codebase that covers the whole path, from autograd to a single static-arena
-C99 file, and every stage is checked against the previous one. Its differential test against
-TensorFlow Lite Micro exposed a portability hazard. We show that deriving requantization
+Microcontroller int8 inference usually chains a training framework, a converter and a
+runtime with independent numerics. mcugrad covers the whole path, from autograd to one
+static-arena C99 file, in a single dependency-free codebase, and checks every stage against
+the previous one. Its differential test against TensorFlow Lite Micro (TFLM) exposed a
+portability hazard. We show that deriving requantization
 multipliers from float64 instead of float32 scales changes \ScaleRndTrainedMultsDiffPct\% of
 multipliers across the trained models studied. On a CIFAR-10 MobileNet it changes the int8
 logits of \ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\ of \ScaleRndCifarOneZeroSgdSZeroNImages\
 test images and the predicted class of \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips. With scales rounded
 to float32 first, the generated C agrees with TFLM on every logit. On the RP2040 the generated MNIST model needs
 \FlashModelOnlyRpMnistCnn\,KB of flash against \FlashModelOnlyRpTflmMnistCnn\,KB for TFLM, and
-\StaticRamRpMnistCnn\,KB of RAM against \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c.
+\StaticRamRpMnistCnn\,KB of RAM against \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c. Under
+emulation it retires \EmuRatioMin--\EmuRatioMax$\times$ fewer instructions per inference than
+TFLM with reference kernels, with logits bit-identical to the host build.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -219,8 +221,8 @@ runtimes~\cite{banbury2021micronets}. The firmware harness (\texttt{firmware/com
 bench\_main.c}) times \texttt{model\_run} under MLPerf Tiny's median-of-runs
 protocol~\cite{banbury2021mlperftiny,mlperftinyrules,hoefler2015scientific} and checks
 on-device accuracy against labels compiled into flash. No board was available, so every latency
-and on-device accuracy cell is pending; Sec.~\ref{sec:footprint} reports only quantities that
-the ELF or the host determines.
+and on-device accuracy cell is pending. Sec.~\ref{sec:footprint} reports what the ELFs and the
+host determine, and Sec.~\ref{sec:emu} what QEMU determines.
 
 \textbf{Baselines.} The same int8 graph (identical weights, scales and zero points) is
 written by a hand-encoded TFLite flatbuffer exporter, with no TensorFlow dependency and with its
@@ -390,8 +392,41 @@ The arena grows by \CodegenMnistCnnNofuseArenaPct\% and
 Accuracy drops by \CodegenMnistCnnNofuseAccDrop\ and \CodegenCifarMobilenetNofuseAccDrop\,pp
 from the extra rounding; the unfused models remain bit-exact against the simulator.
 
+\subsection{Target-ISA execution under emulation}\label{sec:emu}
+With no board available, we ran the cross-compiled images under QEMU
+(\texttt{results/notes/emulation.md}). The ARMv6-M build ran on QEMU's Cortex-M0 model with the
+Pico's memory sizes; that model faults on any ARMv7-M instruction. The Xtensa build ran as the
+real ESP-IDF application on Espressif's \texttt{esp32s3} machine. In all \EmuRuns\ runs every image
+produced int8 logits byte-identical to the host build: \EmuArmMcugradMnistCnnIdentical\ for
+\texttt{mnist\_cnn} and \EmuArmMcugradCifarMobilenetIdentical\ for \texttt{cifar\_mobilenet} on
+both ISAs, fused and unfused, and likewise for TFLM with reference kernels. The 64-bit
+requantization path, including the \texttt{libgcc} helpers it needs on the Cortex-M0, is
+therefore exact on both targets.
+
+Emulation also gives a deterministic work count. On ARMv6-M we count exactly retired
+instructions with a TCG plugin checked on a known loop. On Xtensa we use the cycle counter under
+\texttt{-icount}, calibrated at 25 instructions per tick, which includes about 0.02\% of timer
+interrupt work. Per inference, mcugrad retires \EmuArmMcugradMnistCnnMInstr\,M and
+\EmuArmMcugradCifarMobilenetMInstr\,M instructions on ARMv6-M against \EmuArmTflmMnistCnnMInstr\,M
+and \EmuArmTflmCifarMobilenetMInstr\,M for TFLM with reference kernels
+(\EmuArmRatioMnistCnn$\times$ and \EmuArmRatioCifarMobilenet$\times$ fewer). On Xtensa the
+counts are \EmuXtMcugradMnistCnnMInstr\ and \EmuXtMcugradCifarMobilenetMInstr\,M against
+\EmuXtTflmMnistCnnMInstr\ and \EmuXtTflmCifarMobilenetMInstr\,M (\EmuXtRatioMnistCnn$\times$ and
+\EmuXtRatioCifarMobilenet$\times$); we have not yet explained why the Xtensa ratio is larger.
+Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
+\EmuArmNofuseRatioCifarMobilenet$\times$ the instructions on ARMv6-M, and
+\EmuXtNofuseRatioMnistCnn$\times$ and \EmuXtNofuseRatioCifarMobilenet$\times$ on Xtensa.
+These are instruction counts, not latency. QEMU models no flash wait states, XIP cache or
+pipeline, so CPI can differ between runtimes, and counts are not comparable across ISAs (the
+Xtensa application is built at \texttt{-O2}, the ARM image at \texttt{-O3}). The Cortex-M0
+model is also not an RP2040: it links \texttt{libgcc} instead of pico-sdk's hardware-divider
+and ROM wrappers. The comparison is against TFLM's portable kernels only, so it isolates
+interpreter and kernel-structure overhead from vendor SIMD. CMSIS-NN and ESP-NN latency still
+needs a board.
+
 \section{Limitations and Threats to Validity}
-Every latency, cycle-count, on-device accuracy and stack cell awaits a board; the flash and
+Every latency, cycle-count, on-device accuracy and stack cell awaits a board (emulated
+instruction counts, Sec.~\ref{sec:emu}, are not a substitute); the flash and
 flashing procedure is in \texttt{results/MILESTONE\_7.md} and \texttt{MILESTONE\_8.md}. The
 kernels are scalar C, so against CMSIS-NN or ESP-NN TFLM builds a latency gap would mix kernel
 quality with interpreter overhead; the reference-kernel TFLM builds exist to separate them.

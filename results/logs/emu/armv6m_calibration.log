@@ -1,0 +1,2 @@
+# /opt/homebrew/bin/qemu-system-arm -M microbit -global nrf51-soc.flash-size=0x200000 -global nrf51-soc.sram-size=0x42000
+EMU_CALIB n1=1000 d1=2007 n2=1000000 d2=2000007 d2_repeat=2000007 diff=1998000 expected=1998000 harness_overhead=6 ok=1

@@ -454,6 +454,7 @@ def main_extra() -> None:
                    "OnnxTwoc": [r for r in dev if r["runtime"] == "onnx2c"]})
     codegen_numbers()
     scale_rounding(read("scale_rounding.csv"), read("quant.csv"))
+    emulated_numbers(read("emulated.csv"))
 
 
 def scale_rounding(sr: list[dict[str, str]] | None, q: list[dict[str, str]] | None) -> None:
@@ -502,6 +503,36 @@ def scale_rounding(sr: list[dict[str, str]] | None, q: list[dict[str, str]] | No
     with (TABLES / "numbers.tex").open("a") as f:
         f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
     print(f"appended {len(m)} scale-rounding / CI macros")
+
+
+def emulated_numbers(e: list[dict[str, str]] | None) -> None:
+    """Emu* macros from results/emulated.csv (QEMU retired instructions, NOT latency)."""
+    m: dict[str, str] = {}
+    isa = {"armv6m": "Arm", "xtensa-lx7": "Xt"}
+    got: dict[tuple[str, str, str], float] = {}
+    for r in e or []:
+        a, rt, model = isa.get(r["isa"]), camel(r["runtime"]), r["model"]
+        if not a or not r["instr_median"].isdigit():
+            continue
+        got[(a, rt, model)] = float(r["instr_median"])
+        k = f"Emu{a}{rt}{camel(model)}"
+        m[f"{k}MInstr"] = f"{float(r['instr_median']) / 1e6:.1f}"
+        m[f"{k}Identical"] = r["logits_identical_vs_host"].replace("/", " of ")
+    for (a, rt, model), v in got.items():
+        t = got.get((a, "Tflm", model))
+        if rt == "Mcugrad" and t and not model.endswith("_nofuse"):
+            m[f"Emu{a}Ratio{camel(model)}"] = f"{t / v:.2f}"
+        f = got.get((a, "Mcugrad", model.removesuffix("_nofuse")))
+        if rt == "Mcugrad" and model.endswith("_nofuse") and f:
+            m[f"Emu{a}NofuseRatio{camel(model.removesuffix('_nofuse'))}"] = f"{v / f:.2f}"
+    ratios = [float(v) for k, v in m.items() if "Ratio" in k and "Nofuse" not in k]
+    if ratios:
+        m["EmuRatioMin"], m["EmuRatioMax"] = f"{min(ratios):.1f}", f"{max(ratios):.1f}"
+        m["EmuRuns"] = str(len(e or []))
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    with (TABLES / "numbers.tex").open("a") as f:
+        f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
+    print(f"appended {len(m)} emulation macros")
 
 
 if __name__ == "__main__":
