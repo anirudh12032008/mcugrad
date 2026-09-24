@@ -384,6 +384,79 @@ custom 3 MB `factory` partition (`results/notes/esp32s3_build.md`) lets that bui
 `rp2040` `static_ram_bytes`/`flash_bytes` cells are real; only the timing/accuracy/arena cells
 on every row wait on a board.
 
+### TFLM with reference kernels (`runtime=tflm_ref`, build only — no board)
+
+Reviewer request: a TFLM build whose int8 kernels are TFLM's portable reference C rather than
+the vendor-optimized ones, so the on-device latency can split interpreter overhead from kernel
+quality (`tflm_ref` vs `mcugrad`: same scalar-C class of kernels; `tflm` vs `tflm_ref`: kernel
+quality alone). Both projects take `-DTFLM_KERNELS=reference` (default `optimized`, i.e. the
+`runtime=tflm` rows above are unchanged):
+
+* **RP2040** (`firmware/tflm/rp2040/CMakeLists.txt`): every `kernels/cmsis_nn/*.cpp` is dropped
+  from `pico-tflmicro`, and upstream `kernels/{conv,depthwise_conv,fully_connected,pooling}.cc`
+  are fetched at tflite-micro `87d5152` (SHA-256 pinned), the head pico-tflmicro `dfea53b`
+  synced from — its `*_common.cpp`/`.h` for those ops are byte-identical to that commit's modulo
+  the sync's `CMSIS_NN`->`ARDUINO` rewrite. `arm-none-eabi-nm` on both ELFs: **0** `arm_*`
+  symbols (the optimized `mnist_cnn` ELF has 37); the map shows `Register_CONV_2D` etc. resolved
+  from `conv.cc.o`, not `cmsis_nn/conv.cpp.o`.
+* **ESP32-S3** (`firmware/tflm/esp32s3/CMakeLists.txt`): esp-nn's Kconfig `CONFIG_NN_ANSI_C` was
+  not used — it only swaps esp-nn's assembly for esp-nn's own C (`esp_nn_*_ansi`), still behind
+  the component's `kernels/esp_nn/*.cc` glue. Instead the project drops those glue files and
+  restores the upstream `kernels/{add,conv,depthwise_conv,fully_connected,mul,pooling,softmax}.cc`
+  the component ships but removes, plus `-UESP_NN`. `xtensa-esp32s3-elf-nm`: **0** `esp_nn*`
+  symbols (optimized `mnist_cnn`: 34). `sdkconfig` is untouched.
+
+Static sizes (`size -A` -> `results/sizes/tflm_ref/<board>_<model>.size`, collected by
+`bench/collect_static.py`):
+
+| board | model | flash `tflm` | flash `tflm_ref` | Δ | static RAM `tflm` | static RAM `tflm_ref` | flash `mcugrad` | static RAM `mcugrad` |
+|---|---|---|---|---|---|---|---|---|
+| rp2040 | mnist_cnn | 961368 | 937504 | −23864 | 66536 | 66468 | 837952 | 23880 |
+| rp2040 | cifar_mobilenet | 1456800 | 1420456 | −36344 | 112296 | 112228 | 1325640 | 31720 |
+| esp32s3 | mnist_cnn | 1079351 | 1063747 | −15604 | 69924 | 69852 | 989187 | 29956 |
+| esp32s3 | cifar_mobilenet | 1597003 | 1561955 | −35048 | 115708 | 115612 | 1471427 | 37796 |
+
+The reference kernels are smaller than CMSIS-NN / ESP-NN; static RAM barely moves (it is the
+tensor arena). Latency, accuracy, stack and arena_bytes are `PENDING DEVICE`.
+
+On-device procedure — identical to the one below except for the flag, the build dir and the
+`tflm_ref` log directory:
+
+```
+# --- RP2040 ------------------------------------------------------------------
+export PATH="$HOME/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi/bin:$PATH"
+M=mnist_cnn                                      # or cifar_mobilenet
+cmake -S firmware/tflm/rp2040 -B firmware/tflm/rp2040/build-$M-ref \
+      -DPICO_SDK_PATH=$HOME/pico-sdk -DPICO_TFLMICRO_PATH=$HOME/pico-tflmicro \
+      -DMCUGRAD_TFLM_MODEL=$M -DTFLM_KERNELS=reference \
+      -Dpicotool_DIR=/opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
+cmake --build firmware/tflm/rp2040/build-$M-ref --target mcugrad_tflm_bench -j
+arm-none-eabi-nm firmware/tflm/rp2040/build-$M-ref/mcugrad_tflm_bench.elf | grep -c ' arm_'   # must be 0
+mkdir -p results/sizes/tflm_ref results/logs/device/tflm_ref
+arm-none-eabi-size -A firmware/tflm/rp2040/build-$M-ref/mcugrad_tflm_bench.elf \
+      > results/sizes/tflm_ref/rp2040_$M.size
+cp firmware/tflm/rp2040/build-$M-ref/mcugrad_tflm_bench.uf2 /Volumes/RPI-RP2/   # hold BOOTSEL
+python3 -m serial.tools.miniterm /dev/tty.usbmodem* 115200 \
+      | tee results/logs/device/tflm_ref/rp2040_$M.log
+python3 bench/collect_static.py
+
+# --- ESP32-S3 ----------------------------------------------------------------
+. ~/esp/esp-idf/export.sh
+cd firmware/tflm/esp32s3
+M=mnist_cnn; B=build-$M-ref
+idf.py -B $B -DSDKCONFIG=$B/sdkconfig -DMCUGRAD_TFLM_MODEL=$M -DTFLM_KERNELS=reference set-target esp32s3
+idf.py -B $B -DSDKCONFIG=$B/sdkconfig -DMCUGRAD_TFLM_MODEL=$M -DTFLM_KERNELS=reference build
+xtensa-esp32s3-elf-nm $B/mcugrad_tflm_bench.elf | grep -c esp_nn                 # must be 0
+xtensa-esp32s3-elf-size -A $B/mcugrad_tflm_bench.elf > ../../../results/sizes/tflm_ref/esp32s3_$M.size
+idf.py -B $B -p /dev/tty.usbmodem* flash
+idf.py -B $B -p /dev/tty.usbmodem* monitor | tee ../../../results/logs/device/tflm_ref/esp32s3_$M.log
+cd ../../.. && python3 bench/collect_static.py
+```
+
+The RP2040 configure step downloads the four kernel files from `raw.githubusercontent.com`
+(hash-checked). A build dir configured without `-DTFLM_KERNELS` stays `optimized`; the flag is
+cached, so use a separate `-ref` build dir rather than toggling one.
+
 ### Exact on-device procedure
 
 ```

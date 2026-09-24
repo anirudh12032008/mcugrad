@@ -105,7 +105,7 @@ def test_static_cells_match_the_committed_size_files():
     with (ROOT / "results" / "device.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
     assert rows
-    assert {r["runtime"] for r in rows} == {"mcugrad", "tflm"}
+    assert {r["runtime"] for r in rows} == {"mcugrad", "tflm", "tflm_ref", "onnx2c"}
     covered: dict[Path, set[str]] = {}
     for r in rows:
         sizes = ROOT / "results" / "sizes" / ("" if r["runtime"] == "mcugrad" else r["runtime"])

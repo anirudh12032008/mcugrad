@@ -7,6 +7,10 @@ Both runtimes land in the one file, told apart by the `runtime` column (results/
                                                         results/logs/device/<board>_<model>.log
     runtime=tflm      firmware/tflm/models/<model>.tflite  results/sizes/tflm/<board>_<model>.size
                                                         results/logs/device/tflm/<board>_<model>.log
+    runtime=tflm_ref  same .tflite, TFLM reference     results/sizes/tflm_ref/<board>_<model>.size
+                      kernels (TFLM_KERNELS=reference) results/logs/device/tflm_ref/<board>_<model>.log
+    runtime=onnx2c    firmware/onnx2c/models/<model>/      results/sizes/onnx2c/<board>_<model>.size
+                                                        results/logs/device/onnx2c/<board>_<model>.log
 
 A `firmware/generated/<model>_nofuse/` directory is the same model emitted with
 `ir.passes.fuse` removed: it becomes a `model=<model>, fusion=off` row, and its evidence files
@@ -126,14 +130,19 @@ def arena_bytes(model_dir: Path) -> str:
 
 
 def row(board: str, name: str, results: Path, generated: Path, runtime: str = "mcugrad") -> dict[str, str]:
-    """`name` is the firmware/generated/ subdirectory (or the .tflite stem for tflm)."""
+    """`name` is the firmware/generated/ subdirectory (or the .tflite stem for tflm). For onnx2c
+    it is the firmware/onnx2c/models/ subdirectory and `generated` is firmware/onnx2c/models."""
     sub = "" if runtime == "mcugrad" else runtime      # tflm inputs live one level down
     model, fusion = split_fusion(name) if runtime == "mcugrad" else (name, "on")
     r = dict.fromkeys(COLS, PENDING)
-    r.update(board=board, runtime=runtime, model=model, quant="int8", fusion=fusion, planner="on")
-    # mcugrad's arena is a #define in the generated header; TFLM's is only knowable at run time
+    # onnx2c compiles the same int8 graph as QDQ: int8 weights and activations, float32
+    # arithmetic between Quantize/DequantizeLinear (bench/export_onnx.py)
+    r.update(board=board, runtime=runtime, model=model,
+             quant="int8_qdq" if runtime == "onnx2c" else "int8", fusion=fusion, planner="on")
+    # mcugrad's arena is a #define in the generated header, onnx2c's (the sum of its static
+    # tensor unions) likewise in its model.h shim; TFLM's is only knowable at run time
     # (interpreter.arena_used_bytes()), so its cell stays PENDING until a board has run.
-    if runtime == "mcugrad":
+    if runtime in ("mcugrad", "onnx2c"):
         r["arena_bytes"] = arena_bytes(generated / name)
     size_file = results / "sizes" / sub / f"{size_stem(r)}.size"
     if size_file.exists():
@@ -159,8 +168,11 @@ def main() -> None:
                     help="codegen output; one row pair per subdir with a model.h "
                          "(default: %(default)s)")
     ap.add_argument("--tflm-models", type=Path, default=ROOT / "firmware" / "tflm" / "models",
-                    help="bench/export_tflite.py output; one runtime=tflm row pair per .tflite "
+                    help="bench/export_tflite.py output; one runtime=tflm and one tflm_ref row pair per .tflite "
                          "(default: %(default)s)")
+    ap.add_argument("--onnx2c-models", type=Path, default=ROOT / "firmware" / "onnx2c" / "models",
+                    help="bench/export_onnx.py output; one runtime=onnx2c row pair per subdir "
+                         "with a model.h (default: %(default)s)")
     ap.add_argument("--out", type=Path, help="CSV to write (default: <results>/device.csv)")
     ap.add_argument("--selftest", action="store_true", help="check the section classifier and exit")
     a = ap.parse_args()
@@ -170,7 +182,11 @@ def main() -> None:
     models = sorted(p.name for p in a.generated.iterdir() if (p / "model.h").exists())
     tflm_models = sorted(p.stem for p in a.tflm_models.glob("*.tflite")) if a.tflm_models.is_dir() else []
     rows = [row(b, m, a.results, a.generated) for b in BOARDS for m in models]
-    rows += [row(b, m, a.results, a.generated, "tflm") for b in BOARDS for m in tflm_models]
+    rows += [row(b, m, a.results, a.generated, rt)
+             for rt in ("tflm", "tflm_ref") for b in BOARDS for m in tflm_models]
+    onnx2c_models = sorted(p.name for p in a.onnx2c_models.iterdir()
+                           if (p / "model.h").exists()) if a.onnx2c_models.is_dir() else []
+    rows += [row(b, m, a.results, a.onnx2c_models, "onnx2c") for b in BOARDS for m in onnx2c_models]
     out = a.out or a.results / "device.csv"
     lines = [",".join(COLS)] + [",".join(r[c] for c in COLS) for r in rows]
     out.write_text("\n".join(lines) + "\n")

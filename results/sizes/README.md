@@ -9,6 +9,8 @@ are provenance for `results/MILESTONE_7.md` / `MILESTONE_8.md`.
 <board>_<model>.size            mcugrad firmware   -> bench/collect_static.py
 <board>_<model>_nofuse.size     same, fusion off   -> row model=<model>, fusion=off
 tflm/<board>_<model>.size       TFLM baseline      -> bench/collect_static.py (runtime=tflm)
+onnx2c/<board>_<model>.size     onnx2c baseline    -> bench/collect_static.py (runtime=onnx2c;
+                                                   results/notes/onnx2c_baseline.md)
 ```
 
 `<model>_nofuse` is the link of `firmware/generated/<model>_nofuse/`, the same checkpoint

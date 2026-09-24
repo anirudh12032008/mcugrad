@@ -126,7 +126,9 @@ def _testset_n(name: str) -> int:
     return int(m.group(1))
 
 
-def build(name: str, dataset: str, layout: str, weights: str, calib: int) -> dict:
+def quantized_graph(dataset: str, layout: str, weights: str, calib: int):
+    """The bench/bench_codegen.py int8 graph: load .mcg -> trace -> optimize -> calibrate ->
+    quantize(per_channel=True). Shared with bench/export_onnx.py."""
     load = mnist if dataset == "mnist" else cifar10
     tr_images, tr_labels = load(split="train")
     te_images, te_labels = load(split="test")
@@ -143,7 +145,12 @@ def build(name: str, dataset: str, layout: str, weights: str, calib: int) -> dic
         {in_name: (x, s)}
         for x, s, _ in to_float_batches(tr_images[:calib], tr_labels[:calib], 64, layout, norm)
     )
-    gq = quantize(g, collect_ranges(g, calib_batches, calib), per_channel=True)
+    return quantize(g, collect_ranges(g, calib_batches, calib), per_channel=True)
+
+
+def build(name: str, dataset: str, layout: str, weights: str, calib: int) -> dict:
+    gq = quantized_graph(dataset, layout, weights, calib)
+    in_name = gq.inputs[0]
     os.makedirs(OUT, exist_ok=True)
     blob = export_int8(to_export_graph(gq), os.path.join(OUT, f"{name}.tflite"))
     m = inspect(blob)

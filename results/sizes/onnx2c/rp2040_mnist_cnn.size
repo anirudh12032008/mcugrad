@@ -1,0 +1,30 @@
+firmware/onnx2c/rp2040/build-mnist_cnn/mcugrad_onnx2c_bench.elf  :
+section                  size        addr
+.boot2                    256   268435456
+.text                   41780   268435712
+.rodata                796560   268477496
+.binary_info               44   269274056
+.ram_vector_table         192   536870912
+.uninitialized_data         0   536871104
+.data                    3944   536871104
+.tdata                      0   536875048
+.tbss                       0   536875048
+.bss                    93504   536875048
+.heap                    2048   536968552
+.scratch_x                  0   537133056
+.scratch_y                  0   537137152
+.stack_dummy             4096   537137152
+.ARM.attributes            40           0
+.comment                   70           0
+.debug_info            239707           0
+.debug_abbrev           39224           0
+.debug_loclists        137123           0
+.debug_aranges           6392           0
+.debug_rnglists         23829           0
+.debug_line            182650           0
+.debug_str              38582           0
+.debug_frame            13596           0
+.debug_line_str           835           0
+Total                 1624472
+
+

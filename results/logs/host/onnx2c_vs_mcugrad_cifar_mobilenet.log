@@ -1,0 +1,1 @@
+model=cifar_mobilenet n=400 argmax_agree=395/400 identical_images=1/400 differing_elements=1951/4000 max_abs_diff=3 mcugrad_correct=333 onnx2c_correct=334

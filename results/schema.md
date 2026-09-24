@@ -59,16 +59,16 @@ One row per measured configuration. `n` inferences per measurement; medians repo
 | column | type | meaning |
 |---|---|---|
 | board | str | `rp2040` / `esp32s3` |
-| runtime | `mcugrad` / `tflm` | |
+| runtime | `mcugrad` / `tflm` / `tflm_ref` | `tflm` links the vendor-optimized int8 kernels (CMSIS-NN on RP2040, ESP-NN on ESP32-S3); `tflm_ref` is the same `.tflite` and interpreter built with `-DTFLM_KERNELS=reference` (TFLM's portable reference kernels). `onnx2c` is the same int8 graph exported as ONNX QDQ (`bench/export_onnx.py`) and compiled to C by onnx2c (`firmware/onnx2c/`, `results/notes/onnx2c_baseline.md`). Each runtime's evidence files live in its own subdirectory: `results/sizes/<runtime>/`, `results/logs/device/<runtime>/` (none for `mcugrad`) |
 | model | str | |
-| quant | str | `int8` / `fp32` |
+| quant | str | `int8` / `fp32` / `int8_qdq` (onnx2c: int8 weights, biases and activations with mcugrad's scales and zero points, float32 arithmetic between Quantize/DequantizeLinear) |
 | fusion | `on` / `off` | conv+bn+relu fusion pass. `off` rows come from `firmware/generated/<model>_nofuse/`; their evidence files keep that directory name (`results/sizes/<board>_<model>_nofuse.size`, `results/logs/device/<board>_<model>_nofuse.log`), while the `model` column stays the bare model id -- `bench/collect_static.size_stem()` is the mapping |
 | planner | `on` / `off` | memory planner (off = one buffer per tensor) |
 | n | int | inferences timed |
 | acc | float | on-device accuracy over the timed set, fraction |
 | cycles_median | int | median over `BENCH_RUNS` (default 5) passes of the test set of each pass's per-image median cycle count (DWT / ccount); per-pass values are in the UART key `cycles_run_medians` |
 | us_median | float | same reduction in microseconds per inference (`us_run_medians`) |
-| arena_bytes | int | tensor arena size |
+| arena_bytes | int | tensor arena size (onnx2c: sum of its static tensor unions, `MODEL_ARENA_BYTES` in `firmware/onnx2c/models/<model>/model.h`, already inside `static_ram_bytes`) |
 | static_ram_bytes | int | live RAM the link fixes: `.data + .bss` plus the small RAM sections beside them (RP2040: `.ram_vector_table`; ESP32-S3: `.dram0.data + .dram0.bss + .noinit`). Equals what the board prints from its linker symbols. Not counted: heap, stack reservations, ESP32 IRAM code |
 | flash_bytes | int | image in flash: `.text + .rodata` plus the flash copy of `.data` and the boot/metadata sections (RP2040: `.boot2`, `.binary_info`; ESP32-S3: `.iram0.*`, `.flash.*`, `.rtc.*` text). Equals `idf.py size` "Total image size" on ESP32-S3. Section sets: `bench/collect_static.py`, `results/sizes/README.md` |
 | stack_bytes | int | high-water mark (stack painting) |
@@ -123,3 +123,23 @@ test images.
 | max_rel_err | float | max over elements of \|interp - eager\| / \|eager\| |
 | argmax_agree | int | images whose interp argmax equals the eager argmax |
 | n_images | int | images compared |
+
+## scale_rounding.csv
+
+Written by `bench/bench_scale_rounding.py`. One row per (checkpoint, fusion): the same graph and
+calibration ranges quantized with float64 scales (legacy) and with float32-rounded scales (shipped,
+TFLM-identical), both run through the bit-exact simulator (C kernels).
+
+| column | meaning |
+|---|---|
+| label | checkpoint stem (`results/weights/<label>.mcg`) or `<arch>-randinit-s<seed>`; `-nofuse` suffix when fusion is off |
+| model, trained, seed, fusion | architecture, 1 if trained weights, seed, `on`/`off` |
+| n_images | test images evaluated (full test set for trained, first 1000 for randinit) |
+| n_mults, mults_diff | requantization (multiplier, shift) pairs in the graph, and how many differ |
+| max_rel_mult_diff | largest relative difference between a differing pair's real multipliers |
+| weights_diff, bias_diff, zp_diff | differing int8 weights, int32 biases, zero points (expected 0) |
+| images_logit_diff, logits_diff, max_abs_logit_diff | images with any differing int8 logit; differing logits; largest |diff| in LSB |
+| argmax_flips | images whose predicted class differs |
+| acc_f64, acc_f32 | accuracy of each variant |
+| act_n, acts_total, acts_diff | on the first act_n images: every int8 activation (all node outputs) and how many differ |
+| first_div_elems | summed over those images: differing elements at the first node where the runs diverge |

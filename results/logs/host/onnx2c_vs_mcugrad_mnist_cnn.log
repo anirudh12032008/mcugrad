@@ -1,0 +1,1 @@
+model=mnist_cnn n=1000 argmax_agree=1000/1000 identical_images=873/1000 differing_elements=144/10000 max_abs_diff=1 mcugrad_correct=982 onnx2c_correct=982
