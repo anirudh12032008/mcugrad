@@ -1,4 +1,4 @@
-# qemu-system-arm 11.1.1 -M microbit -global nrf51-soc.flash-size=0x200000 -global nrf51-soc.sram-size=0x42000 plugin insn_count; arm-none-eabi-gcc (Arm GNU Toolchain 15.3.Rel1 (Build arm-15.149)) 15.3.1 20260627; wall 23.2 s
+# qemu-system-arm 11.1.1 -M microbit -global nrf51-soc.flash-size=0x200000 -global nrf51-soc.sram-size=0x42000 plugin insn_count; arm-none-eabi-gcc (Arm GNU Toolchain 15.3.Rel1 (Build arm-15.149)) 15.3.1 20260627; wall 25.2 s
 MCUGRAD_BEGIN
 MCUGRAD_RESULT board=qemu-armv6m
 MCUGRAD_RESULT model=mnist_cnn_nofuse
@@ -1008,11 +1008,11 @@ MCUGRAD_RESULT runs=1
 MCUGRAD_RESULT n_images=1000
 MCUGRAD_RESULT correct=981
 MCUGRAD_RESULT accuracy=0.9810
-MCUGRAD_RESULT cycles_min=6242089
-MCUGRAD_RESULT cycles_mean=6242783
-MCUGRAD_RESULT cycles_max=6243368
-MCUGRAD_RESULT cycles_run_medians=6242806
-MCUGRAD_RESULT cycles_median=6242806
+MCUGRAD_RESULT cycles_min=6213849
+MCUGRAD_RESULT cycles_mean=6214695
+MCUGRAD_RESULT cycles_max=6215476
+MCUGRAD_RESULT cycles_run_medians=6214705
+MCUGRAD_RESULT cycles_median=6214705
 MCUGRAD_RESULT us_min=0
 MCUGRAD_RESULT us_mean=0
 MCUGRAD_RESULT us_max=0
@@ -1021,5 +1021,5 @@ MCUGRAD_RESULT us_median=0
 MCUGRAD_RESULT arena_bytes=12544
 MCUGRAD_RESULT stack_high_water_bytes=560
 MCUGRAD_RESULT static_ram_bytes=20932
-MCUGRAD_RESULT flash_bytes=807656
+MCUGRAD_RESULT flash_bytes=807900
 MCUGRAD_DONE

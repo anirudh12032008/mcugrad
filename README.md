@@ -65,9 +65,9 @@ link for the schema and how it was produced.
 
   | board | runtime | flash_bytes | static_ram_bytes |
   |---|---|---|---|
-  | rp2040 | mcugrad | 837,952 | 23,880 |
+  | rp2040 | mcugrad | 838,112 | 23,880 |
   | rp2040 | tflm | 961,368 | 66,536 |
-  | esp32s3 | mcugrad | 989,187 | 29,956 |
+  | esp32s3 | mcugrad | 989,967 | 29,956 |
   | esp32s3 | tflm | 1,079,351 | 69,924 |
 
 ## Quick start

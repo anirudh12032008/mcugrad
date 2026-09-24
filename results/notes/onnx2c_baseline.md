@@ -166,16 +166,16 @@ them.
 
 | board | model | runtime | flash | model-only flash | static RAM | source |
 |---|---|---|---|---|---|---|
-| rp2040 | mnist_cnn | mcugrad | 837,952 | 52,952 | 23,880 | `results/sizes/rp2040_mnist_cnn.size` |
+| rp2040 | mnist_cnn | mcugrad | 838,112 | 53,112 | 23,880 | `results/sizes/rp2040_mnist_cnn.size` |
 | rp2040 | mnist_cnn | **onnx2c** | 842,584 | **57,584** | **97,640** | `results/sizes/onnx2c/rp2040_mnist_cnn.size` |
 | rp2040 | mnist_cnn | tflm | 961,368 | 176,368 | 66,536 | `results/sizes/tflm/rp2040_mnist_cnn.size` |
-| rp2040 | cifar_mobilenet | mcugrad | 1,325,640 | 96,440 | 31,720 | `results/sizes/rp2040_cifar_mobilenet.size` |
+| rp2040 | cifar_mobilenet | mcugrad | 1,333,456 | 104,256 | 31,720 | `results/sizes/rp2040_cifar_mobilenet.size` |
 | rp2040 | cifar_mobilenet | **onnx2c** | 1,334,824 | **105,624** | **208,360** | `results/sizes/onnx2c/rp2040_cifar_mobilenet.size` |
 | rp2040 | cifar_mobilenet | tflm | 1,456,800 | 227,600 | 112,296 | `results/sizes/tflm/rp2040_cifar_mobilenet.size` |
-| esp32s3 | mnist_cnn | mcugrad | 989,187 | 204,187 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
+| esp32s3 | mnist_cnn | mcugrad | 989,967 | 204,967 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
 | esp32s3 | mnist_cnn | **onnx2c** | 989,967 | **204,967** | **103,708** | `results/sizes/onnx2c/esp32s3_mnist_cnn.size` |
 | esp32s3 | mnist_cnn | tflm | 1,079,351 | 294,351 | 69,924 | `results/sizes/tflm/esp32s3_mnist_cnn.size` |
-| esp32s3 | cifar_mobilenet | mcugrad | 1,471,427 | 242,227 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
+| esp32s3 | cifar_mobilenet | mcugrad | 1,473,239 | 244,039 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
 | esp32s3 | cifar_mobilenet | **onnx2c** | 1,477,351 | **248,151** | **214,428** | `results/sizes/onnx2c/esp32s3_cifar_mobilenet.size` |
 | esp32s3 | cifar_mobilenet | tflm | 1,597,003 | 367,803 | 115,708 | `results/sizes/tflm/esp32s3_cifar_mobilenet.size` |
 
@@ -184,11 +184,14 @@ The ESP32-S3 `flash` values equal `idf.py size` "Total image size" to the byte (
 
 What the numbers say:
 
-- **Flash: onnx2c ≈ mcugrad.** Model-only, onnx2c is +4.6 KB (mnist) and +9.2 KB (cifar) on
-  RP2040, and +0.8 KB / +5.9 KB on ESP32-S3. Both keep int8 weights in `.rodata` and emit
+- **Flash: onnx2c ≈ mcugrad.** Model-only, onnx2c is +4.5 KB (mnist) and +1.4 KB (cifar) on
+  RP2040, and +0.0 KB / +4.1 KB on ESP32-S3 (the two ESP32-S3 `mnist_cnn` images are both
+  989,967 B: `.flash.text` pads to the same 85,480 B, `.dram0.bss` differs). Against the
+  mcugrad sizes from before the int8 kernel optimisation (its larger, faster conv kernels,
+  `results/MILESTONE_6.md`) these were +4.6 / +9.2 KB and +0.8 / +5.9 KB. Both keep int8 weights in `.rodata` and emit
   straight-line per-layer loops. onnx2c's code is larger: it fully specialises every node's
   loops, the source is 939 KB for cifar, and it carries libm `roundf` plus soft-float division
-  on RP2040. Both are far below TFLM's interpreter (+118 to +131 KB).
+  on RP2040. Both are far below TFLM's interpreter (+118 to +124 KB on RP2040).
 - **Static RAM: onnx2c is 3.3× to 6.6× mcugrad**, and above TFLM too. That comes from the form,
   not the planner: f32 intermediates are 4× the int8 bytes, and the weights are dequantized into
   f32 RAM buffers before each layer. onnx2c's `unionize` reuse is greedy by first free slot, but

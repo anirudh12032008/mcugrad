@@ -1,13 +1,13 @@
-# idf.py qemu (9.2.2 (esp_develop_9.2.2_20260417)) -M esp32s3 -icount shift=0; xtensa-esp-elf-gcc (crosstool-NG esp-14.2.0_20260121) 14.2.0; wall 116.3 s
+# idf.py qemu (9.2.2 (esp_develop_9.2.2_20260417)) -M esp32s3 -icount shift=0; xtensa-esp-elf-gcc (crosstool-NG esp-14.2.0_20260121) 14.2.0; wall 81.4 s
 Adding "qemu"'s dependency "all" to list of commands with default set of options.
 Executing action: all (aliases: build)
-Running make in directory /Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet
+Running make in directory /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet
 Executing "make -j 12 all"...
 [  0%] Built target partition_table_bin
-[  0%] Built target custom_bundle
 [  0%] Built target sections.ld.in
-[  0%] Built target memory.ld
+[  0%] Built target custom_bundle
 [  0%] Built target _project_elf_src
+[  0%] Built target memory.ld
 [  1%] Performing build step for 'bootloader'
 [  1%] Built target __idf_esp_https_ota
 [  2%] Built target __idf_esp_http_server
@@ -15,47 +15,47 @@ Executing "make -j 12 all"...
 [  9%] Built target __idf_log
 [  2%] Built target __idf_esp_http_client
 [ 19%] Built target __idf_esp_rom
-[  2%] Built target __idf_tcp_transport
 [ 21%] Built target __idf_esp_common
-[  3%] Built target __idf_esp_adc
+[  2%] Built target __idf_tcp_transport
 [ 30%] Built target __idf_esp_hw_support
-[  3%] Built target __idf_esp-tls
+[  3%] Built target __idf_esp_adc
 [ 32%] Built target __idf_esp_system
-[  3%] Built target __idf_http_parser
 [ 40%] Built target __idf_efuse
-[  5%] Built target __idf_driver
+[  3%] Built target __idf_esp-tls
+[  3%] Built target __idf_http_parser
 [ 59%] Built target __idf_bootloader_support
-[  5%] Built target __idf_esp_driver_twai
+[  5%] Built target __idf_driver
 [ 60%] Built target __idf_esp_bootloader_format
-[  6%] Built target __idf_esp_driver_ledc
+[  5%] Built target __idf_esp_driver_twai
 [ 62%] Built target __idf_spi_flash
-[  7%] Built target __idf_esp_driver_i2c
+[  6%] Built target __idf_esp_driver_ledc
 [ 68%] Built target __idf_hal
-[  8%] Built target __idf_esp_driver_sdm
+[  7%] Built target __idf_esp_driver_i2c
 [ 69%] Built target __idf_micro-ecc
-[  8%] Built target __idf_esp_driver_tsens
+[  8%] Built target __idf_esp_driver_sdm
 [ 92%] Built target __idf_soc
+[  8%] Built target __idf_esp_driver_tsens
 [ 94%] Built target __idf_xtensa
 [  8%] Built target __idf_esp_driver_rmt
 [ 96%] Built target __idf_main
-[  8%] Built target __idf_esp_driver_sdspi
-[  8%] Built target __idf_esp_driver_sdmmc
 [ 98%] Built target bootloader.elf
-[  8%] Built target __idf_sdmmc
+[  8%] Built target __idf_esp_driver_sdspi
 [100%] Built target gen_project_binary
-[  8%] Built target __idf_esp_driver_i2s
-[  8%] Built target __idf_esp_driver_mcpwm
-[  9%] Built target __idf_esp_driver_pcnt
-[ 10%] Built target __idf_esp_gdbstub
+[  8%] Built target __idf_esp_driver_sdmmc
+[  8%] Built target __idf_sdmmc
 Bootloader binary size 0x5160 bytes. 0x2ea0 bytes (36%) free.
-[ 11%] Built target __idf_esp_driver_spi
-[ 12%] Built target __idf_esp_wifi
+[  8%] Built target __idf_esp_driver_i2s
 [100%] Built target bootloader_check_size
 [100%] Built target app
+[  8%] Built target __idf_esp_driver_mcpwm
+[  8%] No install step for 'bootloader'
+[  8%] Completed 'bootloader'
+[  9%] Built target __idf_esp_driver_pcnt
+[  9%] Built target bootloader
+[ 10%] Built target __idf_esp_gdbstub
+[ 11%] Built target __idf_esp_driver_spi
+[ 12%] Built target __idf_esp_wifi
 [ 12%] Built target __idf_esp_coex
-[ 12%] No install step for 'bootloader'
-[ 12%] Completed 'bootloader'
-[ 12%] Built target bootloader
 [ 20%] Built target __idf_wpa_supplicant
 [ 21%] Built target __idf_esp_netif
 [ 30%] Built target __idf_lwip
@@ -101,44 +101,44 @@ Bootloader binary size 0x5160 bytes. 0x2ea0 bytes (36%) free.
 [ 80%] Built target __idf_esp_driver_gpio
 [ 80%] Built target __idf_xtensa
 [ 80%] Built target __idf_app_trace
-[ 82%] Built target __idf_esp_lcd
+[ 80%] Built target __idf_protobuf-c
+[ 81%] Built target __idf_esp_driver_cam
+[ 82%] Built target __idf_wear_levelling
+[ 82%] Built target __idf_esp_driver_touch_sens
+[ 82%] Built target __idf_esp_hid
 [ 83%] Built target __idf_esp_eth
-[ 83%] Built target __idf_protobuf-c
-[ 84%] Built target __idf_unity
-[ 85%] Built target __idf_wear_levelling
-[ 86%] Built target __idf_esp_driver_cam
-[ 86%] Built target __idf_esp_hid
-[ 86%] Built target __idf_esp_driver_touch_sens
-[ 88%] Built target __idf_console
-[ 89%] Built target __idf_esp_https_server
-[ 90%] Built target __idf_espcoredump
+[ 84%] Built target __idf_esp_https_server
+[ 85%] Built target __idf_unity
+[ 87%] Built target __idf_esp_lcd
+[ 88%] Built target __idf_espcoredump
+[ 90%] Built target __idf_console
 [ 91%] Built target __idf_json
+[ 91%] Built target __idf_nvs_sec_provider
+[ 92%] Built target __idf_rt
+[ 92%] Built target __idf_perfmon
+[ 92%] Built target __idf_mqtt
 [ 93%] Built target __idf_spiffs
 [ 94%] Built target __idf_touch_element
-[ 94%] Built target __idf_rt
 [ 94%] Built target __idf_main
+[ 94%] Built target __idf_usb
 [ 94%] Built target __idf_cmock
-[ 96%] Built target __idf_protocomm
-[ 96%] Built target __idf_usb
-[ 96%] Built target __idf_perfmon
-[ 96%] Built target __idf_mqtt
-[ 96%] Built target __idf_nvs_sec_provider
-[ 97%] Built target __idf_fatfs
+[ 95%] Built target __idf_fatfs
+[ 97%] Built target __idf_protocomm
 [ 97%] Built target __idf_esp_local_ctrl
 [ 98%] Built target __idf_wifi_provisioning
 [ 98%] Built target __ldgen_output_sections.ld
 [100%] Built target mcugrad_bench.elf
 [100%] Built target gen_project_binary
-mcugrad_bench.bin binary size 0x163c30 bytes. Smallest app partition is 0x300000 bytes. 0x19c3d0 bytes (54%) free.
+mcugrad_bench.bin binary size 0x164340 bytes. Smallest app partition is 0x300000 bytes. 0x19bcc0 bytes (54%) free.
 [100%] Built target app_check_size
 [100%] Built target app
-[0;33mGenerating flash image: /Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin[0m
-esptool.py --chip=esp32s3 merge_bin --output=/Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin --fill-flash-size=4MB --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 bootloader/bootloader.bin 0x10000 mcugrad_bench.bin 0x8000 partition_table/partition-table.bin
+[0;33mGenerating flash image: /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin[0m
+esptool.py --chip=esp32s3 merge_bin --output=/Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin --fill-flash-size=4MB --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 bootloader/bootloader.bin 0x10000 mcugrad_bench.bin 0x8000 partition_table/partition-table.bin
 esptool.py v4.12.0
 SHA digest in image updated
-Wrote 0x400000 bytes to file /Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin, ready to flash to offset 0x0
-[0;33mGenerating efuse image: /Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_efuse.bin[0m
-[0;33mRunning qemu (fg): qemu-system-xtensa -M esp32s3 -m 32M -drive file=/Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin,if=mtd,format=raw -drive file=/Users/anirudh/mcugrad/.claude/worktrees/agent-a7d5760a2e4815591/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_efuse.bin,if=none,format=raw,id=efuse -global driver=nvram.esp32s3.efuse,property=drive,value=efuse -global driver=timer.esp32s3.timg,property=wdt_disable,value=true -nic user,model=open_eth -nographic -serial mon:stdio -icount shift=0[0m
+Wrote 0x400000 bytes to file /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin, ready to flash to offset 0x0
+[0;33mGenerating efuse image: /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_efuse.bin[0m
+[0;33mRunning qemu (fg): qemu-system-xtensa -M esp32s3 -m 32M -drive file=/Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_flash.bin,if=mtd,format=raw -drive file=/Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-emu-cifar_mobilenet/qemu_efuse.bin,if=none,format=raw,id=efuse -global driver=nvram.esp32s3.efuse,property=drive,value=efuse -global driver=timer.esp32s3.timg,property=wdt_disable,value=true -nic user,model=open_eth -nographic -serial mon:stdio -icount shift=0[0m
 Adding SPI flash device
 ESP-ROM:esp32s3-20210327
 Build:Mar 27 2021
@@ -150,7 +150,7 @@ load:0x403c8700,len:0xd24
 load:0x403cb700,len:0x2eec
 entry 0x403c8924
 I (39) boot: ESP-IDF v5.5.5 2nd stage bootloader
-I (39) boot: compile time Sep 24 2026 09:30:20
+I (39) boot: compile time Sep 24 2026 10:35:38
 I (39) boot: Multicore bootloader
 I (44) boot: chip revision: v0.3
 I (44) boot: efuse block revision: v0.0
@@ -167,9 +167,9 @@ I (47) boot: End of partition table
 I (48) esp_image: segment 0: paddr=00010020 vaddr=3c020020 size=1412e8h (1315560) map
 I (125) esp_image: segment 1: paddr=00151310 vaddr=3fc91400 size=02db8h ( 11704) load
 I (144) esp_image: segment 2: paddr=001540d0 vaddr=40374000 size=0bf48h ( 48968) load
-I (149) esp_image: segment 3: paddr=00160020 vaddr=42000020 size=12730h ( 75568) map
-I (175) esp_image: segment 4: paddr=00172758 vaddr=4037ff48 size=01488h (  5256) load
-I (193) esp_image: segment 5: paddr=00173be8 vaddr=50000000 size=00020h (    32) load
+I (149) esp_image: segment 3: paddr=00160020 vaddr=42000020 size=12e44h ( 77380) map
+I (175) esp_image: segment 4: paddr=00172e6c vaddr=4037ff48 size=01488h (  5256) load
+I (193) esp_image: segment 5: paddr=001742fc vaddr=50000000 size=00020h (    32) load
 I (198) boot: Loaded app from partition at offset 0x10000
 I (198) boot: Disabling RNG early entropy source...
 W (509) rtcinit: o_code calibration fail
@@ -180,9 +180,9 @@ I (315) cpu_start: Pro cpu start user code
 I (315) cpu_start: cpu freq: 240000000 Hz
 I (315) app_init: Application information:
 I (315) app_init: Project name:     mcugrad_bench
-I (315) app_init: App version:      m8-21-gc7c66f7-dirty
-I (315) app_init: Compile time:     Sep 24 2026 09:31:04
-I (315) app_init: ELF file SHA256:  ea5cd18d1...
+I (315) app_init: App version:      m8-29-g55edff4-dirty
+I (315) app_init: Compile time:     Sep 24 2026 10:36:19
+I (315) app_init: ELF file SHA256:  8fed67e80...
 I (315) app_init: ESP-IDF:          v5.5.5
 I (315) efuse_init: Min chip rev:     v0.0
 I (315) efuse_init: Max chip rev:     v0.99 
@@ -198,7 +198,7 @@ I (315) sleep_gpio: Configure to isolate all GPIO pins in sleep state
 I (315) sleep_gpio: Enable automatic switching of GPIO sleep configuration
 I (323) main_task: Started on CPU0
 I (323) main_task: Calling app_main()
-EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80000
+EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80001
 EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160051
 EMU_CALIB_CCOUNT n=4000000 insns=8000000 ccount=320043
 MCUGRAD_RESULT heap_free_bytes=356856
@@ -611,16 +611,16 @@ MCUGRAD_RESULT runs=1
 MCUGRAD_RESULT n_images=400
 MCUGRAD_RESULT correct=333
 MCUGRAD_RESULT accuracy=0.8325
-MCUGRAD_RESULT cycles_min=1332399
-MCUGRAD_RESULT cycles_mean=1332984
-MCUGRAD_RESULT cycles_max=1333485
-MCUGRAD_RESULT cycles_run_medians=1332992
-MCUGRAD_RESULT cycles_median=1332992
-MCUGRAD_RESULT us_min=33310
-MCUGRAD_RESULT us_mean=33324
-MCUGRAD_RESULT us_max=33337
-MCUGRAD_RESULT us_run_medians=33325
-MCUGRAD_RESULT us_median=33325
+MCUGRAD_RESULT cycles_min=755113
+MCUGRAD_RESULT cycles_mean=755559
+MCUGRAD_RESULT cycles_max=755923
+MCUGRAD_RESULT cycles_run_medians=755568
+MCUGRAD_RESULT cycles_median=755568
+MCUGRAD_RESULT us_min=18877
+MCUGRAD_RESULT us_mean=18888
+MCUGRAD_RESULT us_max=18898
+MCUGRAD_RESULT us_run_medians=18889
+MCUGRAD_RESULT us_median=18889
 MCUGRAD_RESULT arena_bytes=20480
 MCUGRAD_RESULT stack_high_water_bytes=1528
 MCUGRAD_RESULT static_ram_bytes=37648

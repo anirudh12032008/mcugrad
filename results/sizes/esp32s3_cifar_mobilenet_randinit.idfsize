@@ -1,11 +1,11 @@
 Executing action: size
-Running make in directory /Users/anirudh/mcugrad/firmware/esp32s3/build-cifar_mobilenet_randinit
+Running make in directory /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-cifar_mobilenet_randinit
 Executing "make -j 12 all"...
 [  0%] Built target memory.ld
+[  0%] Built target custom_bundle
 [  0%] Built target sections.ld.in
 [  0%] Built target partition_table_bin
 [  0%] Built target _project_elf_src
-[  0%] Built target custom_bundle
 [  1%] Performing build step for 'bootloader'
 [  1%] Built target __idf_esp_https_ota
 [  2%] Built target __idf_esp_http_server
@@ -23,14 +23,14 @@ Executing "make -j 12 all"...
 [ 40%] Built target __idf_efuse
 [  5%] Built target __idf_driver
 [ 59%] Built target __idf_bootloader_support
-[  5%] Built target __idf_esp_driver_twai
 [ 60%] Built target __idf_esp_bootloader_format
-[  6%] Built target __idf_esp_driver_ledc
+[  5%] Built target __idf_esp_driver_twai
 [ 62%] Built target __idf_spi_flash
-[  7%] Built target __idf_esp_driver_i2c
+[  6%] Built target __idf_esp_driver_ledc
 [ 68%] Built target __idf_hal
-[  8%] Built target __idf_esp_driver_sdm
+[  7%] Built target __idf_esp_driver_i2c
 [ 69%] Built target __idf_micro-ecc
+[  8%] Built target __idf_esp_driver_sdm
 [  8%] Built target __idf_esp_driver_tsens
 [ 92%] Built target __idf_soc
 [  8%] Built target __idf_esp_driver_rmt
@@ -44,13 +44,13 @@ Executing "make -j 12 all"...
 [  8%] Built target __idf_esp_driver_i2s
 Bootloader binary size 0x5160 bytes. 0x2ea0 bytes (36%) free.
 [100%] Built target bootloader_check_size
-[  8%] Built target __idf_esp_driver_mcpwm
 [100%] Built target app
+[  8%] Built target __idf_esp_driver_mcpwm
+[  8%] No install step for 'bootloader'
 [  9%] Built target __idf_esp_driver_pcnt
-[  9%] No install step for 'bootloader'
 [  9%] Completed 'bootloader'
+[  9%] Built target bootloader
 [ 10%] Built target __idf_esp_gdbstub
-[ 10%] Built target bootloader
 [ 11%] Built target __idf_esp_driver_spi
 [ 12%] Built target __idf_esp_wifi
 [ 12%] Built target __idf_esp_coex
@@ -99,38 +99,38 @@ Bootloader binary size 0x5160 bytes. 0x2ea0 bytes (36%) free.
 [ 80%] Built target __idf_esp_driver_gpio
 [ 80%] Built target __idf_xtensa
 [ 80%] Built target __idf_protobuf-c
-[ 80%] Built target __idf_app_trace
-[ 80%] Built target __idf_esp_driver_touch_sens
-[ 81%] Built target __idf_esp_driver_cam
+[ 81%] Built target __idf_json
 [ 82%] Built target __idf_esp_eth
-[ 83%] Built target __idf_unity
-[ 83%] Built target __idf_esp_hid
-[ 84%] Built target __idf_esp_https_server
-[ 85%] Built target __idf_wear_levelling
-[ 86%] Built target __idf_espcoredump
-[ 88%] Built target __idf_console
-[ 90%] Built target __idf_esp_lcd
-[ 91%] Built target __idf_json
-[ 91%] Built target __idf_nvs_sec_provider
-[ 92%] Built target __idf_rt
-[ 92%] Built target __idf_mqtt
-[ 92%] Built target __idf_perfmon
-[ 92%] Built target __idf_main
-[ 93%] Built target __idf_spiffs
-[ 94%] Built target __idf_touch_element
-[ 94%] Built target __idf_cmock
-[ 94%] Built target __idf_usb
-[ 96%] Built target __idf_protocomm
-[ 97%] Built target __idf_fatfs
+[ 82%] Built target __idf_esp_driver_touch_sens
+[ 82%] Built target __idf_app_trace
+[ 83%] Built target __idf_esp_https_server
+[ 84%] Built target __idf_wear_levelling
+[ 84%] Built target __idf_esp_hid
+[ 85%] Built target __idf_esp_driver_cam
+[ 86%] Built target __idf_unity
+[ 87%] Built target __idf_espcoredump
+[ 89%] Built target __idf_console
+[ 89%] Built target __idf_perfmon
+[ 89%] Built target __idf_nvs_sec_provider
+[ 90%] Built target __idf_rt
+[ 90%] Built target __idf_mqtt
+[ 91%] Built target __idf_touch_element
+[ 91%] Built target __idf_main
+[ 91%] Built target __idf_cmock
+[ 92%] Built target __idf_spiffs
+[ 92%] Built target __idf_usb
+[ 94%] Built target __idf_esp_lcd
+[ 95%] Built target __idf_fatfs
+[ 97%] Built target __idf_protocomm
 [ 97%] Built target __idf_esp_local_ctrl
 [ 98%] Built target __idf_wifi_provisioning
 [ 98%] Built target __ldgen_output_sections.ld
 [100%] Built target mcugrad_bench.elf
 [100%] Built target gen_project_binary
-mcugrad_bench.bin binary size 0xd1380 bytes. Smallest app partition is 0x300000 bytes. 0x22ec80 bytes (73%) free.
+mcugrad_bench.bin binary size 0xd1aa0 bytes. Smallest app partition is 0x300000 bytes. 0x22e560 bytes (73%) free.
 [100%] Built target app_check_size
 [100%] Built target app
-Running make in directory /Users/anirudh/mcugrad/firmware/esp32s3/build-cifar_mobilenet_randinit
+Running make in directory /Users/anirudh/mcugrad/.claude/worktrees/integration/firmware/esp32s3/build-cifar_mobilenet_randinit
 Executing "make -j 12 size"...
                             Memory Type Usage Summary                             
 ┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
@@ -139,8 +139,8 @@ Executing "make -j 12 size"...
 │ Flash Data          │       704044 │          │                │               │
 │    .rodata          │       703788 │          │                │               │
 │    .appdesc         │          256 │          │                │               │
-│ Flash Code          │        85500 │          │                │               │
-│    .text            │        85500 │          │                │               │
+│ Flash Code          │        87312 │          │                │               │
+│    .text            │        87312 │          │                │               │
 │ DIRAM               │        75291 │    22.03 │         266469 │        341760 │
 │    .text            │        39095 │    11.44 │                │               │
 │    .bss             │        24400 │     7.14 │                │               │
@@ -153,6 +153,6 @@ Executing "make -j 12 size"...
 │ RTC FAST            │           24 │     0.29 │           8168 │          8192 │
 │    .rtc_reserved    │           24 │     0.29 │                │               │
 └─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
-Total image size: 856851 bytes (.bin may be padded larger)
+Total image size: 858663 bytes (.bin may be padded larger)
 Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size.
 Built target size

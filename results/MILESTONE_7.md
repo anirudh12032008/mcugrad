@@ -100,10 +100,12 @@ and `testset.c`) compile with `-Wall -Wextra` and emit **zero warnings**; a forc
 those files (`touch` + `cmake --build`) produces no diagnostics at all. **No compile errors were
 revealed by either cross compiler, so nothing in `firmware/` or the generated C had to change.**
 
-Artifacts (`build-mnist_cnn/`): `mcugrad_bench.uf2` 1,676,288 B · `mcugrad_bench.bin` 837,956 B ·
+Artifacts (`build-mnist_cnn/`): `mcugrad_bench.uf2` 1,676,288 B · `mcugrad_bench.bin` 838,116 B ·
 `mcugrad_bench.elf` · `mcugrad_bench.elf.map`.
-(`cifar_mobilenet_randinit`: `.uf2` 1,422,336 B, `.bin` 711,044 B. `cifar_mobilenet`:
-`.uf2` 2,651,648 B, `.bin` 1,325,644 B.)
+(`cifar_mobilenet_randinit`: `.uf2` 1,438,208 B, `.bin` 718,852 B. `cifar_mobilenet`:
+`.uf2` 2,667,008 B, `.bin` 1,333,460 B.) All sizes in this section are the re-links after the
+int8 kernel optimisation (`results/MILESTONE_6.md`, "Kernel optimisation"); before it the `.bin`
+files were 837,956 / 711,044 / 1,325,644 B.
 
 ### `arm-none-eabi-size -A` verbatim
 
@@ -114,9 +116,9 @@ verbatim to `results/sizes/rp2040_<model>.size`. `make m7-firmware` captures all
 firmware/rp2040/build-mnist_cnn/mcugrad_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   36844   268435712
-.rodata                796864   268472560
-.binary_info               44   269269424
+.text                   37004   268435712
+.rodata                796864   268472720
+.binary_info               44   269269584
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
@@ -129,25 +131,25 @@ section                  size        addr
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            216604           0
-.debug_abbrev           38378           0
-.debug_loclists        132434           0
+.debug_info            219989           0
+.debug_abbrev           38446           0
+.debug_loclists        136252           0
 .debug_aranges           6096           0
-.debug_rnglists         21081           0
-.debug_line            168562           0
-.debug_str              36541           0
+.debug_rnglists         21961           0
+.debug_line            169201           0
+.debug_str              36732           0
 .debug_frame            12684           0
-.debug_line_str           828           0
-Total                 1497350
+.debug_line_str           858           0
+Total                 1506521
 ```
 
 ```
 firmware/rp2040/build-cifar_mobilenet/mcugrad_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   43092   268435712
-.rodata               1278304   268478808
-.binary_info               44   269757112
+.text                   50908   268435712
+.rodata               1278304   268486624
+.binary_info               44   269764928
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
@@ -160,25 +162,25 @@ section                  size        addr
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            224601           0
-.debug_abbrev           38377           0
-.debug_loclists        146405           0
+.debug_info            233157           0
+.debug_abbrev           38435           0
+.debug_loclists        192721           0
 .debug_aranges           6096           0
-.debug_rnglists         23211           0
-.debug_line            177761           0
-.debug_str              36901           0
+.debug_rnglists         29143           0
+.debug_line            193408           0
+.debug_str              37131           0
 .debug_frame            12684           0
-.debug_line_str           834           0
-Total                 2026540
+.debug_line_str           864           0
+Total                 2111125
 ```
 
 ```
 firmware/rp2040/build-cifar_mobilenet_randinit/mcugrad_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   43076   268435712
-.rodata                663720   268478792
-.binary_info               44   269142512
+.text                   50884   268435712
+.rodata                663720   268486600
+.binary_info               44   269150320
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
@@ -191,26 +193,28 @@ section                  size        addr
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            224591           0
-.debug_abbrev           38386           0
-.debug_loclists        146395           0
+.debug_info            233147           0
+.debug_abbrev           38444           0
+.debug_loclists        192711           0
 .debug_aranges           6096           0
-.debug_rnglists         23202           0
-.debug_line            177766           0
-.debug_str              36928           0
+.debug_rnglists         29134           0
+.debug_line            193413           0
+.debug_str              37158           0
 .debug_frame            12684           0
-.debug_line_str           843           0
-Total                 1410361
+.debug_line_str           873           0
+Total                 1494938
 ```
 
 ### How the two numbers are derived (`bench/collect_static.py`)
 
 * `flash_bytes` = `.boot2 + .text + .rodata + .binary_info + .data`
   — everything with content in the flashed image, `.data` counted at its flash LMA.
-  mnist_cnn: 256 + 36,844 + 796,864 + 44 + 3,944 = **837,952** (the `.bin` is 837,956 B: 4 B of
+  mnist_cnn: 256 + 37,004 + 796,864 + 44 + 3,944 = **838,112** (the `.bin` is 838,116 B: 4 B of
   padding, an independent check).
-  cifar_mobilenet: 256 + 43,092 + 1,278,304 + 44 + 3,944 = **1,325,640** (`.bin` 1,325,644).
-  cifar_mobilenet_randinit: 256 + 43,076 + 663,720 + 44 + 3,944 = **711,040** (`.bin` 711,044).
+  cifar_mobilenet: 256 + 50,908 + 1,278,304 + 44 + 3,944 = **1,333,456** (`.bin` 1,333,460).
+  cifar_mobilenet_randinit: 256 + 50,884 + 663,720 + 44 + 3,944 = **718,848** (`.bin` 718,852).
+  Before the int8 kernel optimisation `.text` was 36,844 / 43,092 / 43,076 B and `flash_bytes`
+  837,952 / 1,325,640 / 711,040; `static_ram_bytes` did not change.
 * `static_ram_bytes` = `.ram_vector_table + .data + .bss` (+ `.uninitialized_data`, `.tdata`,
   `.tbss`, `.scratch_*`, all 0 here).
   mnist_cnn: 192 + 3,944 + 19,744 = **23,880**.
@@ -223,7 +227,7 @@ Berkeley-format `size` (no `-A`) is deliberately **not** used: on this link it f
 `text` and prints `data 0`, which would under-report static RAM by 3,944 B.
 
 Headroom: RP2040 is 2 MiB flash / 264 KiB SRAM → mnist_cnn uses 40.0 % of flash and 8.8 % of RAM;
-cifar_mobilenet 63.2 % / 11.7 %; cifar_mobilenet_randinit 33.9 % / 11.1 %. `.rodata` is dominated
+cifar_mobilenet 63.6 % / 11.7 %; cifar_mobilenet_randinit 34.3 % / 11.1 %. `.rodata` is dominated
 by the flash test set (785,000 B for 1000 MNIST images, 1,229,200 B for 400 CIFAR images,
 614,600 B for the randinit build's 200) plus the int8 weights. The arena (7,840 / 20,480 /
 20,480 B) lives inside `.bss`.
@@ -364,7 +368,7 @@ for M in mnist_cnn cifar_mobilenet_randinit cifar_mobilenet; do
   idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig \
          -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M build
   xtensa-esp32s3-elf-size -A build-$M/mcugrad_bench.elf > ../../results/sizes/esp32s3_$M.size
-  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig size > ../../results/sizes/esp32s3_$M.idfsize
+  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig size > ../../results/sizes/esp32s3_$M.idfsize 2>&1
 done
 ```
 `-DSDKCONFIG=build-$M/sdkconfig` keeps each model's generated config inside its own build
@@ -376,18 +380,22 @@ v5.5.5 compiled `main/main.c`, `common/bench_main.c`, each `model.c` and each `t
 
 | model | `flash_bytes` | `idf.py size` "Total image size" | `.bin` | `static_ram_bytes` | size file |
 |---|---|---|---|---|---|
-| mnist_cnn | 989,187 | 989,187 | 989,296 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
-| cifar_mobilenet | 1,471,427 | 1,471,427 | 1,471,536 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
-| cifar_mobilenet_randinit | 856,851 | 856,851 | 856,960 | 36,196 | `results/sizes/esp32s3_cifar_mobilenet_randinit.size` |
+| mnist_cnn | 989,967 | 989,967 | 990,080 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
+| cifar_mobilenet | 1,473,239 | 1,473,239 | 1,473,360 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
+| cifar_mobilenet_randinit | 858,663 | 858,663 | 858,784 | 36,196 | `results/sizes/esp32s3_cifar_mobilenet_randinit.size` |
+
+(Re-linked after the int8 kernel optimisation; before it `flash_bytes` was 989,187 / 1,471,427 /
+856,851 and `static_ram_bytes` was the same.)
 
 `flash_bytes` equals `idf.py size`'s "Total image size" **to the byte** on every link; the `.bin`
-is consistently 109 B larger (the `esp_image` header, per-segment headers and trailing SHA-256,
-which live in no ELF section). The `.idfsize` files beside each `.size` hold that `idf.py size`
+is 113-121 B larger on these re-links (it was 109 B on every link before the int8 kernel
+optimisation): the `esp_image` header, per-segment headers, checksum padding and trailing
+SHA-256, which live in no ELF section. The `.idfsize` files beside each `.size` hold that `idf.py size`
 output verbatim. Section arithmetic for mnist_cnn:
 
 * `flash_bytes` = `.rtc.force_slow + .iram0.vectors + .iram0.text + .dram0.data + .flash.text +
-  .flash.appdesc + .flash.rodata` = 32 + 1,028 + 54,451 + 11,796 + 84,700 + 256 + 836,924 =
-  **989,187**.
+  .flash.appdesc + .flash.rodata` = 32 + 1,028 + 54,451 + 11,796 + 85,480 + 256 + 836,924 =
+  **989,967**.
 * `static_ram_bytes` = `.dram0.data + .dram0.bss + .noinit` = 11,796 + 18,160 + 0 = **29,956**,
   identical to `(_data_end-_data_start)+(_bss_end-_bss_start)`, i.e. to what
   `bench_static_ram_bytes()` will print over UART.
@@ -409,12 +417,12 @@ are the `runtime=mcugrad` half (`quant=int8, fusion=on, planner=on` on every row
 
 | board | model | n | acc | cycles_median | us_median | arena_bytes | static_ram_bytes | flash_bytes | stack_bytes | clock_hz |
 |---|---|---|---|---|---|---|---|---|---|---|
-| rp2040 | cifar_mobilenet | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 31720 | 1325640 | PENDING DEVICE | PENDING DEVICE |
-| rp2040 | cifar_mobilenet_randinit | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 30120 | 711040 | PENDING DEVICE | PENDING DEVICE |
-| rp2040 | mnist_cnn | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | 23880 | 837952 | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | cifar_mobilenet | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 37796 | 1471427 | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | cifar_mobilenet_randinit | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 36196 | 856851 | PENDING DEVICE | PENDING DEVICE |
-| esp32s3 | mnist_cnn | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | 29956 | 989187 | PENDING DEVICE | PENDING DEVICE |
+| rp2040 | cifar_mobilenet | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 31720 | 1333456 | PENDING DEVICE | PENDING DEVICE |
+| rp2040 | cifar_mobilenet_randinit | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 30120 | 718848 | PENDING DEVICE | PENDING DEVICE |
+| rp2040 | mnist_cnn | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | 23880 | 838112 | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | cifar_mobilenet | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 37796 | 1473239 | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | cifar_mobilenet_randinit | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 20480 | 36196 | 858663 | PENDING DEVICE | PENDING DEVICE |
+| esp32s3 | mnist_cnn | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 7840 | 29956 | 989967 | PENDING DEVICE | PENDING DEVICE |
 
 (M9 added four more `runtime=mcugrad` rows, `fusion=off`, for the two `_nofuse` builds --
 "Fusion-off rows" below. The six rows above are the `fusion=on` half.)
@@ -446,7 +454,7 @@ for M in mnist_cnn_nofuse cifar_mobilenet_nofuse; do
   idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M set-target esp32s3
   idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M build
   xtensa-esp32s3-elf-size -A build-$M/mcugrad_bench.elf > ../../results/sizes/esp32s3_$M.size
-  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig size > ../../results/sizes/esp32s3_$M.idfsize
+  idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig size > ../../results/sizes/esp32s3_$M.idfsize 2>&1
 done
 cd ../.. && python3 bench/collect_static.py
 ```
@@ -457,22 +465,23 @@ untouched:
 
 | board | model | fusion | arena_bytes | static_ram_bytes | flash_bytes | .size file |
 |---|---|---|---|---|---|---|
-| rp2040 | mnist_cnn | on | 7840 | 23880 | 837952 | `rp2040_mnist_cnn.size` |
-| rp2040 | mnist_cnn | off | 12544 | 28584 | 839792 | `rp2040_mnist_cnn_nofuse.size` |
-| rp2040 | cifar_mobilenet | on | 20480 | 31720 | 1325640 | `rp2040_cifar_mobilenet.size` |
-| rp2040 | cifar_mobilenet | off | 32768 | 44008 | 1350160 | `rp2040_cifar_mobilenet_nofuse.size` |
-| esp32s3 | mnist_cnn | on | 7840 | 29956 | 989187 | `esp32s3_mnist_cnn.size` |
-| esp32s3 | mnist_cnn | off | 12544 | 34660 | 990359 | `esp32s3_mnist_cnn_nofuse.size` |
-| esp32s3 | cifar_mobilenet | on | 20480 | 37796 | 1471427 | `esp32s3_cifar_mobilenet.size` |
-| esp32s3 | cifar_mobilenet | off | 32768 | 50084 | 1492235 | `esp32s3_cifar_mobilenet_nofuse.size` |
+| rp2040 | mnist_cnn | on | 7840 | 23880 | 838112 | `rp2040_mnist_cnn.size` |
+| rp2040 | mnist_cnn | off | 12544 | 28584 | 840032 | `rp2040_mnist_cnn_nofuse.size` |
+| rp2040 | cifar_mobilenet | on | 20480 | 31720 | 1333456 | `rp2040_cifar_mobilenet.size` |
+| rp2040 | cifar_mobilenet | off | 32768 | 44008 | 1355160 | `rp2040_cifar_mobilenet_nofuse.size` |
+| esp32s3 | mnist_cnn | on | 7840 | 29956 | 989967 | `esp32s3_mnist_cnn.size` |
+| esp32s3 | mnist_cnn | off | 12544 | 34660 | 991163 | `esp32s3_mnist_cnn_nofuse.size` |
+| esp32s3 | cifar_mobilenet | on | 20480 | 37796 | 1473239 | `esp32s3_cifar_mobilenet.size` |
+| esp32s3 | cifar_mobilenet | off | 32768 | 50084 | 1494015 | `esp32s3_cifar_mobilenet_nofuse.size` |
 
 The RAM delta is exactly the arena delta on every board (`+4704` B for `mnist_cnn`, `+12288` B
 for `cifar_mobilenet`): the arena is `.bss`, and nothing else in the image changed size. The
 flash delta is the extra per-node int32 bias + `(mult, shift)` tables and the `mg_affine_s8`
-code: `+1840` / `+24520` B on RP2040 and `+1172` / `+20808` B on ESP32-S3. `idf.py size` agrees
-with the ESP32-S3 `flash_bytes` to the byte on both (`Total image size: 990359` / `1492235`;
+code: `+1920` / `+21704` B on RP2040 and `+1196` / `+20776` B on ESP32-S3 (`+1840` / `+24520` and
+`+1172` / `+20808` before the int8 kernel optimisation). `idf.py size` agrees
+with the ESP32-S3 `flash_bytes` to the byte on both (`Total image size: 991163` / `1494015`;
 `results/sizes/esp32s3_*_nofuse.idfsize`), and `mcugrad_bench.bin` for
-`cifar_mobilenet_nofuse` is `0x16c580` with 53% of the 3 MB partition free.
+`cifar_mobilenet_nofuse` is `0x16cc70` with 53% of the 3 MB partition free.
 
 Compile-only proof, both cross compilers, `-Wall -Wextra -pedantic -Werror -Os -ffreestanding
 -nostdlib`: clean on both `_nofuse` models, and `nm -u` shows the same libgcc integer helpers as

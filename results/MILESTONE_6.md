@@ -221,7 +221,7 @@ of `const` test data. That fits **neither** board:
 
 The emitted set is therefore **400 images** (`--emit-n 400`, the default): 400*3072 + 400 =
 **1,229,200 bytes** of `const`, `testset.c` 6,265,024 B of source. Both boards now link and
-both images fit — RP2040 `flash_bytes` 1,325,640 of 2 MB, ESP32-S3 1,471,427 of 1,536,000
+both images fit — RP2040 `flash_bytes` 1,333,456 of 2 MB, ESP32-S3 1,473,239 of 1,536,000
 (`results/device.csv`, `results/sizes/{rp2040,esp32s3}_cifar_mobilenet.size`). 400 was the
 largest round figure that fits the tighter of the two (the ESP32-S3 partition), and the
 decision is the lead's, recorded here. Verification is unaffected: `--n 1000` images still go
@@ -309,6 +309,8 @@ out-of-order cores, caches, and a vectoriser; the RP2040 has none of those, and 
 read through a 16 KB XIP cache. The on-device latency cells stay `PENDING DEVICE`. The `-Os`
 column (no vectorisation, scalar loops like an MCU build) is the least unrepresentative host
 proxy, and it is still only a proxy.
+The target-ISA evidence is section 6: retired-instruction counts of the real cross-compiled
+firmware under QEMU, before and after.
 
 ### 1. Profile first (before the change)
 
@@ -452,10 +454,55 @@ divisions, as before (MILESTONE_7). The two mnist models no longer need `__aeabi
 `grep -E 'float|double|malloc|free|memcpy|memset|sqrt|exp\('` on `model.c` still hits only three
 comment lines.
 
+### 6. Target-ISA instruction counts (QEMU), before vs after
+
+This, not the host timing, is the evidence that applies to the MCUs. `bench/run_emulated.py`
+(`results/notes/emulation.md`) runs the cross-compiled firmware: ARMv6-M on QEMU's Cortex-M0
+model, `-O3` like the RP2040 Release build, with exact retired-instruction counts from a TCG
+plugin; and the real ESP-IDF v5.5.5 ESP32-S3 app on Espressif's `qemu-system-xtensa`, counted as
+25 x CCOUNT under `-icount shift=0` (+/-25, includes about 0.02% FreeRTOS tick-ISR work).
+Per-image `model_run()` median over the whole flash test set. "Before" is the committed
+`results/emulated.csv` from 918cdfd; "after" is the re-run on the new `model.c`. Every row, before
+and after, has `logits_identical_vs_host` = N/N.
+
+| ISA | model | instr before | instr after | before / after | TFLM-ref / mcugrad before -> after |
+|---|---|---|---|---|---|
+| ARMv6-M | mnist_cnn | 3,948,157 | 3,917,679 | 1.008x (-0.8%) | 2.52x -> 2.54x |
+| ARMv6-M | mnist_cnn_nofuse | 6,242,806 | 6,214,705 | 1.005x (-0.5%) | |
+| ARMv6-M | cifar_mobilenet | 22,649,513 | 18,213,356 | 1.244x (-19.6%) | 2.17x -> 2.70x |
+| ARMv6-M | cifar_mobilenet_nofuse | 38,695,018 | 34,154,677 | 1.133x (-11.7%) | |
+| Xtensa LX7 | mnist_cnn | 5,751,400 | 3,223,100 | 1.784x (-44.0%) | 4.22x -> 7.54x |
+| Xtensa LX7 | mnist_cnn_nofuse | 7,180,775 | 4,646,100 | 1.546x (-35.3%) | |
+| Xtensa LX7 | cifar_mobilenet | 33,324,800 | 18,889,200 | 1.764x (-43.3%) | 4.28x -> 7.55x |
+| Xtensa LX7 | cifar_mobilenet_nofuse | 43,401,850 | 28,941,150 | 1.500x (-33.3%) | |
+
+The TFLM-ref rows (9,951,694 / 49,151,339 on ARMv6-M, 24,290,625 / 142,616,525 on LX7) were not
+re-run for the table: they do not compile `model.c`, and an ARMv6-M re-run of both into a scratch
+directory reproduced them exactly. `cifar_mobilenet_randinit` is not in the emulator's model list.
+
+What this says, and what it does not:
+
+* On Xtensa LX7 the new kernels retire 35-44% fewer instructions on every model. On ARMv6-M the
+  gain is 12-20% on the cifar models and under 1% on `mnist_cnn` (both fusion settings). Why the
+  M0 build of `mnist_cnn` barely moved was not diagnosed here.
+* Instructions are not cycles. There is no flash wait-state, XIP-cache, bus or pipeline model,
+  and the new kernels change the load/branch/multiply mix, so the cycle ratio can differ from the
+  instruction ratio. The on-device latency cells stay `PENDING DEVICE`.
+* Stack high-water mark (same runs) grew on three rows: ARMv6-M `cifar_mobilenet` 560 -> 808 B and
+  `cifar_mobilenet_nofuse` 608 -> 1072 B, Xtensa `mnist_cnn` 1528 -> 1656 B.
+
+Firmware images, re-linked on both boards (`results/sizes/`, `results/device.csv`): flash grew
+by +160 / +240 / +7,816 / +5,000 / +7,808 B on RP2040 (`mnist_cnn`, `mnist_cnn_nofuse`,
+`cifar_mobilenet`, `cifar_mobilenet_nofuse`, `cifar_mobilenet_randinit`) and by +780 / +804 /
++1,812 / +1,780 / +1,812 B on ESP32-S3. The RP2040 cifar growth is larger than the `-Os`
+compile-only delta in section 5 because the firmware is the pico-sdk Release (`-O3`) link.
+`static_ram_bytes` is unchanged on all ten rows.
+
 ### Reproduce
 
 ```
 python3 bench/bench_codegen.py                         # regenerate + host bit-exact (~1 h here)
+python3 bench/run_emulated.py                          # section 6 (QEMU); make m7-firmware for sizes
 TFLM_ROOT=$TMPDIR/tflite-micro python3 bench/compare_tflm_host.py mnist_cnn cifar_mobilenet
 python3 bench/profile_ops.py firmware/generated/cifar_mobilenet $TMPDIR/prof -O2 5
 cd firmware/common && cc -std=c99 -O2 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=199309L \

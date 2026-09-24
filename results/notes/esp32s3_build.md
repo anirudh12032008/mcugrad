@@ -102,18 +102,22 @@ carried, and the `OVERSIZE-testset1000` size files have been deleted.
 
 | runtime | model | flash_bytes | static_ram_bytes | `.bin` | arena | source |
 |---|---|---|---|---|---|---|
-| mcugrad | mnist_cnn | 989187 | 29956 | 989296 | 7840 | `results/sizes/esp32s3_mnist_cnn.size` |
-| mcugrad | cifar_mobilenet_randinit | 856851 | 36196 | 856960 | 20480 | `results/sizes/esp32s3_cifar_mobilenet_randinit.size` |
-| mcugrad | cifar_mobilenet | 1471427 | 37796 | 1471536 | 20480 | `results/sizes/esp32s3_cifar_mobilenet.size` |
+| mcugrad | mnist_cnn | 989967 | 29956 | 990080 | 7840 | `results/sizes/esp32s3_mnist_cnn.size` |
+| mcugrad | cifar_mobilenet_randinit | 858663 | 36196 | 858784 | 20480 | `results/sizes/esp32s3_cifar_mobilenet_randinit.size` |
+| mcugrad | cifar_mobilenet | 1473239 | 37796 | 1473360 | 20480 | `results/sizes/esp32s3_cifar_mobilenet.size` |
 | tflm | mnist_cnn | 1079351 | 69924 | 1079472 | 47744 (capacity) | `results/sizes/tflm/esp32s3_mnist_cnn.size` |
 | tflm | cifar_mobilenet | 1597003 | 115708 | 1597120 | 98304 (capacity) | `results/sizes/tflm/esp32s3_cifar_mobilenet.size` |
+
+The three mcugrad rows were re-linked after the int8 kernel optimisation (`results/MILESTONE_6.md`,
+"Kernel optimisation"; only `model.c` changed). Before it they were `flash_bytes` 989187 /
+856851 / 1471427 and `.bin` 989296 / 856960 / 1471536; `static_ram_bytes` did not move.
 
 **All five now fit.** Both ESP32-S3 projects (`firmware/esp32s3/`, `firmware/tflm/esp32s3/`)
 were rebuilt against a custom `partitions.csv` — a single 3 MB `factory` app partition (`nvs`
 0x6000, `phy_init` 0x1000, `factory` 0x300000 at 0x10000) replacing IDF's default
 `SINGLE_APP_LARGE` table (1,536,000 B) — with `CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y`; see "Custom
 partition table" below. The mcugrad `cifar_mobilenet` image was 3,314,960 B at 1000 images and
-is 1,471,427 B at 400; the TFLM build of the same model and test set is 1,597,003 B
+is 1,473,239 B at 400 (1,471,427 B before the int8 kernel optimisation); the TFLM build of the same model and test set is 1,597,003 B
 (`flash_bytes`) / 1,597,120 B (`.bin`), which overflowed the old 1,536,000 B partition by
 61,120 B and fits the new 3,145,728 B one with 1,548,608 B to spare.
 
@@ -195,6 +199,16 @@ cifar_mobilenet           TESTSET_N 400
 The three `model.c` / `model.h` files are byte-identical to the ones the first pass measured;
 only `cifar_mobilenet`'s `testset.{c,h}` changed, from `TESTSET_N 1000` to `400`.
 
+**Re-measured after the int8 kernel optimisation** (`5d1d995`, `results/MILESTONE_6.md`): only
+`model.c` changed (`model.h` and `testset.{c,h}` keep the hashes above), and every mcugrad number
+in this note is from the re-link against:
+
+```
+  0d8a86c9709adf28833fb12e0877fd13c801574510df770b33ff3ff255f2b771  mnist_cnn/model.c
+  0745262dafa0caf7778960021260cd56ac18f4320fb6a573fa5333179e788cfa  cifar_mobilenet_randinit/model.c
+  6cf092cc54cb611fa2f972b4ca602df9c3245524e322c9be7b8b6327c5900c30  cifar_mobilenet/model.c
+```
+
 **Historic note.** The first pass measured the `TESTSET_N 1000` version, because a 400-image
 `cifar_mobilenet` did not exist on disk yet. `bench/bench_codegen.py` now defaults to
 `--emit-n 400` for that model and every number above is from the re-measured builds.
@@ -205,7 +219,7 @@ Sections are classified exactly as tabulated in `results/sizes/README.md`:
 
 * `flash_bytes` = `.rtc.force_slow + .iram0.vectors + .iram0.text + .dram0.data +
   .flash.text + .flash.appdesc + .flash.rodata`. For `mnist_cnn` that is
-  `32 + 1028 + 54451 + 11796 + 84700 + 256 + 836924 = 989187`, which is `idf.py size`'s
+  `32 + 1028 + 54451 + 11796 + 85480 + 256 + 836924 = 989967`, which is `idf.py size`'s
   "Total image size" **to the byte** on all four links that fit. The three `*_dummy`
   sections are linker address-space placeholders and are excluded; `.iram0.text_end` is the
   IRAM alignment tail and is excluded (including it would add 73 B / 245 B and break the
@@ -214,8 +228,9 @@ Sections are classified exactly as tabulated in `results/sizes/README.md`:
   `11796 + 18160 + 0 = 29956`, identical to
   `xtensa-esp32s3-elf-nm`'s `(_data_end - _data_start) + (_bss_end - _bss_start)`,
   i.e. identical to what `bench_static_ram_bytes()` will print over UART on a real board.
-* The flashed `.bin` is `flash_bytes + 109` on every link that fits — the `esp_image`
-  header, segment headers and trailing SHA-256, which live in no ELF section.
+* The flashed `.bin` was `flash_bytes + 109` on every link that fit before the int8 kernel
+  optimisation, and is `+ 113` to `+ 121` on the mcugrad re-links after it — the `esp_image`
+  header, segment headers, checksum padding and trailing SHA-256, which live in no ELF section.
 
 **`bench/collect_static.py` reads these files.** Its `FLASH`/`RAM`/`INIT_IN_FLASH`/`RESERVED`
 sets were widened with the ESP-IDF sections tabulated in `results/sizes/README.md` (an
@@ -236,7 +251,7 @@ Error: app partition is too small for binary mcugrad_tflm_bench.bin size 0x347f8
 ```
 
 At `TESTSET_N 400`, against that same old default table, the **mcugrad** build fit
-(1,471,427 B, 64,573 B spare) but the **TFLM** build of the same model and the same images did
+(1,471,427 B, 64,573 B spare; 1,473,239 B / 62,761 B spare after the int8 kernel optimisation) but the **TFLM** build of the same model and the same images did
 not:
 
 ```
@@ -251,7 +266,7 @@ was TFLM's interpreter and kernels, not the images.
 above):
 
 ```
-mcugrad_bench.bin binary size 0x167430 bytes. Smallest app partition is 0x300000 bytes. 0x198bd0 bytes (53%) free.
+mcugrad_bench.bin binary size 0x167b50 bytes. Smallest app partition is 0x300000 bytes. 0x1984b0 bytes (53%) free.
 mcugrad_tflm_bench.bin binary size 0x185ec0 bytes. Smallest app partition is 0x300000 bytes. 0x17a140 bytes (49%) free.
 ```
 
@@ -303,9 +318,11 @@ links no math library, as `CLAUDE.md` requires. `size` on the IDF-gcc objects:
 
 | model | text | data | bss | bss = `MODEL_ARENA_BYTES` |
 |---|---|---|---|---|
-| mnist_cnn | 10702 | 0 | 7840 | yes (7840) |
-| cifar_mobilenet | 48626 | 0 | 20480 | yes (20480) |
-| cifar_mobilenet_randinit | 48626 | 0 | 20480 | yes (20480) |
+| mnist_cnn | 11092 | 0 | 7840 | yes (7840) |
+| cifar_mobilenet | 49525 | 0 | 20480 | yes (20480) |
+| cifar_mobilenet_randinit | 49524 | 0 | 20480 | yes (20480) |
+
+(IDF gcc 14.2, after the int8 kernel optimisation; before it `text` was 10702 / 48626 / 48626.)
 
 ## Code changes
 
