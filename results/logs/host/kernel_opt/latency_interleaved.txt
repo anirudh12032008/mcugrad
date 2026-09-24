@@ -1,0 +1,99 @@
+ 9:48  1 user, load averages: 22.31 60.29 55.51
+before mnist_cnn -O0 us_median: 1931 accuracy=0.9820
+before mnist_cnn_nofuse -O0 us_median: 2309 accuracy=0.9810
+before cifar_mobilenet -O0 us_median: 10873 accuracy=0.8325
+before cifar_mobilenet_nofuse -O0 us_median: 14186 accuracy=0.8300
+before cifar_mobilenet_randinit -O0 us_median: 11010 accuracy=0.0950
+after mnist_cnn -O0 us_median: 1289 accuracy=0.9820
+after mnist_cnn_nofuse -O0 us_median: 1765 accuracy=0.9810
+after cifar_mobilenet -O0 us_median: 7675 accuracy=0.8325
+after cifar_mobilenet_nofuse -O0 us_median: 10949 accuracy=0.8300
+after cifar_mobilenet_randinit -O0 us_median: 7617 accuracy=0.0950
+ 9:51  1 user, load averages: 8.45 38.16 47.19
+before mnist_cnn -O0 us_median: 1925 accuracy=0.9820
+before mnist_cnn_nofuse -O0 us_median: 2386 accuracy=0.9810
+before cifar_mobilenet -O0 us_median: 10969 accuracy=0.8325
+before cifar_mobilenet_nofuse -O0 us_median: 14174 accuracy=0.8300
+before cifar_mobilenet_randinit -O0 us_median: 11080 accuracy=0.0950
+after mnist_cnn -O0 us_median: 1286 accuracy=0.9820
+after mnist_cnn_nofuse -O0 us_median: 1762 accuracy=0.9810
+after cifar_mobilenet -O0 us_median: 7657 accuracy=0.8325
+after cifar_mobilenet_nofuse -O0 us_median: 10949 accuracy=0.8300
+after cifar_mobilenet_randinit -O0 us_median: 7569 accuracy=0.0950
+ 9:54  1 user, load averages: 7.51 25.20 40.22
+before mnist_cnn -O0 us_median: 1924 accuracy=0.9820
+before mnist_cnn_nofuse -O0 us_median: 2387 accuracy=0.9810
+before cifar_mobilenet -O0 us_median: 10987 accuracy=0.8325
+before cifar_mobilenet_nofuse -O0 us_median: 14355 accuracy=0.8300
+before cifar_mobilenet_randinit -O0 us_median: 11150 accuracy=0.0950
+after mnist_cnn -O0 us_median: 1287 accuracy=0.9820
+after mnist_cnn_nofuse -O0 us_median: 1795 accuracy=0.9810
+after cifar_mobilenet -O0 us_median: 7609 accuracy=0.8325
+after cifar_mobilenet_nofuse -O0 us_median: 10955 accuracy=0.8300
+after cifar_mobilenet_randinit -O0 us_median: 7656 accuracy=0.0950
+ 9:56  1 user, load averages: 13.13 19.51 35.08
+before mnist_cnn -O2 us_median: 219 accuracy=0.9820
+before mnist_cnn_nofuse -O2 us_median: 233 accuracy=0.9810
+before cifar_mobilenet -O2 us_median: 1225 accuracy=0.8325
+before cifar_mobilenet_nofuse -O2 us_median: 1527 accuracy=0.8300
+before cifar_mobilenet_randinit -O2 us_median: 1210 accuracy=0.0950
+after mnist_cnn -O2 us_median: 122 accuracy=0.9820
+after mnist_cnn_nofuse -O2 us_median: 152 accuracy=0.9810
+after cifar_mobilenet -O2 us_median: 559 accuracy=0.8325
+after cifar_mobilenet_nofuse -O2 us_median: 806 accuracy=0.8300
+after cifar_mobilenet_randinit -O2 us_median: 501 accuracy=0.0950
+ 9:57  1 user, load averages: 11.22 18.34 34.02
+before mnist_cnn -O2 us_median: 219 accuracy=0.9820
+before mnist_cnn_nofuse -O2 us_median: 253 accuracy=0.9810
+before cifar_mobilenet -O2 us_median: 1276 accuracy=0.8325
+before cifar_mobilenet_nofuse -O2 us_median: 1485 accuracy=0.8300
+before cifar_mobilenet_randinit -O2 us_median: 1239 accuracy=0.0950
+after mnist_cnn -O2 us_median: 116 accuracy=0.9820
+after mnist_cnn_nofuse -O2 us_median: 153 accuracy=0.9810
+after cifar_mobilenet -O2 us_median: 519 accuracy=0.8325
+after cifar_mobilenet_nofuse -O2 us_median: 777 accuracy=0.8300
+after cifar_mobilenet_randinit -O2 us_median: 503 accuracy=0.0950
+ 9:58  1 user, load averages: 9.55 17.27 33.09
+before mnist_cnn -O2 us_median: 216 accuracy=0.9820
+before mnist_cnn_nofuse -O2 us_median: 253 accuracy=0.9810
+before cifar_mobilenet -O2 us_median: 1232 accuracy=0.8325
+before cifar_mobilenet_nofuse -O2 us_median: 1536 accuracy=0.8300
+before cifar_mobilenet_randinit -O2 us_median: 1230 accuracy=0.0950
+after mnist_cnn -O2 us_median: 116 accuracy=0.9820
+after mnist_cnn_nofuse -O2 us_median: 153 accuracy=0.9810
+after cifar_mobilenet -O2 us_median: 517 accuracy=0.8325
+after cifar_mobilenet_nofuse -O2 us_median: 776 accuracy=0.8300
+after cifar_mobilenet_randinit -O2 us_median: 552 accuracy=0.0950
+ 9:58  1 user, load averages: 8.54 16.17 32.05
+before mnist_cnn -Os us_median: 356 accuracy=0.9820
+before mnist_cnn_nofuse -Os us_median: 453 accuracy=0.9810
+before cifar_mobilenet -Os us_median: 2424 accuracy=0.8325
+before cifar_mobilenet_nofuse -Os us_median: 3125 accuracy=0.8300
+before cifar_mobilenet_randinit -Os us_median: 2230 accuracy=0.0950
+after mnist_cnn -Os us_median: 252 accuracy=0.9820
+after mnist_cnn_nofuse -Os us_median: 344 accuracy=0.9810
+after cifar_mobilenet -Os us_median: 1347 accuracy=0.8325
+after cifar_mobilenet_nofuse -Os us_median: 2092 accuracy=0.8300
+after cifar_mobilenet_randinit -Os us_median: 1324 accuracy=0.0950
+ 9:59  1 user, load averages: 7.49 14.83 30.74
+before mnist_cnn -Os us_median: 382 accuracy=0.9820
+before mnist_cnn_nofuse -Os us_median: 473 accuracy=0.9810
+before cifar_mobilenet -Os us_median: 2385 accuracy=0.8325
+before cifar_mobilenet_nofuse -Os us_median: 3115 accuracy=0.8300
+before cifar_mobilenet_randinit -Os us_median: 2166 accuracy=0.0950
+after mnist_cnn -Os us_median: 251 accuracy=0.9820
+after mnist_cnn_nofuse -Os us_median: 344 accuracy=0.9810
+after cifar_mobilenet -Os us_median: 1339 accuracy=0.8325
+after cifar_mobilenet_nofuse -Os us_median: 2115 accuracy=0.8300
+after cifar_mobilenet_randinit -Os us_median: 1307 accuracy=0.0950
+10:00  1 user, load averages: 7.11 13.70 29.50
+before mnist_cnn -Os us_median: 380 accuracy=0.9820
+before mnist_cnn_nofuse -Os us_median: 474 accuracy=0.9810
+before cifar_mobilenet -Os us_median: 2355 accuracy=0.8325
+before cifar_mobilenet_nofuse -Os us_median: 3121 accuracy=0.8300
+before cifar_mobilenet_randinit -Os us_median: 2191 accuracy=0.0950
+after mnist_cnn -Os us_median: 233 accuracy=0.9820
+after mnist_cnn_nofuse -Os us_median: 347 accuracy=0.9810
+after cifar_mobilenet -Os us_median: 1356 accuracy=0.8325
+after cifar_mobilenet_nofuse -Os us_median: 2098 accuracy=0.8300
+after cifar_mobilenet_randinit -Os us_median: 1317 accuracy=0.0950

@@ -1,0 +1,26 @@
+== mnist_cnn -Os
+op_0_transpose         transpose_nchw_to                       0.83 us   0.2%
+op_1_conv2d_fused      conv 3x3 s1 p1 28x28x1->8             119.64 us  35.5%
+op_2_maxpool2d         maxpool2d                               9.40 us   2.8%
+op_3_conv2d_fused      conv 3x3 s1 p1 14x14x8->16            200.87 us  59.6%
+op_4_maxpool2d         maxpool2d                               4.92 us   1.5%
+op_5_transpose         transpose_nchw_to                       0.36 us   0.1%
+op_7_matmul_fused      fc 784->10                              1.14 us   0.3%
+TOTAL                                                        337.16 us
+== cifar_mobilenet -Os
+op_0_conv2d_fused      conv 3x3 s1 p1 32x32x3->16            602.90 us  26.5%
+op_1_conv2d_fused      dw 3x3 s2 p1 32x32x16->16              97.11 us   4.3%
+op_2_conv2d_fused      conv 1x1 s1 p0 16x16x16->32           169.01 us   7.4%
+op_3_conv2d_fused      dw 3x3 s1 p1 16x16x32->32             187.53 us   8.3%
+op_4_conv2d_fused      conv 1x1 s1 p0 16x16x32->32           273.48 us  12.0%
+op_5_conv2d_fused      dw 3x3 s2 p1 16x16x32->32              46.98 us   2.1%
+op_6_conv2d_fused      conv 1x1 s1 p0 8x8x32->64             133.38 us   5.9%
+op_7_conv2d_fused      dw 3x3 s1 p1 8x8x64->64                96.72 us   4.3%
+op_8_conv2d_fused      conv 1x1 s1 p0 8x8x64->64             243.76 us  10.7%
+op_9_conv2d_fused      dw 3x3 s2 p1 8x8x64->64                22.07 us   1.0%
+op_10_conv2d_fused     conv 1x1 s1 p0 4x4x64->128            124.21 us   5.5%
+op_11_conv2d_fused     dw 3x3 s1 p1 4x4x128->128              41.63 us   1.8%
+op_12_conv2d_fused     conv 1x1 s1 p0 4x4x128->128           231.07 us  10.2%
+op_13_avgpool2d        avgpool2d                               1.76 us   0.1%
+op_15_matmul_fused     fc 128->10                              0.31 us   0.0%
+TOTAL                                                       2271.93 us
