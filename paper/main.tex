@@ -309,7 +309,9 @@ epochs, \SeedsMnistSgdEOneZeroN\ seeds give \SeedsMnistSgdEOneZeroBestValMean\,$
 \SeedsMnistSgdEOneZeroBestValMin\%), so the short schedule, not seed~1 itself, caused most of the spread. The deployed seed-0
 \texttt{cifar\_mobilenet} reaches \TrainCifarOneZeroSgdSZeroBestVal\% after
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs, and \SeedsCifarOneZeroSgdN\ seeds give
-\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\%. \texttt{resnet8}
+\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (std
+\SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed is the lowest of the three, so the int8 results
+below are not a favourable draw). \texttt{resnet8}
 reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%.\footnote{A host reboot interrupted CIFAR-10 seeds~1
 and~2 after epoch~29 and \texttt{resnet8} after epoch~13. Each resumed once from its best-validation
 checkpoint (epoch~29, and epoch~10 for \texttt{resnet8}, whose logged epochs 11--13 were discarded

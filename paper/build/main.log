@@ -1198,7 +1198,7 @@ language=dflt;-ss05;+tnum;+lnum;+sups;+smcp;+pcap;mapping=tex-text;"
 ;language=dflt;-ss05;+tnum;+lnum;+sups;+smcp;+pcap;mapping=tex-text;"
 
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(1)/m/n' will be
-(Font)              scaled to size 10.0pt on input line 313.
+(Font)              scaled to size 10.0pt on input line 315.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+sups;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Regular.otf
@@ -1208,25 +1208,25 @@ Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;" at
 8.00003pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(1)/m/n' will be
-(Font)              scaled to size 8.0pt on input line 317.
+(Font)              scaled to size 8.0pt on input line 319.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+sups;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
 Requested font "[lmmono8-regular]:" at 8.0pt
  -> lmmono8-regular
-(tables/quant) [3] (tables/device)
-Underfull \hbox (badness 1478) in paragraph at lines 364--381
+[3] (tables/quant) (tables/device)
+Underfull \hbox (badness 1478) in paragraph at lines 366--383
 []\TU/TeXGyreTermesX(0)/m/n/10 With reference kernels instead of CMSIS-NN, TFLM
 
  []
 
 
-Underfull \hbox (badness 1360) in paragraph at lines 364--381
+Underfull \hbox (badness 1360) in paragraph at lines 366--383
 \TU/TeXGyreTermesX(0)/m/n/10 on the RP2040 needs 149 and 187KB, so the vendor
  []
 
 (tables/ablations) [4]
-Underfull \hbox (badness 1365) in paragraph at lines 410--430
+Underfull \hbox (badness 1365) in paragraph at lines 412--432
 []\TU/TeXGyreTermesX(0)/m/n/10 Emulation also gives a deterministic work count.
  On
  []
@@ -1330,4 +1330,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 3A0F44AA669430ADEFDFEF63EB69E41F;1935.
  )
-Output written on main.xdv (7 pages, 457344 bytes).
+Output written on main.xdv (7 pages, 458368 bytes).
