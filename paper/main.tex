@@ -306,11 +306,15 @@ best accuracy is \SeedsMnistSgdBestValMean\,$\pm$\,\SeedsMnistSgdBestValCi\% (95
 std \SeedsMnistSgdBestValStd\,pp), because seed~1 has not converged in five epochs. With ten
 epochs, \SeedsMnistSgdEOneZeroN\ seeds give \SeedsMnistSgdEOneZeroBestValMean\,$\pm$\,%
 \SeedsMnistSgdEOneZeroBestValCi\% (std \SeedsMnistSgdEOneZeroBestValStd\,pp; worst seed
-\SeedsMnistSgdEOneZeroBestValMin\%), so the short schedule, not seed~1 itself, caused most of the spread. The single-seed
+\SeedsMnistSgdEOneZeroBestValMin\%), so the short schedule, not seed~1 itself, caused most of the spread. The deployed seed-0
 \texttt{cifar\_mobilenet} reaches \TrainCifarOneZeroSgdSZeroBestVal\% after
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs, and \SeedsCifarOneZeroSgdN\ seeds give
 \SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\%. \texttt{resnet8}
-reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. The trainer is a Python autograd loop
+reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%.\footnote{A host reboot interrupted CIFAR-10 seeds~1
+and~2 after epoch~29 and \texttt{resnet8} after epoch~13. Each resumed once from its best-validation
+checkpoint (epoch~29, and epoch~10 for \texttt{resnet8}, whose logged epochs 11--13 were discarded
+and re-run) with the learning-rate schedule and data order replayed exactly and SGD momentum
+reset to zero. Both events are recorded in the run logs.} The trainer is a Python autograd loop
 over C kernels on one core: the CIFAR-10 run took \TrainCifarOneZeroSgdSZeroWallHours\,h. That
 is adequate for a verification vehicle and inadequate as a training framework, and we make no
 claim for it as one.
@@ -443,8 +447,9 @@ latency~\cite{chhetri2026rp2040}, and the only published int8 reference point fo
 a vendor figure (588\,ms for 96$\times$96 person detection on both cores with
 CMSIS-NN~\cite{rpi2024tflm}).
 
-\textbf{Artifact.} \texttt{make results} regenerates every table and scalar in this paper from
-committed measurement files~\cite{acmbadging,pineau2021reproducibility}. A PENDING cell is one
+\textbf{Artifact.} \texttt{make -C paper tables} regenerates every table and scalar in this paper
+from committed measurement files, and the per-milestone \texttt{make} targets regenerate those
+files~\cite{acmbadging,pineau2021reproducibility}. A PENDING cell is one
 that no committed capture supports.
 
 \section{Conclusion}
