@@ -179,8 +179,8 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
         elif n.op in PASSTHROUGH:
             s, zp = get_act(x)
             set_act(y, s, zp)
-            if n.op == "pad":
-                a["value"] = zp
+            if n.op == "pad":  # the fp32 pad value on the input's grid (0.0 -> zp)
+                a["value"] = _clamp(_round(a.get("value", 0.0) / s) + zp, -128, 127)
         else:
             raise NotImplementedError(f"int8 quantization of op {n.op!r}")
     return g
