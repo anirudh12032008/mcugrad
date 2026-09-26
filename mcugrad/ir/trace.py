@@ -14,7 +14,7 @@ from mcugrad.nn import Module
 from mcugrad.ops import elementwise
 from mcugrad.tensor import Tensor
 
-from .nodes import Graph, Node, infer_shapes
+from .nodes import Graph, Node, infer_shapes, prod
 
 
 def _named_tensors(module: Module, prefix: str = ""):
@@ -95,9 +95,14 @@ def trace(module: Module, example_input: Tensor, input_name: str = "x") -> Graph
             attrs = {"eps": loc["eps"]}
         elif op == "add":
             x, b = parents
-            if ins[1] in g.consts and b.numel() > 1 and b.numel() in x.shape:
-                axis = x.shape.index(b.numel()) if x.ndim != 4 else (3 if x.layout == "NHWC" else 1)
-                if b.shape[axis if b.ndim == x.ndim else -1] == b.numel():
+            # bias_add = a const that broadcasts along exactly the channel axis (4-D: from the
+            # layout; 2-D: the feature axis). Decided from b's broadcast shape, never by
+            # searching x.shape for b.numel(): that picked the batch axis of an [N, M] matmul
+            # when N == M, and missed 1-channel biases (fuzz_codegen.md).
+            if ins[1] in g.consts and x.ndim in (2, 4) and b.ndim <= x.ndim:
+                axis = 1 if x.ndim == 2 else (3 if x.layout == "NHWC" else 1)
+                bs = (1,) * (x.ndim - b.ndim) + tuple(b.shape)  # right-aligned, as broadcasting
+                if bs[axis] == x.shape[axis] and prod(bs) == bs[axis]:
                     op, attrs = "bias_add", {"axis": axis}
                     if b.ndim != 1:  # reshaped param: use the flat [C] source const
                         ins[1] = flat_src.get(id(b)) or const_name(Tensor(b.data, (b.numel(),)), ins[1] + ".flat")

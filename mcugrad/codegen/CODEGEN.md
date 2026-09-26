@@ -16,7 +16,7 @@ returns `{"model.h": str, "model.c": str}`; `emit_testset(images, labels, n)` re
   int32 bias const, per-channel on the last axis;
   `add` has `x1_zp,x2_zp,y_zp,left_shift(=20),x1_mult,x1_shift,x2_mult,x2_shift,out_mult,out_shift`
   (equal input shapes, no broadcast); `softmax` has `x_zp,exp_lut[256],lut_bits` (last axis only);
-  `pad` uses `before/after` on H,W only with `value` = output zp; `maxpool2d/avgpool2d` take
+  `pad` uses `before/after` on H,W only with `value` = the fp32 pad value quantized to the output grid (the zp for 0.0); `maxpool2d/avgpool2d` take
   `kernel,stride,pad` (+ optional `act_min/act_max`, default -128/127); `transpose` supports only
   `(0,2,3,1)` and `(0,3,1,2)`. Exactly one graph input and one graph output.
 
