@@ -13,7 +13,7 @@ from array import array
 from ..ir.nodes import Graph, Node, prod
 from ..planner import Buffer, Plan
 from ..planner import plan as plan_buffers
-from ..quant.int8ops import conv_kernel, fold_bias
+from ..quant.int8ops import check_shift, conv_kernel, fold_bias
 
 _KDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernels")
 ALIAS_OPS = ("reshape", "flatten")  # output shares the input buffer, no code emitted
@@ -271,6 +271,13 @@ def emit(graph_int8: Graph, plan_strategy: str = "hill_climb", alignment: int = 
     for i, n in enumerate(g.nodes):
         if n.op in ALIAS_OPS:
             continue
+        for k, v in n.attrs.items():  # every requant (mult, shift) the C will see; add's left_shift is fixed 20
+            if k.endswith("shift") and k != "left_shift":
+                for s in v if isinstance(v, (list, tuple, array)) else [v]:
+                    try:
+                        check_shift(s)
+                    except ValueError as e:
+                        raise ValueError(f"{n.outputs[0]} ({n.op}) {k}: {e}") from None
         decls, call, kname = _emit_node(g, i, n, ptr)
         if kname not in used:
             used.append(kname)

@@ -53,8 +53,18 @@ def rdbpot(x: int, exponent: int) -> int:
     return (x >> exponent) + (1 if rem > thr else 0)
 
 
+def check_shift(shift: int) -> None:
+    """mg_requant's precondition, -31 <= shift <= 31: a C shift of >= 32 bits on int32 is UB.
+    quantize_multiplier (TFLite, no clamp) can return shift > 31, i.e. a real multiplier
+    >= 2^31, which is not a meaningful requant scale, so it is rejected rather than emitted."""
+    if not -31 <= shift <= 31:
+        raise ValueError(f"requant shift {shift} outside [-31, 31] (real multiplier >= 2^31 "
+                         f"or < 2^-32); mg_requant cannot represent it")
+
+
 def requant(acc: int, mult: int, shift: int) -> int:
     """TFLite MultiplyByQuantizedMultiplier."""
+    check_shift(shift)
     ls = shift if shift > 0 else 0
     rs = 0 if shift > 0 else -shift
     return rdbpot(srdhm(_wrap32(acc << ls), mult), rs)

@@ -306,11 +306,22 @@ becomes a no-op round trip.
 
 ## 7. Unresolved / latent
 
-- `int8ops.quantize_multiplier` clamps `shift > 30` to `(INT32_MAX, 30)`. TFLite applies that
-  clamp **only** under `TFLITE_SINGLE_ROUNDING`; the double-rounding path this build uses has no
-  such clamp. Unexercised today (every shift in both models is ≤ 0, and it needs an effective
-  scale ≥ 2^30), but it is a second, silent divergence from TFLite's spec. Recommend deleting it
-  or guarding it behind the same condition, with a test.
+- **Closed: `shift > 30`.** An earlier version of this section said
+  `int8ops.quantize_multiplier` clamps `shift > 30` to `(INT32_MAX, 30)`. That clamp was removed
+  in 9742d2b; `quantize_multiplier` is TFLite's double-rounding `QuantizeMultiplier` (no clamp
+  outside `TFLITE_SINGLE_ROUNDING`; `shift < -31` flushes to `(0, 0)`, so the right shift never
+  exceeds 31). What remained was a sim/C gap for left shifts > 31 (real multiplier >= 2^31):
+  the simulator wrapped `acc << ls` to 0 while `mg_requant` executed a C shift >= 32 (UB; on the
+  arm64 host it returned 1 for `requant(1, 2^30, 32)`, where the simulator returns 0). TFLite's
+  own `1 << left_shift` is undefined there too. Such a multiplier is not a meaningful requant
+  scale, so it is now rejected: `int8ops.check_shift` raises `ValueError` for a shift outside
+  `[-31, 31]` in the simulator's `requant`, and `codegen.emit` raises for any node whose
+  `out_shift` / `x1_shift` / `x2_shift` is outside it. The C kernels are unchanged, so emitted
+  `model.c` bytes are unchanged. `tests/test_quant_large_shift.py` checks the unclamped
+  `quantize_multiplier` outputs, numpy transcription of the TFLite formula == simulator ==
+  requant in an emitted `model.c` (host `cc -Werror -pedantic`) == a whole emitted conv layer for
+  shifts up to 31 and down to -31, and that shift 32+ raises at emit time and in the simulator.
+  Every shift in the shipped models' `model.c` is in `[-17, 2]`.
 - `add` and `softmax` are not present in either model, so the float32-scale change to their
   multiplier paths is argued from TFLite's source, not measured here.
 - On-device behaviour is unchanged by all of this (integer-only), but the RP2040/ESP32-S3 rows
