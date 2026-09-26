@@ -130,6 +130,28 @@ def _kernel_sources() -> tuple[str, dict[str, str]]:
     return "\n".join(out) + "\n", funcs
 
 
+_HELPER = re.compile(r"(?:/\*[^\n]*\*/\n)?static inline [^\n]*?\b(mg_\w+)\(.*?\n}\n", re.S)
+
+
+def _used_helpers_only(hdr: str, code: str) -> str:
+    """Drop the header's ``static inline`` helpers that nothing in ``code`` calls (transitively).
+
+    clang's -Wunused-function fires on unused static functions defined in the .c file itself
+    (the header is pasted into model.c), so a model without the general conv kernel -- the only
+    user of mg_sum_s8 -- failed -Werror (results/notes/fuzz_codegen.md). Any model that uses
+    mg_conv2d_nhwc_s8 needs every helper, so its model.c is unchanged.
+    """
+    helpers = {m.group(1): m.group(0) for m in _HELPER.finditer(hdr)}
+    need: set[str] = set()
+    todo = [code]
+    while todo:
+        for name in re.findall(r"\bmg_\w+\b", todo.pop()):
+            if name in helpers and name not in need:
+                need.add(name)
+                todo.append(helpers[name])
+    return _HELPER.sub(lambda m: m.group(0) if m.group(1) in need else "", hdr)
+
+
 # ---------------------------------------------------------------- per-node emission
 def _nhwc(g: Graph, name: str) -> tuple[int, int, int, int]:
     s = g.values[name].shape
@@ -258,6 +280,7 @@ def emit(graph_int8: Graph, plan_strategy: str = "hill_climb", alignment: int = 
     for k in used:
         if k not in kfuncs:
             raise ValueError(f"kernel {k} not found in mg_int8.c")
+    hdr_src = _used_helpers_only(hdr_src, "".join(kfuncs[k] for k in used))
 
     in_zp, in_scale = _quant(g, g.inputs[0])
     out_zp, out_scale = _quant(g, g.outputs[0])
