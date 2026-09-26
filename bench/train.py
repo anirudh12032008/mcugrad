@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import sys
 import time
@@ -46,6 +47,41 @@ def augment(images: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     flip = rng.random(n) < 0.5
     out[flip] = out[flip, :, ::-1]
     return out
+
+
+def skip_augment(rng: np.random.Generator, n: int) -> None:
+    """Advance `rng` exactly as one `augment` call on n images would (for --resume)."""
+    rng.integers(0, 9, n), rng.integers(0, 9, n)
+    rng.random(n)
+
+
+def prepare_resume(log_path: str, run: str, ckpt_epoch: int) -> dict:
+    """Keep log/curve rows up to the checkpoint epoch; move later jsonl rows to
+    <run>.interrupted.jsonl so no (run, epoch) is ever logged twice. Returns the
+    checkpoint epoch's row."""
+    with open(log_path, encoding="utf-8") as f:
+        lines = [ln for ln in f if ln.strip()]
+    keep, drop = [], []
+    for ln in lines:
+        (drop if json.loads(ln).get("epoch", 0) > ckpt_epoch else keep).append(ln)
+    if drop:
+        with open(log_path[:-len(".jsonl")] + ".interrupted.jsonl", "a", encoding="utf-8") as f:
+            f.writelines(drop)
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.writelines(keep)
+    if os.path.exists(CURVES):
+        with open(CURVES, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        with open(CURVES, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, CURVE_COLS)
+            w.writeheader()
+            w.writerows(r for r in rows if r["run"] != run or int(r["epoch"]) <= ckpt_epoch)
+    rows = [json.loads(ln) for ln in keep]
+    last = max((r.get("epoch", 0) for r in rows), default=0)
+    if last != ckpt_epoch:
+        raise SystemExit(f"{log_path}: checkpoint is epoch {ckpt_epoch} but log has none")
+    return next(r for r in rows if r.get("epoch") == ckpt_epoch) | {"last_logged": max(
+        json.loads(ln).get("epoch", 0) for ln in lines)}
 
 
 def correct(logits: Tensor, labels: list[int]) -> int:
@@ -84,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--augment", action="store_true", help="cifar: random crop pad-4 + hflip")
     p.add_argument("--model", choices=sorted(models.MODELS), default=None,
                    help="models.MODELS key; default = --dataset (cifar10_resnet: ResNet-8)")
+    p.add_argument("--resume", action="store_true",
+                   help="continue <run> from its saved (best-val) .mcg; momentum restarts at 0")
     a = p.parse_args(argv)
 
     layout = a.layout or DEFAULT_LAYOUT[a.dataset]
@@ -120,9 +158,26 @@ def main(argv: list[str] | None = None) -> int:
             "epochs": a.epochs, "augment": a.augment, "argv": sys.argv}
 
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
-    t0, step, best = time.monotonic(), 0, -1.0
+    t0, step, best, start = time.monotonic(), 0, -1.0, 1
+    if a.resume:
+        ck = io.load_module(save_path, models.State(model))
+        for k in ("seed", "model", "epochs", "lr", "batch", "augment", "layout", "opt"):
+            if ck.get(k) != meta[k]:
+                raise SystemExit(f"--resume: checkpoint {k}={ck.get(k)!r} != {meta[k]!r}")
+        e = ck["epoch"]
+        row = prepare_resume(log_path, run, e)
+        start, step, best = e + 1, e * steps_per_epoch, ck["val_acc"]
+        t0 -= row["wall_s"]
+        if a.augment:
+            for _ in range(e):
+                skip_augment(aug_rng, len(tr_labels))
+        # ponytail: optimizer state is not checkpointed; momentum restarts from zero.
+        meta |= {"resumed_at_epoch": start, "from_checkpoint_epoch": e,
+                 "last_logged_epoch": row["last_logged"], "optimizer_state": "reset"}
+        print(f"resuming at epoch {start} from checkpoint epoch {e} "
+              f"(val_acc={best:.4f}); discarded epochs {e + 1}..{row['last_logged']}")
     with RunLogger(log_path, meta) as logger:
-        for epoch in range(1, a.epochs + 1):
+        for epoch in range(start, a.epochs + 1):
             model.train()
             epoch_images = augment(tr_images, aug_rng) if a.augment else tr_images
             loss_sum, hits, seen, e0 = 0.0, 0, 0, time.monotonic()
@@ -153,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
                    "val_acc": val_acc, "wall_s": wall}
             logger.log(**row)
             append_curve(run, a.dataset, model_name, a.seed, row)
-            eta = wall / epoch * (a.epochs - epoch)
+            eta = wall / epoch * (a.epochs - epoch)  # includes pre-resume epochs
             print(f"epoch {epoch}/{a.epochs} loss={row['train_loss']:.4f} "
                   f"train_acc={row['train_acc']:.4f} val_acc={val_acc:.4f} "
                   f"wall={fmt(wall)} eta={fmt(eta)}", flush=True)
