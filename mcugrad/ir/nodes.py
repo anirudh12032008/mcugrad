@@ -269,7 +269,10 @@ def infer_shapes(g: Graph) -> Graph:
             out = list(a["shape"])
             if -1 in out:
                 out[out.index(-1)] = prod(xs) // -prod(out)
-            out, layout = tuple(out), None
+            # like transpose: a 4-D result keeps the layout its Value was authored with (trace
+            # records the eager tensor's); None only when nobody set one
+            out = tuple(out)
+            layout = g.values[n.outputs[0]].layout if n.outputs[0] in g.values else None
         elif op == "flatten":
             out, layout = (xs[0], prod(xs[1:])), None
         elif op == "transpose":
