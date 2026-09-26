@@ -1,5 +1,5 @@
 .PHONY: test kernels m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
-        m7-firmware m8-tflm emu
+        m7-firmware m8-tflm emu fuzz
 
 test:
 	python -m pytest -q
@@ -23,6 +23,12 @@ ablations:
 
 m6-codegen:
 	python3 bench/bench_codegen.py
+
+# Differential fuzzer: 1000 random small CNNs, emitted C (cc -Werror) vs the int8 simulator.
+# Writes results/fuzz_codegen.csv and the summary in results/notes/fuzz_codegen.md.
+FUZZ_N ?= 1000
+fuzz:
+	python3 bench/fuzz_codegen.py --n $(FUZZ_N)
 
 # --- M7: on-device benchmark firmware ---------------------------------------
 # Override these if your toolchains live elsewhere (see results/MILESTONE_7.md).
