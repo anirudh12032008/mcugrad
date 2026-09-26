@@ -107,8 +107,10 @@ buf2  6272-7840 |..##...|
 ```
 
 ## Notes
-- `check_plan` is an O(n^2) pairwise overlap scan (`mcugrad/planner/liveness.py`); fine for the
-  few hundred buffers a real network traces to, would need an interval-tree if that changes.
+- `check_plan` was an O(n^2) pairwise overlap scan when M4 was tagged. It is now an O(n log n)
+  sweep over lifetimes with the live set ordered by address (`mcugrad/planner/liveness.py`),
+  checked against the brute-force pairwise oracle on random valid and broken plans
+  (`tests/test_planner.py::test_check_plan_matches_pairwise_oracle`).
 - `lower_bound` assumes byte-alignment padding of each buffer independently, which is what the
   strategies also do, so it's a tight bound for this planner (not a bound on some hypothetical
   unaligned packer).
