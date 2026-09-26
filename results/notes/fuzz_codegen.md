@@ -55,8 +55,8 @@ the fp32 IR. Their activations lie inside the calibrated ranges, so the error it
 - outcome: ok 1000
 - compiled with -Werror: 1000
 - inputs compared: 8000, output bytes compared: 201104, mismatched bytes: 0
-- fp32 vs int8 max error (output LSBs, per case, report-only): median 1.65, p90 5.95, max 255.44
-- fp32 vs int8 argmax agreement: 3123/3183
+- fp32 vs int8 max error (output LSBs, per case, report-only): median 1.62, p90 4.94, max 255.44
+- fp32 vs int8 argmax agreement: 3143/3183
 
 | feature | cases exercising it |
 |---|---|
@@ -115,7 +115,7 @@ the fp32 IR. Their activations lie inside the calibrated ranges, so the error it
 | `op:matmul` | 381 |
 | `op:matmul_fused` | 552 |
 | `op:maxpool2d` | 194 |
-| `op:pad` | 215 |
+| `op:pad` | 257 |
 | `op:reshape` | 242 |
 | `op:softmax` | 283 |
 | `op:transpose` | 606 |
@@ -132,7 +132,7 @@ the fp32 IR. Their activations lie inside the calibrated ranges, so the error it
 | `softmax` | 283 |
 <!-- /fuzz:summary -->
 
-`wall_s` per case over the 1000-case run: median 0.55 s, max 1.40 s.
+`wall_s` per case over the 1000-case run: median 0.53 s, max 1.69 s.
 
 **Emitted C vs simulator: 0 mismatched bytes in every run, before and after the fixes.** No
 kernel or planner bug was found. The kernels were already proven per kernel in
@@ -150,7 +150,8 @@ The first 30 seeds on `5285b78` gave: 21 ok, 6 compile failures, 2 quantize reje
 rejection. After fixes 1 and 3, 200 seeds gave 1 calibrate crash and 1 quantize crash. After
 adding the reshape step, 150 seeds gave 2 emit rejections, 1 run crash and 1 quantize crash
 (those led to fix 2). Each finding has a minimised reproducer in `tests/test_fuzz_codegen.py`.
-All six regression tests fail on `5285b78` and pass here.
+All six regression tests fail on `5285b78` and pass here. Fix 5 (avgpool padding) was a design
+decision on the fixed compiler; its two tests fail on the parent of that fix.
 
 | # | symptom (seeds) | root cause | fix |
 |---|---|---|---|
@@ -158,8 +159,9 @@ All six regression tests fail on `5285b78` and pass here.
 | 2 | 0-width conv, calibrate `min()` of empty (39), NaN scale (86); `emit: only spatial padding` (0, 30); `run` IndexError (87) | The layout pass marked every `transpose`/`reshape` output as unknown-layout, and `infer_shapes` reset 4-D `reshape` outputs to `None`. An NHWC-authored user transpose or reshape output was then treated as NCHW and transposed a second time by the next elementwise op, so the IR no longer computed the model | `fix(ir)`: those outputs keep their authored layout (their inputs are already restored to authored order) |
 | 3 | `cc -Werror`: unused function `mg_sum_s8` (4, 5, 8, 9, 13, 14, ...) | The `static inline` helpers in `mg_int8.h` are pasted into model.c, and clang's `-Wunused-function` flags unused static functions in the .c file. Any model without the general conv kernel (e.g. only 1x1, depthwise and fc) failed to build | `fix(codegen)`: paste only the helpers the used kernels reach. gcc does not warn, so the ARM and Xtensa builds were not affected |
 | 4 | fp32 check only: median 7.0 vs 1.6 LSB on cases with a non-zero pad value | `quantize` overwrote every pad value with the zero point, silently padding with 0.0 | `fix(quant)`: `value = clamp(round(v/s)+zp)` on the input's grid (still the zp for 0.0) |
+| 5 | fp32 check only: median 36.7 vs 1.6 LSB on the 44 cases with padded avgpool; 7 of the 8 worst cases | fp32 avgpool (`ir.interp`, eager op) divides by `kh*kw`, counting padded zeros (count_include_pad); `mg_avgpool2d_nhwc_s8` and `int8ops` divide by the in-bounds count (TFLite). C and sim agreed bit for bit; the int8 model was a different function at the borders | `fix(quant)`: quantize lowers `avgpool2d{pad>0}` to `pad(0.0 -> zp, exact)` + `avgpool2d{pad=0}`. The int8 kernel keeps TFLite parity. Same 1000 seeds after the fix: median 2.15 LSB (max 17.68) on those 44 cases, none in the 8 worst, argmax agreement on them 114/137 -> 134/137; overall p90 5.95 -> 4.94, argmax 3123/3183 -> 3143/3183; still 0 mismatched bytes |
 
-Shipped models after the fixes: `mnist_cnn` and `mnist_cnn_nofuse` were rebuilt (1000 test
+Shipped models after fixes 1-4: `mnist_cnn` and `mnist_cnn_nofuse` were rebuilt (1000 test
 images, calib 512) and `cifar_mobilenet` and `cifar_mobilenet_nofuse` (100 images each, calib 512). Their `model.c` is
 byte-identical to the committed `firmware/generated/*/model.c`, with 0 C-vs-sim mismatches. All
 of them use `mg_conv2d_nhwc_s8`, which needs every helper, and none has a pad or a 4-D
@@ -167,16 +169,6 @@ reshape.
 
 ### Not fixed: design questions
 
-- **avgpool with padding: the fp32 and int8 semantics differ.** `ir.interp` and the eager op
-  divide by `kh*kw`, counting padded zeros (count_include_pad). `mg_avgpool2d_nhwc_s8` and
-  `int8ops` divide by the in-bounds count (TFLite semantics). C and the simulator agree bit for
-  bit. The int8 model is simply a different function at the borders: median 36.7 LSB error on
-  the 44 cases with padded avgpool, against 1.6 on the rest. It dominates the error tail (7 of
-  the 8 worst cases). The options are to make the int8 kernel count padding, which breaks TFLM
-  parity; to lower padded avgpool to `pad(zp)` followed by an unpadded avgpool in quantize; or to
-  reject padded avgpool. That choice changes quantization semantics, so it is left to you. It is
-  pinned by `test_known_avgpool_padding_semantics_differ` (`xfail(strict=True)`). No shipped
-  model pads an avgpool.
 - **A pad value outside the input's range is clamped.** Pad is pass-through in quantize (output
   qparams = input qparams), so the value has to live on the input's grid. Worst case, seed 373:
   a ReLU that is all-zero at calibration gets the degenerate scale 1.0, and a 0.94 pad value
@@ -189,6 +181,6 @@ reshape.
 by int8 quantize (QUANT.md). The same goes for softmax on a non-last axis and broadcasting add,
 so the generator never emits any of them. The output check compares against `quant.sim`, so a
 bug shared by `int8ops` and `mg_int8.c` would not show up; the report-only fp32 check is the
-only guard against that (it is how findings 4 and the avgpool issue surfaced). There was no
+only guard against that (it is how findings 4 and 5 surfaced). There was no
 sanitizer build (UBSan) and no cross-compiler run inside the fuzzer; the cross builds stay in
 `make m7-firmware`.

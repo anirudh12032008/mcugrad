@@ -115,9 +115,9 @@ def test_regression_pad_value_is_quantized():
     assert abs((pad.attrs["value"] - zp) * s - 0.5) <= s / 2
 
 
-@pytest.mark.xfail(strict=True, reason="design question, not fixed: int8 avgpool divides by the "
-                   "in-bounds count (TFLite), fp32 by kh*kw (count_include_pad); fuzz_codegen.md")
-def test_known_avgpool_padding_semantics_differ():
+def test_regression_avgpool_padding_matches_fp32():
+    """int8 avgpool divided by the in-bounds count (TFLite), fp32 by kh*kw (count_include_pad):
+    median 36.7 LSB on the fuzz cases with padded avgpool. quantize now lowers it to pad + avgpool."""
     model = nn.Sequential(nn.Conv2d(1, 1, 1, layout="NHWC"), nn.AvgPool2d(3, 1, 1))
     shape = (1, 4, 4, 1)
     g = optimize(trace(model, Tensor.randn(shape, layout="NHWC")))
@@ -130,3 +130,20 @@ def test_known_avgpool_padding_semantics_differ():
     y8 = dequantize(run_int8(gq, {gq.inputs[0]: (xq, shape)})[gq.outputs[0]], qo["scale"][0], qo["zero_point"][0])
     yf = interp.run(g, {g.inputs[0]: (dequantize(xq, qi["scale"][0], qi["zero_point"][0]), shape)})[g.outputs[0]][0]
     assert max(abs(a - b) for a, b in zip(y8, yf)) <= 2 * qo["scale"][0]  # corners are off by ~1/3
+
+
+def test_regression_padded_avgpool_lowered_to_pad(tmp_path):
+    """quantize rewrites avgpool{pad} as pad(0.0 -> zp) + avgpool{pad=0}; C still matches the sim
+    (non-square kernel and padding, NCHW-authored, stride != kernel)."""
+    case = _case([nn.Conv2d(2, 3, 1), nn.AvgPool2d((3, 2), (2, 1), (1, 1)),
+                  nn.Flatten(), nn.Linear(3 * 3 * 6, 4)], (1, 2, 5, 5), "NCHW")
+    g = optimize(trace(case[0], Tensor.randn((1, 2, 5, 5))))
+    x = Tensor.rand((1, 2, 5, 5), -1.0, 1.0).data
+    gq = quantize(g, collect_ranges(g, [{g.inputs[0]: (x, (1, 2, 5, 5))}]))
+    (pool,) = [n for n in gq.nodes if n.op == "avgpool2d"]
+    (pad,) = [n for n in gq.nodes if n.op == "pad"]
+    assert tuple(pool.attrs["pad"]) == (0, 0) and pool.inputs == pad.outputs
+    assert (pad.attrs["before"], pad.attrs["after"]) == ((0, 1, 1, 0), (0, 1, 1, 0))
+    assert pad.attrs["value"] == gq.values[pad.inputs[0]].quant["zero_point"][0]
+    assert all(n.op != "pad" for n in g.nodes)  # the fp32 graph is left alone
+    _ok(fz.run_case(0, workdir=str(tmp_path), case=case))

@@ -44,7 +44,7 @@ double-rounding path exactly, including the absence of a `shift > 30` clamp.
 | relu fusion | – | – | `act_min = y_zp`, `act_max = 127` (else `-128..127`); also applies to `add{has_relu}` (residual blocks) |
 | add | – | TFLite PrepareAdd | `twice_max=2*max(s1,s2)`, `x1_real=s1/twice_max`, `x2_real=s2/twice_max`, `out_real=twice_max/((1<<20)*s_out)`, each through `quantize_multiplier`; `left_shift=20` |
 | softmax | int8 | fixed output | `exp_lut[d]=round(exp(-d*x_scale)*2^16)`, `d in 0..255`; output scale `1/256`, zp `-128` |
-| pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` v becomes `clamp(round(v/s)+zp)` on that grid (the zp for v = 0) |
+| pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` v becomes `clamp(round(v/s)+zp)` on that grid (the zp for v = 0). An `avgpool2d{pad>0}` is first rewritten as `pad(0.0)` + `avgpool2d{pad=0}`, so int8 keeps fp32's count_include_pad while the kernel divides by the in-bounds count (TFLite) |
 | `affine` (unfused `bias_add` / `relu`) | – | per channel (last axis) | `(mult,shift)=quantize_multiplier(x_scale/y_scale)` replicated per channel; `bias_add`: `bias_q_c=round(b_c/y_scale)` (int32), `act_min=-128`; `relu`: `bias_q=0`, `act_min=y_zp`. `y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_q_c + y_zp, act_min, act_max)` |
 
 Graph inputs are quantized from their calibration range like any activation.
