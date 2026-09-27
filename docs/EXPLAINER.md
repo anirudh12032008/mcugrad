@@ -16,8 +16,9 @@ PENDING, and the reason is stated.
 - **[R]** after a number means: *current as of 2026-09-26; regenerated from results/\*.csv, will
   change after the training campaign lands.* This applies to every flash and RAM size, every QEMU
   emulation instruction count and ratio (the Xtensa TFLM/mcugrad ratio in particular is expected to
-  move from about 4.2x to about 7.5x when origin is pulled), and to the CIFAR-10 seed spread and
-  ResNet-8 results. The scale-rounding numbers (`ScaleRnd*` macros) are final and stable and carry
+  move from about 4.2x to about 7.5x when origin is pulled), and to the ResNet-8 result. The
+  CIFAR-10 seed spread completed on 2026-09-27 and is now final (refreshed below from
+  `numbers.tex`). The scale-rounding numbers (`ScaleRnd*` macros) are final and stable and carry
   no marker.
 - **PENDING** means no committed measurement supports the cell. Two families: **PENDING DEVICE**
   (needs a physical RP2040 or ESP32-S3; none was attached to the measurement host) and
@@ -935,7 +936,9 @@ integer kernel. The paper says "we are not aware of a prior report naming this c
 seeds shows that 5 epochs is not enough for every seed (one seed only reached 97.16%). With 10
 epochs, five seeds land tightly around 98.64%. The CIFAR-10 model reaches 83.34% after 40 epochs,
 which took 42 hours because the trainer is a Python loop over C kernels on one CPU core; that is
-fine for a system whose job is to be verified, not to be fast.
+fine for a system whose job is to be verified, not to be fast. Two more CIFAR-10 seeds reached
+84.41% and 83.90%, so the three seeds average 83.88%, and the deployed seed happens to be the
+lowest of the three: the int8 numbers later in the paper were not measured on a lucky draw.
 
 **Advanced:** Recipe for all models (`bench/train.py`): SGD, momentum 0.9, lr 0.05, batch 64,
 per-step cosine schedule; MNIST no weight decay, no augmentation; CIFAR-10 weight decay 5e-4, random
@@ -951,7 +954,9 @@ seed, git SHA and dataset SHA-256 (`results/logs/<run>.jsonl`, `results/train_cu
 | mnist-sgd-e10-s0..s4 | 10 | 98.88 / 98.01 / 98.86 / 98.72 / 98.75% | 8,8,8,8,9 | 99.47 / 98.15 / 99.12 / 99.02 / 99.24% | 3.3-3.4 h each | `\TrainMnistSgdEOneZero*` |
 | 10-epoch spread, N=5 | | mean 98.64 +/- 0.45%, std 0.36 pp, min 98.01, max 98.88 | | | | `\SeedsMnistSgdEOneZero*` |
 | cifar10-sgd-s0 (deployed) | 40 | 83.34% | 40 | 84.47% | 42.3 h | `\TrainCifarOneZeroSgdSZero*` |
-| cifar10-sgd-s1, s2 | 40 | PENDING (run in progress) [R] | | | | `\SeedsCifarOneZeroSgd*` |
+| cifar10-sgd-s1 (resumed once, momentum reset) | 40 | 84.41% | 40 | 85.65% | 56.5 h | `\TrainCifarOneZeroSgdSOne*` |
+| cifar10-sgd-s2 (resumed once, momentum reset) | 40 | 83.90% | 39 | 85.48% | 56.5 h | `\TrainCifarOneZeroSgdSTwo*` |
+| CIFAR-10 spread, N=3 | | mean 83.88 +/- 1.33% (95% t), std 0.54 pp, min 83.34 (seed 0, deployed), max 84.41 | | | | `\SeedsCifarOneZeroSgd*` |
 | cifar10_resnet-sgd-s0 (resnet8) | 40 | PENDING (run in progress) [R] | | | | `\TrainCifarOneZeroResnetSgdSZeroBestVal` |
 
 Why 5-epoch MNIST is not seed-robust: seed 1's first logged batch loss was 3.90 against 3.02 for
@@ -981,13 +986,22 @@ seed spread is 0.36 to 0.91 pp std, and the binomial half-width at n = 10,000 is
 0.73 pp (CIFAR), so the selection effect is below everything else the paper already refuses to
 resolve.
 
-Why the CIFAR seeds and ResNet-8 are PENDING: `bench/make_tables.py::run_complete` emits a `Train*`
-or `Seeds*` macro only when `results/logs/<run>.jsonl` has logged as many epochs as its header
-planned; `paper/main.tex` then `\providecommand`s PENDING. In the working tree at 2026-09-26,
-`cifar10-sgd-s1` and `-s2` had logged epoch 29 of 40 (in-progress val 80.56% and 81.04% at epoch 29
-in `results/train_curves.csv`, **not a result**) and `cifar10_resnet-sgd-s0` epoch 13 of 40. All
-three were resumed once after a host reboot with the optimizer (momentum) state reset (see the
-note at the top); their final numbers will carry that caveat. Wall-clock: MNIST epochs took 600-940 s
+The CIFAR-10 seed spread (completed 2026-09-27): seeds 0, 1, 2 reach 83.34, 84.41 and 83.90%,
+mean 83.88 +/- 1.33% (95% t-interval, t = 4.303 for N=3), std 0.54 pp. Two points to make when
+presenting it. First, the deployed seed 0 is the lowest of the three, so every int8, footprint and
+bit-exactness result downstream was measured on the least favourable checkpoint, not a lucky one.
+Second, seeds 1 and 2 were interrupted by a host reboot after epoch 29 and each resumed once from
+its epoch-29 best-validation checkpoint with the learning-rate schedule and data order replayed
+exactly and SGD momentum reset to zero (the paper footnotes this). Their wall-clock (56.5 h each)
+is therefore not comparable with seed 0's 42.3 h. Seed 1's best epoch is its last (40); seed 2 peaks
+at epoch 39 and ends 0.01 pp lower, within the checkpoint-selection bound above.
+
+Why ResNet-8 is still PENDING: `bench/make_tables.py::run_complete` emits a `Train*` or `Seeds*`
+macro only when `results/logs/<run>.jsonl` has logged as many epochs as its header planned;
+`paper/main.tex` then `\providecommand`s PENDING. At 2026-09-27 `cifar10_resnet-sgd-s0` had logged
+epoch 22 of 40 (its in-progress values are **not a result**). It was interrupted by the same reboot
+after epoch 13, resumed from its epoch-10 best-validation checkpoint with epochs 11 to 13 discarded
+and re-run, and momentum reset. Wall-clock: MNIST epochs took 600-940 s
 on a shared machine; CIFAR-10 about 3,800-7,800 s per epoch for `cifar_mobilenet` and 8,300-15,000 s
 for the ResNet-8 run. The paper's sentence: "adequate for a verification vehicle and inadequate as a
 training framework, and we make no claim for it as one."
@@ -1412,7 +1426,8 @@ Agreed, and quantified: MNIST 5-epoch spread across 3 seeds is 98.21 +/- 2.26% (
 under-converged); 10-epoch across 5 seeds 98.64 +/- 0.45%. Every fp32-to-int8 and per-channel vs
 per-tensor difference (0.01 to 0.26 pp) is inside the 95% binomial half-width at n=10,000 (0.22 pp
 MNIST, 0.73 pp CIFAR) and smaller than seed spread, so the paper claims only "no accuracy loss that
-one seed and one test set can detect". CIFAR-10 seed spread is PENDING (runs in progress).
+one seed and one test set can detect". CIFAR-10 seed spread across 3 seeds is 83.88 +/- 1.33% (std
+0.54 pp), again larger than any quantization difference, and the deployed seed is the lowest.
 `bench_quant.py` records counts, not per-image predictions, so a paired McNemar test is not possible
 from the CSV (`MILESTONE_5.md`).
 
@@ -1604,8 +1619,9 @@ only undefined symbols are the libgcc helpers.
 - **PENDING DEVICE** in `results/device.csv` / `paper/tables/device_latency.tex`: `n`, `acc`,
   `cycles_median`, `us_median`, `stack_bytes`, `clock_hz` for every board/runtime/model, and TFLM's
   `arena_bytes` (run-time only). Filled by flashing (7.5) and re-running `bench/collect_static.py`.
-- **PENDING (run in progress)** in `numbers.tex`: `\SeedsCifarOneZeroSgd*` and
-  `\TrainCifarOneZeroResnetSgdSZeroBestVal`, gated by `run_complete()` (planned epochs logged).
+- **PENDING (run in progress)** in `numbers.tex`: `\TrainCifarOneZeroResnetSgdSZeroBestVal` only,
+  gated by `run_complete()` (planned epochs logged). The CIFAR-10 seed macros
+  (`\SeedsCifarOneZeroSgd*`) resolved when seeds 1 and 2 completed on 2026-09-27.
 - Nothing else in the paper is PENDING. The rule from `CLAUDE.md`: "Never fabricate a measurement.
   If it can't run here, write the harness + exact on-device instructions in results/ and mark the
   cell PENDING DEVICE."
@@ -1876,8 +1892,8 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | MNIST 10-epoch, 5 seeds | 98.64 +/- 0.45%, std 0.36, min 98.01, max 98.88 | `\SeedsMnistSgdEOneZero*` | yes |
 | Checkpoint-selection bound (best minus final epoch, max over completed runs) | 0.06 pp | `\TrainBestFinalMaxGap` | no (grows only if a new completed run has a larger gap) |
 | CIFAR-10 MobileNet fp32 | 83.34% at epoch 40 of 40; 42.3 h; final train 84.47% | `\TrainCifarOneZeroSgdSZero*` | yes |
-| CIFAR-10 seeds 1, 2 spread | PENDING (epoch 29/40 at snapshot; resumed once, momentum reset) | `\SeedsCifarOneZeroSgd*` | no |
-| ResNet-8 best val | PENDING (epoch 13/40 at snapshot; resumed once, momentum reset) | `\TrainCifarOneZeroResnetSgdSZeroBestVal` | no |
+| CIFAR-10 3-seed spread | 83.88 +/- 1.33% (95% t), std 0.54; seeds 83.34 (s0, deployed, lowest) / 84.41 / 83.90; s1, s2 resumed once, momentum reset | `\SeedsCifarOneZeroSgd*`, `\TrainCifarOneZeroSgdS{One,Two}*` | yes |
+| ResNet-8 best val | PENDING (epoch 22/40 at 2026-09-27; resumed once, momentum reset) | `\TrainCifarOneZeroResnetSgdSZeroBestVal` | no |
 | IR: traced mismatches / after passes | 0; MNIST 7,310 elements, max rel 7.2e-4; CIFAR 909, 1.4e-4; argmax 1,000/1,000, 100/100 | `results/ir.csv`, `\Ir*` | yes |
 | IR node counts | MNIST 11 -> 8 (6 consts), CIFAR 43 -> 16 (28 consts) | `\Ir*Nodes*`, `\Ir*Consts*` | yes |
 | Arena = LOAD bound | 7,840 / 20,480 / 49,152 B | `\ArenaMnistCnn`, `\ArenaCifarMobilenet`, `\ArenaCifarResnetTiny`, `\Bound*` | yes |
