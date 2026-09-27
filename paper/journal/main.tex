@@ -1129,7 +1129,9 @@ short schedule, not seed~1 itself, caused most of the spread. The single-seed
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs (final training accuracy
 \TrainCifarOneZeroSgdSZeroFinalTrainAcc\%), and \SeedsCifarOneZeroSgdN\ seeds give
 \SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (95\% $t$-interval; std
-\SeedsCifarOneZeroSgdBestValStd\,pp), with seeds~1 and~2 resumed once after a host reboot with
+\SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed~0 is the lowest of the three at
+\SeedsCifarOneZeroSgdBestValMin\%, so the int8 results below are not a favourable draw), with
+seeds~1 and~2 resumed once after a host reboot with
 their momentum reset, as noted in Section~\ref{sec:setup}. \texttt{resnet8}, resumed once the
 same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. Every run keeps the checkpoint
 with the best accuracy on the test split, which also serves as the validation set; on every
