@@ -1122,16 +1122,19 @@ epoch-1 loss is about three times the other seeds'\src{results/MILESTONE\_2.md} 
 training accuracy is \TrainMnistSgdSOneFinalTrainAcc\%, so it is under-converged under the fixed cosine schedule
 rather than converged to a worse minimum~\cite{picard2021seed}. With ten epochs,
 \SeedsMnistSgdEOneZeroN\ seeds give
-\SeedsMnistSgdEOneZeroBestValMean\,$\pm$\,\SeedsMnistSgdEOneZeroBestValCi\% (std
+\SeedsMnistSgdEOneZeroBestValMean\,$\pm$\,\SeedsMnistSgdEOneZeroBestValCi\% (95\% $t$-interval; std
 \SeedsMnistSgdEOneZeroBestValStd\,pp; worst seed \SeedsMnistSgdEOneZeroBestValMin\%), so the
 short schedule, not seed~1 itself, caused most of the spread. The single-seed
 \texttt{cifar\_mobilenet} reaches \TrainCifarOneZeroSgdSZeroBestVal\% after
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs (final training accuracy
 \TrainCifarOneZeroSgdSZeroFinalTrainAcc\%), and \SeedsCifarOneZeroSgdN\ seeds give
-\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (std
+\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (95\% $t$-interval; std
 \SeedsCifarOneZeroSgdBestValStd\,pp), with seeds~1 and~2 resumed once after a host reboot with
 their momentum reset, as noted in Section~\ref{sec:setup}. \texttt{resnet8}, resumed once the
-same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. The trainer is a Python autograd
+same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. Every run keeps the checkpoint
+with the best accuracy on the test split, which also serves as the validation set; on every
+completed run, best and final-epoch accuracy differ by at most \TrainBestFinalMaxGap\,pp, so
+this selection does not inflate the reported numbers. The trainer is a Python autograd
 loop over C kernels on one core: the CIFAR-10 seed~0 run took
 \TrainCifarOneZeroSgdSZeroWallHours\,h and the five-epoch MNIST run
 \TrainMnistSgdSZeroWallHours\,h on a shared machine. That is adequate for a verification
