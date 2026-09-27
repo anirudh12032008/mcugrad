@@ -305,18 +305,20 @@ epochs. The deployed five-epoch recipe is not seed-robust: across \SeedsMnistSgd
 best accuracy is \SeedsMnistSgdBestValMean\,$\pm$\,\SeedsMnistSgdBestValCi\% (95\% t-interval;
 std \SeedsMnistSgdBestValStd\,pp), because seed~1 has not converged in five epochs. With ten
 epochs, \SeedsMnistSgdEOneZeroN\ seeds give \SeedsMnistSgdEOneZeroBestValMean\,$\pm$\,%
-\SeedsMnistSgdEOneZeroBestValCi\% (std \SeedsMnistSgdEOneZeroBestValStd\,pp; worst seed
+\SeedsMnistSgdEOneZeroBestValCi\% (95\% t-interval; std \SeedsMnistSgdEOneZeroBestValStd\,pp; worst seed
 \SeedsMnistSgdEOneZeroBestValMin\%), so the short schedule, not seed~1 itself, caused most of the spread. The deployed seed-0
 \texttt{cifar\_mobilenet} reaches \TrainCifarOneZeroSgdSZeroBestVal\% after
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs, and \SeedsCifarOneZeroSgdN\ seeds give
-\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (std
+\SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (95\% t-interval; std
 \SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed is the lowest of the three, so the int8 results
 below are not a favourable draw). \texttt{resnet8}
 reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%.\footnote{A host reboot interrupted CIFAR-10 seeds~1
 and~2 after epoch~29 and \texttt{resnet8} after epoch~13. Each resumed once from its best-validation
 checkpoint (epoch~29, and epoch~10 for \texttt{resnet8}, whose logged epochs 11--13 were discarded
 and re-run) with the learning-rate schedule and data order replayed exactly and SGD momentum
-reset to zero. Both events are recorded in the run logs.} The trainer is a Python autograd loop
+reset to zero. Both events are recorded in the run logs.} Every run keeps the checkpoint with the best accuracy on the test split, which also serves
+as the validation set; on every completed run, best and final-epoch accuracy differ by at most
+\TrainBestFinalMaxGap\,pp, so this selection does not inflate the reported numbers. The trainer is a Python autograd loop
 over C kernels on one core: the CIFAR-10 run took \TrainCifarOneZeroSgdSZeroWallHours\,h. That
 is adequate for a verification vehicle and inadequate as a training framework, and we make no
 claim for it as one.

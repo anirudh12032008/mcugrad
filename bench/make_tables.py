@@ -165,12 +165,19 @@ def numbers(q, p, h, t) -> None:
         v, e = float(r["val_acc"]), int(r["epoch"])
         cur = best.get(r["run"])
         best[r["run"]] = max(cur, (v, e)) if cur else (v, e)
+    # best-val selection uses the test split (it is the validation set): report the largest
+    # best-minus-final gap over completed runs so the paper can bound that selection effect
+    gaps = []
     for run, (v, _e) in best.items():
         if not run_complete(run):
             continue  # still training: its best-so-far is not a result
+        last = max((r for r in t if r["run"] == run), key=lambda r: int(r["epoch"]))
+        gaps.append(v - float(last["val_acc"]))
         mk = "".join(w.capitalize() for w in run.replace("-", "_").split("_"))
         m[f"Train{mk}BestVal"] = f"{100 * v:.2f}"
         m[f"Train{mk}Epochs"] = str(max(int(r["epoch"]) for r in t if r["run"] == run))
+    if gaps:
+        m["TrainBestFinalMaxGap"] = f"{100 * max(gaps):.2f}"
     # Across seeds of one recipe: runs named <recipe>-s<seed> (bench/train.py) group by <recipe>,
     # so a 10-epoch MNIST sweep never merges with the 5-epoch seeds. Mean, sample std and a
     # two-sided 95% Student-t interval on the mean of best val acc, if >= 2 seeds.
