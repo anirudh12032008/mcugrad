@@ -962,6 +962,25 @@ same recipe gives std 0.36 pp and worst seed 98.01%, so the short schedule, not 
 most of the spread. The 95% interval is a t-interval: `t_{0.975, N-1} * std / sqrt(N)`, with
 t = 4.303 for N=3 (hence the wide +/- 2.26) and 2.776 for N=5 (`bench/make_tables.py`).
 
+**The checkpoint-selection bound.**
+**Simple:** Every run keeps whichever epoch scored best on the test images, and those same test
+images are the only "validation" set there is. Picking the best of many tries on the exam you report
+can make a score look better than it is. Here it cannot matter much: on every finished run the best
+epoch and the last epoch are within 0.06 percentage points of each other.
+**Advanced:** `bench/train.py` has no separate validation split; `val_acc` in `results/logs/*.jsonl`
+is the 10,000-image test split, and the deployed `.mcg` is the best-`val_acc` epoch. To bound the
+optimism of that selection, `bench/make_tables.py` computes, for every run that `run_complete`
+accepts, `best_val_acc - final_epoch_val_acc`, and emits the maximum over all completed runs as
+`\TrainBestFinalMaxGap` (currently 0.06 pp). The paper's sentence (Sec. V-B, and the journal
+version's training subsection): "Every run keeps the checkpoint with the best accuracy on the test
+split, which also serves as the validation set; on every completed run, best and final-epoch
+accuracy differ by at most 0.06 pp, so this selection does not inflate the reported numbers." A
+reviewer's residual objection is legitimate and small: the bound says the *epoch choice* is worth at
+most 0.06 pp, not that the recipe was tuned blind to the test set. Compare the sizes involved: the
+seed spread is 0.36 to 0.91 pp std, and the binomial half-width at n = 10,000 is 0.22 pp (MNIST) and
+0.73 pp (CIFAR), so the selection effect is below everything else the paper already refuses to
+resolve.
+
 Why the CIFAR seeds and ResNet-8 are PENDING: `bench/make_tables.py::run_complete` emits a `Train*`
 or `Seeds*` macro only when `results/logs/<run>.jsonl` has logged as many epochs as its header
 planned; `paper/main.tex` then `\providecommand`s PENDING. In the working tree at 2026-09-26,
@@ -1501,6 +1520,15 @@ ESP32-S3's default 1,536,000 B app partition; 400 (1,229,200 B) is the largest r
 the tighter of the two. Host verification against the simulator still covers 1,000 images; the TFLM
 and onnx2c comparisons cover the 400 the firmware compiles.
 
+**Q25. You select the checkpoint on the test set. Are the accuracies inflated?**
+Yes, the test split is also the validation split, and the paper says so. The inflation is bounded,
+not assumed away: over every completed run, the best-epoch accuracy exceeds the final-epoch accuracy
+by at most 0.06 pp (`\TrainBestFinalMaxGap`, computed by `bench/make_tables.py` from
+`results/train_curves.csv`). That is smaller than the binomial half-width on 10,000 images (0.22 pp
+MNIST, 0.73 pp CIFAR) and than the seed spread, so it changes no claim. What the bound does not cover
+is recipe tuning against the test set; the recipe (SGD, momentum 0.9, lr 0.05, cosine, 5/10/40
+epochs) was fixed before the seed sweeps and is the same for every model. Section 4.1.
+
 ---
 
 # 7. How everything was produced and how to reproduce it
@@ -1814,6 +1842,10 @@ Each entry: **Simple** / **Advanced**.
     `results/MILESTONE_N.md`. / m1 autograd, m2 training, m3 IR, m4 planner, m5 quantization,
     m6 codegen, m7 firmware sizes, m8 TFLM baseline; "M9" in the notes = fusion-off, seeds,
     scale-rounding, emulation, onnx2c work.
+89. **Checkpoint-selection bound (`\TrainBestFinalMaxGap`).** How much picking the best epoch on the
+    test set could flatter the reported accuracy. / `max over completed runs of (best val_acc -
+    final-epoch val_acc)`, from `bench/make_tables.py`; currently 0.06 pp, below the binomial CI and
+    the seed spread. Section 4.1, Q25.
 
 ---
 
@@ -1842,6 +1874,7 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | Params | 9,122 / 38,602 / 78,042 | `\ParamsMnistCnn`, `\ParamsCifarMobilenet`, `\ParamsCifarResnetTiny` | yes |
 | MNIST 5-epoch fp32 | 98.70% (s1 97.16, s2 98.77); 3 seeds 98.21 +/- 2.26%, std 0.91 | `\TrainMnistSgdSZeroBestVal`, `\SeedsMnistSgd*` | yes |
 | MNIST 10-epoch, 5 seeds | 98.64 +/- 0.45%, std 0.36, min 98.01, max 98.88 | `\SeedsMnistSgdEOneZero*` | yes |
+| Checkpoint-selection bound (best minus final epoch, max over completed runs) | 0.06 pp | `\TrainBestFinalMaxGap` | no (grows only if a new completed run has a larger gap) |
 | CIFAR-10 MobileNet fp32 | 83.34% at epoch 40 of 40; 42.3 h; final train 84.47% | `\TrainCifarOneZeroSgdSZero*` | yes |
 | CIFAR-10 seeds 1, 2 spread | PENDING (epoch 29/40 at snapshot; resumed once, momentum reset) | `\SeedsCifarOneZeroSgd*` | no |
 | ResNet-8 best val | PENDING (epoch 13/40 at snapshot; resumed once, momentum reset) | `\TrainCifarOneZeroResnetSgdSZeroBestVal` | no |
