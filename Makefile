@@ -2,7 +2,7 @@
         m7-firmware m8-tflm
 
 test:
-	python -m pytest -q
+	python3 -m pytest -q
 
 kernels:
 	$(MAKE) -C mcugrad/_kernels
