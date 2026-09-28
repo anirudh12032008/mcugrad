@@ -1208,20 +1208,20 @@ Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;" at
 8.00003pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(1)/m/n' will be
-(Font)              scaled to size 8.0pt on input line 319.
+(Font)              scaled to size 8.0pt on input line 320.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+sups;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
 Requested font "[lmmono8-regular]:" at 8.0pt
  -> lmmono8-regular
 [3] (tables/quant) (tables/device)
-Underfull \hbox (badness 1478) in paragraph at lines 368--385
+Underfull \hbox (badness 1478) in paragraph at lines 369--386
 []\TU/TeXGyreTermesX(0)/m/n/10 With reference kernels instead of CMSIS-NN, TFLM
 
  []
 
 
-Underfull \hbox (badness 1360) in paragraph at lines 368--385
+Underfull \hbox (badness 1360) in paragraph at lines 369--386
 \TU/TeXGyreTermesX(0)/m/n/10 on the RP2040 needs 149 and 187KB, so the vendor
  []
 
@@ -1229,7 +1229,7 @@ Underfull \hbox (badness 1360) in paragraph at lines 368--385
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
  [4]
-Underfull \hbox (badness 1365) in paragraph at lines 414--434
+Underfull \hbox (badness 1365) in paragraph at lines 415--435
 []\TU/TeXGyreTermesX(0)/m/n/10 Emulation also gives a deterministic work count.
  On
  []
@@ -1333,4 +1333,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 3A0F44AA669430ADEFDFEF63EB69E41F;1935.
  )
-Output written on main.xdv (7 pages, 461088 bytes).
+Output written on main.xdv (7 pages, 461776 bytes).
