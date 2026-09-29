@@ -322,13 +322,18 @@ def export_int8(graph: dict, path: str | Path | None) -> bytes:
                 )
             )
         elif op == "pad":
-            ph, pw = _pair(a["pad"])
-            xi, yi = tensor(ins[0]), tensor(outs[0])
+            # IR pad: per-axis before/after in the value's layout (NHWC here); TFLite PAD
+            # fills with the zero point, so only a pad value equal to it can be exported.
+            zp = values[ins[0]]["quant"]["zero_point"][0]
+            if a.get("value", zp) != zp:
+                raise ValueError(f"{outs[0]}: pad value {a['value']} != zero point {zp} "
+                                 "(needs PADV2, not exported)")
+            xi, yi = nhwc(ins[0]), tensor(outs[0])
             pads = synth(
                 f"{outs[0]}_paddings",
                 [4, 2],
                 "int32",
-                _raw("int32", [0, 0, ph, ph, pw, pw, 0, 0]),
+                _raw("int32", [int(v) for ba in zip(a["before"], a["after"]) for v in ba]),
                 None,
             )
             ops.append((PAD, [xi, pads], [yi], _OPT_PAD, []))
