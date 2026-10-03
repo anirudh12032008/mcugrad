@@ -330,3 +330,25 @@ def test_depthwise_weights_are_transposed_not_reshaped():
     got = list(m["buffers"][w1["buffer"]])
     want = [(ch * kh + y) * kw + x for y in range(kh) for x in range(kw) for ch in range(c)]
     assert got == want
+
+
+def _with_explicit_pad(value: int) -> dict:
+    """tiny_graph with an explicit IR pad node (asymmetric before/after) in front of the conv."""
+    g = tiny_graph()
+    g["values"]["xp"] = _act([1, 9, 11, 4], 0.02, -3)
+    g["nodes"].insert(0, {"op": "pad", "inputs": ["x"], "outputs": ["xp"],
+                          "attrs": {"before": [0, 1, 2, 0], "after": [0, 0, 1, 0], "value": value}})
+    g["nodes"][1]["inputs"][0] = "xp"
+    return g
+
+
+def test_explicit_pad_node_uses_before_after():
+    m = inspect(export_int8(_with_explicit_pad(-3), None), with_buffers=True)
+    t = next(t for t in m["tensors"] if t["name"] == "xp_paddings")
+    assert t["shape"] == [4, 2]
+    assert list(struct.unpack("<8i", m["buffers"][t["buffer"]])) == [0, 0, 1, 0, 2, 1, 0, 0]
+
+
+def test_explicit_pad_value_other_than_zero_point_is_rejected():
+    with pytest.raises(ValueError, match="PADV2"):
+        export_int8(_with_explicit_pad(5), None)
