@@ -1,4 +1,4 @@
-.PHONY: test kernels lint help m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
+.PHONY: test kernels lint check-docs help m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
         m7-firmware m8-tflm emu fuzz
 
 help:
@@ -11,7 +11,10 @@ test:
 kernels:
 	$(MAKE) -C mcugrad/_kernels
 
-lint:
+check-docs:
+	python3 bench/check_doc_numbers.py
+
+lint: check-docs
 	@for cmd in ruff 'python3 -m ruff' 'uvx ruff==0.16.8' 'pipx run ruff==0.16.8'; do \
 	  if eval "command -v $$(echo $$cmd | awk '{print $$1}') >/dev/null 2>&1" || eval "$$cmd --version >/dev/null 2>&1"; then \
 	    eval "$$cmd check ."; \

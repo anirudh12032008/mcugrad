@@ -9,9 +9,12 @@ repeat them; where a question here touches one, it points there and adds what ch
 **Number rule.** Every number is from `paper/tables/numbers.tex` (macro in backticks),
 `paper/tables/*.tex`, `results/*.csv`, `results/logs/`, `results/sizes/` or `results/notes/`, with
 the source beside it. "(derived)" marks arithmetic on such numbers. If EXPLAINER and
-`numbers.tex` disagree (EXPLAINER Section 0/6 still quote pre-campaign values such as QEMU ratios
-"2.2-4.3x" and `\TrainBestFinalMaxGap` "0.06"), `numbers.tex` wins: today they are 2.5-7.5x
-(`\EmuRatioMin`, `\EmuRatioMax`) and 0.11 pp.
+`numbers.tex` disagree, `numbers.tex` wins. Volatile numbers below carry an invisible
+`<!-- macro:NAME -->VALUE` annotation and `python3 bench/check_doc_numbers.py` (`make check-docs`, run by
+`make lint`) fails on drift. Today the QEMU range is <!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x
+(`\EmuRatioMin`, `\EmuRatioMax`; the Xtensa end is `-O2` vs `-O3` and caveated) and the best-minus-final
+bound is <!-- macro:TrainBestFinalMaxGap -->0.11 pp (`\TrainBestFinalMaxGap`). Paper line numbers are not cited here
+because the paper keeps being revised; section names are.
 
 **Demo commands** run from the repo root. Commands marked *(writes results/)* rewrite a committed
 CSV; run them in a scratch worktree or `git checkout results/` afterwards.
@@ -43,7 +46,7 @@ lands within that distance of a .5 boundary. The worked example is in
 TFLite's default path first does a saturating rounding doubling high multiply (SRDHM) of the int32
 accumulator by the Q31 multiplier, then a rounding right shift (RDBPOT). Each step rounds, so a
 value can straddle a boundary twice. `tflm_mismatch.md` shows the differing element doing exactly
-that. The rule is only claimed for this path (paper L298-300).
+that. The rule is only claimed for this path.
 
 **A4. Why is argmax agreement a bad acceptance test for a port?**
 Most divergent images keep their class: on CIFAR, 32 images differ but only 2 flip
@@ -76,18 +79,18 @@ stopping at the LOAD bound, the maximum over time of total live bytes
 **A8. Why can't a planner go below LOAD?**
 At the moment of peak liveness all those tensors must exist simultaneously in disjoint bytes, so
 any placement needs at least their sum. Going lower requires changing the schedule (reordering) or
-operator semantics (in-place, patch-based), which mcugrad does not do (paper L444-445).
+operator semantics (in-place, patch-based), which mcugrad does not do.
 
 **A9. What does BatchNorm folding compute?**
 `w' = w*gamma/sqrt(var+eps)` and `b' = beta + (b - mu)*gamma/sqrt(var+eps)` folded into the
-preceding conv or matmul (paper L164-165), which removes the BN node at inference. It is exact in
+preceding conv or matmul, which removes the BN node at inference. It is exact in
 real arithmetic and changes only float last bits in practice (A6).
 
 **A10. Why per-channel weights and per-tensor activations?**
 It is TFLite's scheme: symmetric per-channel weight scales track the per-filter range, which
 matters when BN spreads ranges, while per-tensor asymmetric activations keep the kernel's inner
 loop cheap. Here per-tensor weights were not worse (`tab:quant`: 83.21 vs 83.08 on CIFAR), which
-the paper does not generalise (paper L340-342).
+the paper does not generalise.
 
 **A11. Why is the int32 bias at scale `s_x * s_w`?**
 So it can be added directly to the int32 accumulator of `x_q * w_q` products, which already sit at
@@ -95,14 +98,15 @@ that scale; no extra multiply is needed before requantization.
 
 **A12. What is the "bit-exact simulator" and why is its accuracy the C's accuracy?**
 `mcugrad/quant/sim.py` executes the same integer arithmetic the emitted C performs, and on the
-host it can call the very C kernels (`int8ops.load_c()`). Because the C matches it on every emitted
-image (`\BitexactMnistCnnMismatch`=0 of 1,000, `\BitexactCifarMobilenetMismatch`=0 of 1,000), the
-simulator's 10,000-image accuracy is the artifact's accuracy on the host.
+host it can call the very C kernels (`int8ops.load_c()`). The C matches it on every emitted
+image (`\BitexactMnistCnnMismatch`=0 of 1,000, `\BitexactCifarMobilenetMismatch`=0 of 1,000), so the
+simulator's 10,000-image accuracy is strong evidence, not proof, of the artifact's accuracy on the host:
+agreement was tested on those 1,000 images per model and on the fuzz corpus, not exhaustively.
 
 **A13. What does the generated C file contain?**
 `static const` weights and requant tables, one static `int8_t` arena at planner offsets, and a
 straight-line `model_run()` calling fused kernels with compile-time shapes. It includes only
-`stdint.h`/`stddef.h`, has no malloc or VLA, and never links libm (paper L191-198).
+`stdint.h`/`stddef.h`, has no malloc or VLA, and never links libm.
 *Demo:* `bash bench/check_generated_c.sh`
 
 **A14. Why does the C need libgcc at all?**
@@ -112,19 +116,22 @@ core has no divide instruction. EXPLAINER Q21 lists the exact symbols.
 
 **A15. What is the RP2040 and why is it a hard target?**
 A Cortex-M0+ with 264 KB SRAM and 2 MB flash on the Pico, no hardware divide, SIMD or DWT cycle
-counter (paper L214-215). Weights live in flash read through an XIP cache, so code size and
+counter. Weights live in flash read through an XIP cache, so code size and
 memory traffic matter more than on larger cores.
 
 **A16. Why did you write your own autograd instead of using PyTorch?**
 Project rule (core is stdlib + own C kernels) and the paper's thesis: one codebase lets every
 stage be tested against the previous one. EXPLAINER Q16 has the long answer. The cost is real:
-CIFAR-10 MobileNet took `\TrainCifarOneZeroSgdSZeroWallHours`=42.3 h, ResNet-8
-`\TrainCifarOneZeroResnetSgdSZeroWallHours`=101.7 h.
+CIFAR-10 MobileNet took `\TrainCifarOneZeroSgdSZeroWallHours`=<!-- macro:TrainCifarOneZeroSgdSZeroWallHours -->42.3 h, ResNet-8
+`\TrainCifarOneZeroResnetSgdSZeroWallHours`=<!-- macro:TrainCifarOneZeroResnetSgdSZeroWallHours -->101.7 h, on a shared machine. The fp32
+training kernels have since been given bit-identical fast paths (`bench/profile_train.py`,
+`tests/test_train_bitexact.py`), so a re-run is faster with the same numbers; no committed CSV records the
+speed-up, so quote none.
 
 **A17. What is QEMU telling you, and what not?**
 That the cross-compiled images produce logits byte-identical to the host on ARMv6-M and Xtensa
 (`\EmuRuns`=12 runs), and a deterministic instruction count. Not latency: no flash wait states,
-XIP cache or pipeline model (paper L428-431).
+XIP cache or pipeline model.
 *Demo:* `make emu` (needs the pico-tflmicro path and both QEMUs; see `results/notes/emulation.md`)
 
 **A18. What is MLPerf Tiny's role in the paper?**
@@ -142,11 +149,11 @@ the three values: 83.34, 84.41, 83.90 (`\TrainCifarOneZeroSgdS{Zero,One,Two}Best
 the paper makes of it is "seed spread exceeds every quantization difference", which holds either way.
 
 **B2. Isn't selecting the best epoch on the test set cheating?**
-It biases upward, and the paper says the test split is the validation split (L320-322). The epoch
+It biases upward, and the paper says the test split is the validation split. The epoch
 selection bias is bounded: best minus final is at most `\TrainBestFinalMaxGap`=0.11 pp, the worst
 case being ResNet-8 (86.11 at epoch 38, 86.00 at epoch 40, `results/logs/cifar10_resnet-sgd-s0.jsonl`).
 What it does not bound is recipe tuning; the honest fix is to report final-epoch numbers as primary.
-See EXPLAINER Q25 (its "0.06" is now 0.11).
+See EXPLAINER Q25 (updated to the same 0.11).
 
 **B3. Why was the deployed CIFAR seed the worst of three?**
 Seed 0 was trained and deployed first; seeds 1 and 2 finished later. It is the minimum
@@ -155,7 +162,7 @@ also the worst checkpoint. The scale-study result does not depend on accuracy.
 
 **B4. Seeds 1-2 and ResNet-8 were resumed after reboots with momentum reset. Does that taint them?**
 It changes their trajectories: each resumed from its best checkpoint with SGD momentum reset to
-zero, while the schedule and data order were replayed (paper footnote L315-319; headers in
+zero, while the schedule and data order were replayed (paper footnote on resumes; headers in
 `results/logs/*.jsonl`). The seed spread therefore mixes seed and procedure, since seed 0 was not
 resumed. ResNet-8 discarded and re-ran logged epochs 11-13.
 *Demo:* `grep -c '"header"' results/logs/cifar10_resnet-sgd-s0.jsonl` (3 header lines: original + two resumes)
@@ -203,8 +210,8 @@ found by that comparison (`results/MILESTONE_8.md` "Exporter bugs").
 
 **B13. How many images back "agrees with TFLM on every logit"?**
 1,000 MNIST and 400 CIFAR-10 images, the ones compiled into firmware: 0 differing elements of
-10,000 and 4,000 logits (`results/MILESTONE_6.md`, TFLM cross-check lines). The paper should give
-these n beside the claim (review fix 8).
+10,000 and 4,000 logits (`results/MILESTONE_6.md`, TFLM cross-check lines). The paper now gives
+these n beside the claim (`\HostTflmNMnistCnn`, `\HostTflmNCifarMobilenet`).
 
 **B14. Why does host TFLM accuracy (98.20%) differ from your int8 accuracy (98.69%)?**
 Different image sets: `\HostTflmAccMnistCnn`=98.20 is on the 1,000 firmware images (982/1000),
@@ -212,15 +219,15 @@ Different image sets: `\HostTflmAccMnistCnn`=98.20 is on the 1,000 firmware imag
 (`results/notes/emulation.md`).
 
 **B15. Is the calibration data disjoint from the test set?**
-Yes: global min/max over `\QuantCalibN`=512 training images (paper L182-183).
+Yes: global min/max over `\QuantCalibN`=512 training images.
 
 **B16. Are all numbers really generated? Show me.**
 `bench/make_tables.py` writes `paper/tables/numbers.tex` and the tables from `results/*.csv`; a
-missing or incomplete run prints PENDING (paper L17-27).
+missing or incomplete run prints PENDING.
 *Demo:* `make -C paper tables && git diff --stat paper/tables`
 
 **B17. Does wall-clock matter for any claim?**
-Only "inadequate as a training framework" (paper L323-325). EXPLAINER Q19: wall times are on a
+Only "inadequate as a training framework" (the logged hours pre-date the fp32 fast paths; see A16). EXPLAINER Q19: wall times are on a
 shared machine and indicative.
 
 ---
@@ -231,7 +238,7 @@ shared machine and indicative.
 Largely yes, and the paper should say so: the format stores scales as float32, so a converter that
 must agree with a `.tflite` consumer has to derive multipliers from float32. What is new is the
 measurement (how often, how big, that argmax hides it) and that it is easy to get wrong in a Python
-quantizer or with ONNX float64 initializers. Chen 2026 shows the same lever on GPUs (paper L143-145).
+quantizer or with ONNX float64 initializers. Chen 2026 shows the same lever on GPUs.
 
 **C2. Why "Rule" in the title for what is a conformance requirement?**
 Fair criticism. A safer title phrase is "a measurement of scale precision"; the internal review
@@ -250,15 +257,18 @@ TFLM-CMSIS and 73,384 B for TFLM-ref, while platform (SDK, libc, harness, C++ ru
 81,244 B. About a third of the total gap is platform (derived).
 *Demo:* `sed -n 1,40p results/sizes/LINKMAP.md`
 
-**C5. The paper says model-only flash is "derived by subtraction rather than from a linker map".**
-That sentence is stale. The map now exists and shows the subtraction is exact (delta 0 B on every
-link); what the subtraction hides is the platform share (C4). Fix in review item 3.
+**C5. How is "model-only" flash obtained, and is it a linker-map number?**
+The abstract and the footprint section now use the linker-map attribution (model plus runtime). `tab:device`'s
+"model-only" column is still ELF total minus the test set, and the map shows that subtraction is exact
+(delta 0 B on every link); what it hides is the platform share (C4).
 
 **C6. Is the QEMU ratio range in the abstract defensible?**
-Only the ARMv6-M half: `\EmuArmRatioMnistCnn`=2.54 and `\EmuArmRatioCifarMobilenet`=2.70 fewer
-instructions than TFLM-ref. The Xtensa 7.54/7.55 is unexplained (paper L424), was 4.22/4.28 before a
-kernel rewrite, and compares an `-O2` ESP-IDF build (`results/notes/emulation.md`). Quote 2.5-2.7x on
-ARMv6-M and keep Xtensa in the body.
+The abstract quotes the ARMv6-M range only: `\EmuArmRatioMnistCnn`=<!-- macro:EmuArmRatioMnistCnn -->3.64 and
+`\EmuArmRatioCifarMobilenet`=<!-- macro:EmuArmRatioCifarMobilenet -->3.05 fewer instructions than TFLM-ref. The Xtensa
+<!-- macro:EmuXtRatioMnistCnn -->8.41/<!-- macro:EmuXtRatioCifarMobilenet -->7.49 is unexplained (paper: "we have not yet explained why"), compares an
+`-O2` ESP-IDF image with the `-O3` ARM one (`results/notes/emulation.md`), and moved a lot across kernel
+rewrites. `\EmuRatioMin`-`\EmuRatioMax` (<!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4) spans both ISAs. Lead with ARMv6-M and keep
+Xtensa in the body, caveated.
 
 **C7. Why didn't you compare instruction counts against CMSIS-NN?**
 Not done; QEMU runs used TFLM reference kernels only. The existing CMSIS-NN RP2040 build has no
@@ -272,7 +282,7 @@ exits before iterating on every graph (`mcugrad/planner/heuristic.py`). EXPLAINE
 **C9. "Planner off" means no reuse at all. Who does that?**
 Nobody in deployment; it is a bound on what reuse buys (`\PlannerSavingPctCifarMobilenet`=69.3%),
 not a comparison with TFLM's planner. TFLM's host arena (`\HostTflmArenaMnistCnn`=10,368 B vs
-`\ArenaMnistCnn`=7,840 B) includes metadata, so it is not a planner comparison either (paper L365-366).
+`\ArenaMnistCnn`=7,840 B) includes metadata, so it is not a planner comparison either.
 
 **C10. What breaks when you go beyond these CNNs?**
 Static shapes, one input, one output, CNN ops (conv, depthwise, pools, add, FC, pad, reshape,
@@ -287,8 +297,9 @@ scale study; it was never exported or compared with TFLM. `tflm_mismatch.md` not
 **C12. Is your fuzzing NNSmith-style?**
 Smaller in scope but real: 1,000 random-CNN seeds through the whole pipeline, all `ok`, 0
 mismatched inputs of 8,000 (`results/fuzz_codegen.csv`). It checks the C against mcugrad's own
-simulator, not TFLM. The paper's Limitations still says "far from NNSmith-style fuzzing" and should
-cite this.
+simulator, not TFLM. The paper now describes it (`sec:fuzz`) and its Limitations call it narrower than NNSmith: it
+draws only supported operators, runs no sanitizer or cross-compiler, and shares the simulator, so a bug
+common to simulator and C kernels would escape it.
 *Demo:* `make fuzz FUZZ_N=20` *(writes results/)*
 
 **C13. Is the scale hazard reproducible by me?**
@@ -316,7 +327,7 @@ memory reduction or microTVM's tuning.
 **C17. Why is onnx2c's RAM so high?**
 It could not compile this graph with integer operators (`QLinearConv` rejects per-channel scales,
 `ConvInteger` rejects depthwise), so the int8 model was exported in QDQ form, which onnx2c runs as
-float32 convs with weights dequantized into RAM (paper L372-379). It is a float baseline in RAM terms.
+float32 convs with weights dequantized into RAM. It is a float baseline in RAM terms.
 
 **C18. Do the ESP32-S3 rows add anything?**
 Correctness across a second ISA (QEMU logits identical) and the same ordering of sizes. Flash
@@ -372,7 +383,7 @@ runtime.
 
 **D9. How long does a full rebuild of the paper's numbers take?**
 Training dominates: hours for MNIST (`\TrainMnistSgdSZeroWallHours`=1.1 h for 5 epochs), days for
-CIFAR (42.3 h, 101.7 h). Everything downstream of committed weights (quantize, emit, sizes, QEMU,
+CIFAR (42.3 h, 101.7 h as logged, before the fast paths of A16). Everything downstream of committed weights (quantize, emit, sizes, QEMU,
 tables) is much shorter. `make -C paper tables` alone takes the committed CSVs as given.
 
 **D10. What toolchains are needed?**
@@ -399,7 +410,7 @@ Because equivalence, not accuracy, is what a port promises; 2 CIFAR predictions 
 **E2. Your deployed MNIST model had zero differing logits. So for it the bug did not exist?**
 For that checkpoint, by luck: all 34 multipliers differ (`\ScaleRndMnistSgdSZeroMultsDiff`), and
 seeds 1 and 2 of the same recipe differ on 3 and 1 images. The earlier agreement was luck, not
-construction (paper L284-285).
+construction.
 
 **E3. ResNet-8 gets 86.11%. Did you beat MLPerf Tiny's target?**
 Do not claim it. MLPerf Tiny's image-classification quality target is 85% top-1 (literature figure,
@@ -421,9 +432,12 @@ For conv/depthwise/FC the agreement is measured on every logit tested (B13). For
 it is argued from TFLite source, not measured (C11). That is the open edge.
 
 **E7. What if a reviewer says you just tuned your kernels until QEMU looked good?**
-The kernel rewrite changed no output bit (`results/MILESTONE_6.md` "Kernel optimisation") and the
-TFLM rows were not re-run but reproduce exactly; but the rewrite did move the Xtensa ratio from
-about 4.2 to 7.5 for reasons not diagnosed (`emulation.md`). Hence: do not lead with Xtensa.
+Two kernel rewrites changed no output bit (`results/MILESTONE_6.md` "Kernel optimisation"; commit
+`5f51cf3` for the closed-form requant and pair-outer loops, logits identical on every image of all 12
+runs). Only the mcugrad rows were re-run; the TFLM rows reproduce exactly. But the rewrites did move the
+ratios (ARMv6-M to <!-- macro:EmuArmRatioMnistCnn -->3.64/<!-- macro:EmuArmRatioCifarMobilenet -->3.05, Xtensa to <!-- macro:EmuXtRatioMnistCnn -->8.41/<!-- macro:EmuXtRatioCifarMobilenet -->7.49), and the Xtensa
+jump is not diagnosed (`emulation.md`). Hence: instruction counts are an engineering measurement, not a
+benchmark claim, and do not lead with Xtensa.
 
 **E8. Is "verifiable" in the title overclaiming?**
 "Verified by differential testing" is accurate; "verifiable" can be read as formal verification,
@@ -431,8 +445,7 @@ which this is not. Nothing is proved; everything is tested.
 
 **E9. Would the hazard appear between two TFLM builds?**
 Not from scales, since both read the same float32 values. It could appear between TFLM and a
-runtime with single rounding or float requantization, which the paper explicitly excludes
-(L299-300).
+runtime with single rounding or float requantization, which the paper explicitly excludes.
 
 **E10. What would make you abandon the main claim?**
 A converter-to-TFLM comparison where float32-derived multipliers still disagree on conv/FC, or
@@ -441,7 +454,7 @@ observed; `ADD` remains untested.
 
 **E11. Single author, no affiliation, 2026 citations: why should we believe the numbers?**
 Every number is generated from committed CSVs and logs, and each milestone file has the exact
-commands. The author block still says "TODO Affiliation" (paper L40), which should be fixed.
+commands. The author block still says "TODO Affiliation", which should be fixed.
 
 **E12. What is the weakest table in the paper?**
 `tab:device`'s "model-only" flash, because it includes the platform (C4), and the abstract's
@@ -451,7 +464,7 @@ per-metric baseline choice (C3).
 
 ## Pitches (defense versions)
 
-EXPLAINER Section 0 has long verbatim pitches with older emulation figures. These are shorter,
+EXPLAINER Section 0 has long verbatim pitches (emulation figures refreshed 2026-10-04). These are shorter,
 lead with what is measured, and say the limits out loud.
 
 ### 30 seconds
@@ -473,7 +486,7 @@ on every logit we tested. On-device latency is still pending a board.
    1.2e-7 relative; 32/10,000 CIFAR images change a logit, 2 change class, accuracy does not move.
    Argmax agreement hides it; rounding scales to float32 removes it.
 4. *Footprint (15 s).* RP2040 `mnist_cnn`: 52 KB flash vs 172 for TFLM and 56 for onnx2c; 23 KB RAM
-   vs 28 for a right-sized TFLM. Under QEMU, 2.5-2.7x fewer ARMv6-M instructions than TFLM-ref.
+   vs 28 for a right-sized TFLM. Under QEMU, <!-- macro:EmuArmRatioCifarMobilenet -->3.05-<!-- macro:EmuArmRatioMnistCnn -->3.64x fewer ARMv6-M instructions than TFLM-ref.
 5. *Limits (10 s).* No board yet, two deployed models, ADD untested against TFLM.
 
 ### 10 minutes (outline with timings)
@@ -494,7 +507,7 @@ on every logit we tested. On-device latency is still pending a board.
 ## Things NOT to claim
 
 - That mcugrad is faster than TFLM. No latency exists; QEMU counts are not latency.
-- A 7.5x speed-up, or any Xtensa ratio as a headline (unexplained, `-O2` vs `-O3`).
+- A speed-up from any ratio, or an Xtensa ratio (<!-- macro:EmuXtRatioCifarMobilenet -->7.49-<!-- macro:EmuXtRatioMnistCnn -->8.41x) as a headline (unexplained, `-O2` vs `-O3`).
 - That the flash gap is all interpreter (a third is platform/harness, `LINKMAP.md`).
 - That mcugrad's RAM is 4x smaller than TFLM's (that is vs onnx2c float QDQ; vs right-sized TFLM it
   is 23 vs 28 KB).
@@ -508,5 +521,6 @@ on every logit we tested. On-device latency is still pending a board.
 - That the scale-precision effect changes accuracy, or that it is a TFLM bug.
 - That the finding generalises beyond TFLite's double-rounding requantization or beyond the
   checkpoints in `tab:scale`.
-- That mcugrad is a usable training framework (42.3 h / 101.7 h runs).
+- That mcugrad is a usable training framework (42.3 h / 101.7 h runs), or a specific training speed-up
+  (the fp32 fast paths are bit-identical and profiled by `bench/profile_train.py`, with no committed figure).
 - "Formally verified" or "proved correct".
