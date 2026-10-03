@@ -159,6 +159,9 @@ class Tensor:
                 for p in t._ctx[0]:
                     if p.requires_grad and id(p) not in seen:
                         stack.append((p, False))
+        for t in topo:  # non-leaf grads are per-pass: a second backward must not re-propagate stale ones
+            if t._ctx is not None:
+                t.grad = None
         self._accum(grad)
         for t in reversed(topo):
             if t._ctx is None:
