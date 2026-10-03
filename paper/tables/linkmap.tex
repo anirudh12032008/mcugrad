@@ -1,0 +1,26 @@
+\begin{tabular}{lllrrrrr}
+\toprule
+Board & Runtime & Model & Model & Runtime & Platform & Test set & M+R \\
+\midrule
+esp32s3 & mcugrad & cifar\_mobilenet & 46 & 4 & 189 & 1,200 & 49 \\
+esp32s3 & onnx2c & cifar\_mobilenet & 46 & 8 & 189 & 1,200 & 53 \\
+esp32s3 & tflm & cifar\_mobilenet & 66 & 89 & 204 & 1,200 & 156 \\
+esp32s3 & tflm\_ref & cifar\_mobilenet & 66 & 56 & 203 & 1,200 & 122 \\
+esp32s3 & mcugrad & cifar\_mobilenet\_nofuse & 64 & 5 & 189 & 1,200 & 70 \\
+esp32s3 & mcugrad & mnist\_cnn & 9 & 2 & 189 & 767 & 11 \\
+esp32s3 & onnx2c & mnist\_cnn & 9 & 2 & 189 & 767 & 11 \\
+esp32s3 & tflm & mnist\_cnn & 13 & 71 & 203 & 767 & 84 \\
+esp32s3 & tflm\_ref & mnist\_cnn & 13 & 56 & 203 & 767 & 69 \\
+esp32s3 & mcugrad & mnist\_cnn\_nofuse & 10 & 3 & 189 & 767 & 13 \\
+rp2040 & mcugrad & cifar\_mobilenet & 46 & 18 & 38 & 1,200 & 64 \\
+rp2040 & onnx2c & cifar\_mobilenet & 45 & 20 & 38 & 1,200 & 65 \\
+rp2040 & tflm & cifar\_mobilenet & 66 & 76 & 79 & 1,200 & 143 \\
+rp2040 & tflm\_ref & cifar\_mobilenet & 66 & 43 & 77 & 1,200 & 110 \\
+rp2040 & mcugrad & cifar\_mobilenet\_nofuse & 64 & 21 & 38 & 1,200 & 85 \\
+rp2040 & mcugrad & mnist\_cnn & 9 & 5 & 38 & 767 & 14 \\
+rp2040 & onnx2c & mnist\_cnn & 9 & 9 & 38 & 767 & 18 \\
+rp2040 & tflm & mnist\_cnn & 13 & 80 & 79 & 767 & 93 \\
+rp2040 & tflm\_ref & mnist\_cnn & 13 & 59 & 77 & 767 & 72 \\
+rp2040 & mcugrad & mnist\_cnn\_nofuse & 10 & 6 & 38 & 767 & 16 \\
+\bottomrule
+\end{tabular}

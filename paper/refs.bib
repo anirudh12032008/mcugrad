@@ -72,7 +72,8 @@
   title   = {Efficient Memory Management for Deep Neural Net Inference},
   author  = {Pisarchyk, Yury and Lee, Juhyun},
   journal = {arXiv preprint arXiv:2001.03288},
-  year    = {2020}
+  year    = {2020},
+  note    = {Presented at the MLSys 2020 Workshop on Resource-Constrained Machine Learning (ReCoML)}
 }
 @inproceedings{banbury2021micronets,
   title     = {{MicroNets}: Neural Network Architectures for Deploying {TinyML} Applications on Commodity Microcontrollers},
@@ -92,9 +93,9 @@
 @misc{microtvm,
   title        = {{microTVM}: {TVM} on bare-metal},
   author       = {{Apache TVM Community}},
-  howpublished = {\url{https://tvm.apache.org/docs/topic/microtvm/index.html}},
+  howpublished = {\url{https://tvm.apache.org/docs/v0.8.0/topic/microtvm/index.html}},
   year         = {2020},
-  note         = {Accessed 2026-09}
+  note         = {Accessed 2026-10}
 }
 @article{paszke2019pytorch,
   title   = {{PyTorch}: An Imperative Style, High-Performance Deep Learning Library},
@@ -119,10 +120,10 @@
 }
 @misc{picotflmicro,
   author       = {{Raspberry Pi Ltd}},
-  title        = {pico-tflmicro: {TensorFlow} {Lite} for {Microcontrollers} for the {RP2040}},
+  title        = {pico-tflmicro: {TensorFlow} {Lite} for Microcontrollers for the {RP2040}},
   howpublished = {\url{https://github.com/raspberrypi/pico-tflmicro}},
-  note         = {Commit dfea53b},
-  year         = {2026}
+  note         = {Commit dfea53b (27 Dec 2024)},
+  year         = {2024}
 }
 @misc{tflitemicro,
   author       = {{TensorFlow Authors}},
@@ -187,6 +188,7 @@
   author  = {Burrello, Alessio and Garofalo, Angelo and Bruschi, Nazareno and Tagliavini, Giuseppe and Rossi, Davide and Conti, Francesco},
   journal = {IEEE Transactions on Computers},
   volume  = {70},
+  number  = {8},
   pages   = {1253--1268},
   year    = {2021},
   doi     = {10.1109/TC.2021.3066883}
@@ -216,6 +218,9 @@
   title   = {Deeploy: Enabling Energy-Efficient Deployment of Small Language Models on Heterogeneous Microcontrollers},
   author  = {Scherer, Moritz and Macan, Luka and Jung, Victor and Wiese, Philip and Bompani, Luca and Burrello, Alessio and Conti, Francesco and Benini, Luca},
   journal = {IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems},
+  volume  = {43},
+  number  = {11},
+  pages   = {4009--4020},
   year    = {2024},
   doi     = {10.1109/TCAD.2024.3443718},
   note    = {arXiv:2408.04413}
@@ -235,6 +240,7 @@
   volume  = {30},
   pages   = {101498},
   year    = {2025},
+  doi     = {10.1016/j.iot.2025.101498},
   note    = {arXiv:2409.19432}
 }
 @inproceedings{liu2022microtvmaot,
@@ -256,6 +262,7 @@
   author  = {Liu, Hsin-I Cindy and Brehler, Marius and Ravishankar, Mahesh and Vasilache, Nicolas and Vanik, Ben and Laurenzo, Stella},
   journal = {IEEE Micro},
   volume  = {42},
+  number  = {5},
   pages   = {9--16},
   year    = {2022},
   doi     = {10.1109/MM.2022.3178068}
@@ -274,7 +281,10 @@
 @inproceedings{kahn2022flashlight,
   title     = {Flashlight: Enabling Innovation in Tools for Machine Learning},
   author    = {Kahn, Jacob and Pratap, Vineel and Likhomanenko, Tatiana and Xu, Qiantong and Hannun, Awni and Cai, Jeff and Tomasello, Paden and Lee, Ann and Grave, Edouard and Avidov, Gilad and Steiner, Benoit and Liptchinsky, Vitaliy and Synnaeve, Gabriel and Collobert, Ronan},
-  booktitle = {Proceedings of the 39th International Conference on Machine Learning (ICML), PMLR 162},
+  booktitle = {Proceedings of the 39th International Conference on Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {162},
+  pages     = {10557--10574},
   year      = {2022},
   note      = {arXiv:2201.12465}
 }
@@ -379,7 +389,7 @@
   title        = {gemmlowp: a small self-contained low-precision {GEMM} library},
   howpublished = {\url{https://github.com/google/gemmlowp}},
   note         = {\texttt{doc/quantization.md}, \texttt{fixedpoint/fixedpoint.h}},
-  year         = {2017}
+  year         = {2015}
 }
 @article{nagel2021whitepaper,
   title   = {A White Paper on Neural Network Quantization},
@@ -434,12 +444,12 @@
   note    = {1st Workshop on Energy Efficient Machine Learning and Cognitive Computing for Embedded Applications (EMC2)},
   year    = {2018}
 }
-@article{banbury2021mlperftiny,
+@inproceedings{banbury2021mlperftiny,
   title   = {{MLPerf Tiny} Benchmark},
   author  = {Banbury, Colby and Janapa Reddi, Vijay and Torelli, Peter and Holleman, Jeremy and Jeffries, Nat and Kiraly, Csaba and Montino, Pietro and Kanter, David and Ahmed, Sebastian and Pau, Danilo and Thakker, Urmish and Torrini, Antonio and Warden, Peter and Cordaro, Jay and Di Guglielmo, Giuseppe and Duarte, Javier and Gibellini, Stephen and Parekh, Videet and Tran, Honson and Tran, Nhan and Wenxu, Niu and Xuesong, Xu},
-  journal = {arXiv preprint arXiv:2106.07597},
+  booktitle = {Proceedings of the Neural Information Processing Systems Track on Datasets and Benchmarks (NeurIPS 2021)},
   year    = {2021},
-  note    = {Presented at the NeurIPS 2021 Datasets and Benchmarks Track}
+  note    = {arXiv:2106.07597}
 }
 @misc{mlperftinyrules,
   author       = {{MLCommons}},
@@ -461,6 +471,8 @@
   title   = {{EdgeMark}: An Automation and Benchmarking System for Embedded Artificial Intelligence Tools},
   author  = {Hasanpour, Mohammad Amin and Kirkegaard, Mikkel and Fafoutis, Xenofon},
   journal = {Journal of Systems Architecture},
+  volume  = {167},
+  pages   = {103488},
   year    = {2025},
   doi     = {10.1016/j.sysarc.2025.103488},
   note    = {arXiv:2502.01700}
@@ -499,9 +511,10 @@
 @inproceedings{lin2023deepdiffer,
   title     = {{DeepDiffer}: Find Deep Learning Compiler Bugs via Priority-Guided Differential Fuzzing},
   author    = {Lin, Kuiliang and Song, Xiangpu and Zeng, Yingpei and Guo, Shanqing},
-  booktitle = {IEEE 23rd International Conference on Software Quality, Reliability, and Security (QRS)},
+  booktitle = {2023 IEEE 23rd International Conference on Software Quality, Reliability, and Security (QRS)},
   pages     = {616--627},
-  year      = {2023}
+  year      = {2023},
+  doi       = {10.1109/QRS60937.2023.00066}
 }
 
 % ---- added 2026-09-23 from paper/notes/research_round2.md (all verified there) ----
@@ -536,7 +549,7 @@
   title        = {Issue Replicating {TF-Lite} {Conv2D} Quantized Inference Output},
   howpublished = {\url{https://github.com/tensorflow/tensorflow/issues/104605}},
   year         = {2025},
-  note         = {Opened 17 Nov 2025; open as of Sept 2026}
+  note         = {Opened 17 Nov 2025; closed as of Oct 2026}
 }
 @misc{acmbadging,
   author       = {{Association for Computing Machinery}},
@@ -571,4 +584,19 @@
   title     = {On the Variance of Neural Network Training with respect to Test Sets and Distributions},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2024}
+}
+
+@misc{heliacoretester215,
+  author       = {{AmbiqAI}},
+  title        = {helia-core-tester: per-channel requantization multipliers computed from float32 scales differ from {TFLite}'s double-precision {QuantizeMultiplier}},
+  howpublished = {\url{https://github.com/AmbiqAI/helia-core-tester/issues/215}},
+  note         = {Issue \#215 and fix PR \#219, 26--27 Sep 2026},
+  year         = {2026}
+}
+
+@article{chen2026integeralibi,
+  author  = {Chen, Teng-Ruei},
+  title   = {The Integer Alibi: Localizing Cross-Kernel Divergence in {INT8}-Quantized {LLM} Inference},
+  journal = {arXiv preprint arXiv:2608.13756},
+  year    = {2026}
 }

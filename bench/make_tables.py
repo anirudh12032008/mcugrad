@@ -544,3 +544,98 @@ def emulated_numbers(e: list[dict[str, str]] | None) -> None:
 
 if __name__ == "__main__":
     main_extra()
+
+
+# --- linker-map flash attribution (append-only; the functions above are untouched) ----------
+
+def _append_macros(m: dict[str, str], what: str) -> None:
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    with (TABLES / "numbers.tex").open("a") as f:
+        f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
+    print(f"appended {len(m)} {what} macros")
+
+
+def linkmap(rows: list[dict[str, str]] | None) -> None:
+    """results/sizes/linkmap.csv -> Linkmap{Rp,Esp}{Runtime}{Model}{Model,Runtime,Platform,Testset}
+    (bytes) and ...ModelRuntimeKb, plus paper/tables/linkmap.tex (KB; randinit rows omitted)."""
+    board = {"rp2040": "Rp", "esp32s3": "Esp"}
+    builds: dict[tuple[str, str, str], dict[str, int]] = {}
+    for r in rows or []:
+        builds.setdefault((r["target"], r["runtime"], r["model"]), {})[r["group"]] = int(r["flash_bytes"])
+    m: dict[str, str] = {}
+    table = []
+    for (tgt, rt, model), g in builds.items():
+        k = f"Linkmap{board[tgt]}{camel(rt)}{camel(model)}"
+        for grp in ("model", "runtime", "platform", "testset"):
+            m[f"{k}{camel(grp)}"] = num(str(g[grp]), "int")
+        m[f"{k}ModelRuntimeKb"] = num(str(g["model"] + g["runtime"]), "kb")
+        if not model.endswith("_randinit"):
+            table.append([tex(tgt), tex(rt), tex(model)] +
+                         [num(str(g[x]), "kb") for x in ("model", "runtime", "platform", "testset")] +
+                         [num(str(g["model"] + g["runtime"]), "kb")])
+    table.sort(key=lambda r: (r[0], r[2], r[1]))
+    write("linkmap", "lllrrrrr",
+          ["Board", "Runtime", "Model", "Model", "Runtime", "Platform", "Test set", "M+R"], table)
+    if m:
+        _append_macros(m, "linker-map")
+
+
+if __name__ == "__main__":
+    linkmap(read("sizes/linkmap.csv"))
+
+
+# --- random-model fuzzing of the compiler (append-only) ------------------------------------
+
+def fuzz_numbers(rows: list[dict[str, str]] | None) -> None:
+    """results/fuzz_codegen.csv (one row per seed) -> Fuzz* macros."""
+    if not rows:
+        return
+    agree = [tuple(map(int, r["fp32_argmax_agree"].split("/"))) for r in rows if r["fp32_argmax_agree"]]
+    _append_macros({
+        "FuzzModels": num(str(len(rows)), "int"),
+        "FuzzOk": num(str(sum(r["stage"] == "ok" for r in rows)), "int"),
+        "FuzzCompileOk": num(str(sum(r["compile_ok"] == "1" for r in rows)), "int"),
+        "FuzzInputs": num(str(sum(int(r["n_inputs"]) for r in rows)), "int"),
+        "FuzzBytes": num(str(sum(int(r["n_logits"]) for r in rows)), "int"),
+        "FuzzBytesDiff": num(str(sum(int(r["n_mismatched_logits"]) for r in rows)), "int"),
+        "FuzzFpArgmaxAgree": num(str(sum(a for a, _ in agree)), "int"),
+        "FuzzFpArgmaxN": num(str(sum(b for _, b in agree)), "int"),
+    }, "fuzz")
+
+
+if __name__ == "__main__":
+    fuzz_numbers(read("fuzz_codegen.csv"))
+
+
+# --- emulation calibration factor (append-only) ---------------------------------------------
+
+def emu_tick(e: list[dict[str, str]] | None) -> None:
+    """EmuXtInstrPerTick: the Xtensa CCOUNT calibration factor, parsed from emulated.csv's
+    instr_unit (`insn=25xCCOUNT@icount0`); refuses to emit if the runs disagree."""
+    import re
+    f = {m.group(1) for r in e or [] if (m := re.match(r"insn=(\d+)xCCOUNT", r["instr_unit"]))}
+    if len(f) == 1:
+        _append_macros({"EmuXtInstrPerTick": f.pop()}, "emulation calibration")
+
+
+if __name__ == "__main__":
+    emu_tick(read("emulated.csv"))
+
+
+# --- host TFLM comparison scope (append-only) ------------------------------------------------
+
+def host_tflm_n() -> None:
+    """HostTflmN{Model}: images in each host TFLM run (results/logs/host/tflm_host_*.log), the
+    scope of the generated-C-vs-TFLM logit agreement."""
+    sys.path.insert(0, str(ROOT / "firmware"))
+    from parse_uart import parse as parse_log
+    m = {}
+    for f in sorted((RESULTS / "logs" / "host").glob("tflm_host_*.log")):
+        kv = parse_log(f.read_text(errors="replace"))
+        m[f"HostTflmN{camel(kv['model'])}"] = num(kv["n_images"], "int")
+    if m:
+        _append_macros(m, "host TFLM scope")
+
+
+if __name__ == "__main__":
+    host_tflm_n()

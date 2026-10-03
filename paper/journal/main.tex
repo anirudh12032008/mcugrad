@@ -67,12 +67,19 @@ that deriving requantization multipliers from float64 instead of float32 scales 
 CIFAR-10 MobileNet it changes the int8 logits of \ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\
 of \ScaleRndCifarOneZeroSgdSZeroNImages\ test images and the predicted class of
 \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips, while leaving accuracy unchanged. With scales
-rounded to float32 first, the generated C agrees with TFLM on every logit of every image of
-both models. On the RP2040 the generated MNIST model needs \FlashModelOnlyRpMnistCnn\,KB of
-model-only flash against \FlashModelOnlyRpTflmMnistCnn\,KB for TFLM, and \StaticRamRpMnistCnn\,KB
-of static RAM against \StaticRamRpOnnxTwocMnistCnn\,KB for the onnx2c code generator. Under
-QEMU it retires \EmuRatioMin--\EmuRatioMax$\times$ fewer instructions per inference than TFLM
-with reference kernels, with logits bit-identical to the host build on both target ISAs.
+rounded to float32 first, the generated C agrees with TFLM's reference kernels on every logit
+of the \HostTflmNMnistCnn\ MNIST and \HostTflmNCifarMobilenet\ CIFAR-10 test images compiled
+into the firmware; residual addition and the ResNet-8 model are not yet covered by that check.
+The mechanism was also reported, for a CMSIS-NN kernel-test generator, shortly before this
+work; our contribution is its systematic characterization and the end-to-end evidence. On the
+RP2040 the generated MNIST model needs \LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of model and
+runtime flash, attributed from the linker map, against \LinkmapRpTflmMnistCnnModelRuntimeKb\,KB
+for TFLM and \LinkmapRpOnnxTwocMnistCnnModelRuntimeKb\,KB for the onnx2c code generator, and
+\StaticRamRpMnistCnn\,KB of static RAM against \StaticRamRpTflmMnistCnnTightArena\,KB for TFLM
+with a right-sized arena and \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c's float build. Under
+ARMv6-M emulation it retires \EmuArmRatioMnistCnn--\EmuArmRatioCifarMobilenet$\times$ fewer
+instructions per inference than TFLM with reference kernels (instruction counts, not latency),
+with logits bit-identical to the host build on both target ISAs.
 Every latency and on-device cell is pending a board and is marked as such.
 \end{abstract}
 
@@ -121,9 +128,12 @@ is told otherwise. mcugrad's first host comparison against TFLM agreed on every 
 class of a CIFAR-10 MobileNet and disagreed on a handful of int8 logits. Tracing every
 intermediate tensor in both runtimes located the cause in the multipliers, not in any kernel
 (Section~\ref{sec:scale}). The TFLite specification disclaims cross-implementation
-bit-exactness, and an open TensorFlow issue shows the symptom without naming the
-cause~\cite{tf104605}. We quantify it over every checkpoint we trained and over untrained
-controls, and we state the rule that removes it.
+bit-exactness, and a TensorFlow issue shows the symptom without naming the
+cause~\cite{tf104605}. A CMSIS-NN kernel-test generator recently hit and fixed the same
+multiplier mismatch~\cite{heliacoretester215}. We do not claim the rule as new; we
+characterize systematically, over every checkpoint we trained and over untrained controls,
+how often it changes multipliers, activations, logits and classes, and show its end-to-end
+effect in a compiler that adopts it.
 
 This article is the journal version of a conference paper. It keeps every claim of that paper
 and adds the material a seven-page format could not hold: the background needed to follow the
@@ -306,9 +316,16 @@ models here show no drop that would motivate more.
 
 On portability, Shin finds that int8 outputs agree exactly only between targets sharing an
 integer kernel~\cite{shin2026int8portable}, and Chen shows on GPU kernels that the scale
-representation decides cross-implementation bit-exactness~\cite{chen2026deterministic}.
-Neither measures the float64/float32 scale choice on MCU runtimes. We are not aware of a
-prior report naming that cause; an open TensorFlow issue shows the same last-bit symptom on a
+representation decides cross-implementation bit-exactness~\cite{chen2026deterministic}; Chen
+also localizes INT8 GPU kernel divergence to scale application and output
+rounding~\cite{chen2026integeralibi}. Neither measures the float64/float32 scale choice on MCU
+runtimes. The closest prior report is AmbiqAI's helia-core-tester: its CMSIS-NN kernel-test
+generator derived per-channel multipliers from float32 effective scales, which differ from
+those of TFLite's double-precision \texttt{QuantizeMultiplier} and shift outputs near rounding
+boundaries by one LSB; the fix computes them in float64~\cite{heliacoretester215}. That issue
+states the mechanism for a test generator. We measure its incidence and effect across trained
+and untrained models and through a deployed artifact, and state it as a requirement for
+cross-runtime bit-exactness. A TensorFlow issue shows the same last-bit symptom on a
 re-implementation of quantized \texttt{CONV\_2D}~\cite{tf104605}, and the TFLite specification
 disclaims bit-exactness across implementations~\cite{tflitequantspec}.
 
@@ -317,11 +334,12 @@ MLPerf Tiny~\cite{banbury2021mlperftiny,mlperftinyrules} fixes workloads and a l
 protocol (median of five runs); MLonMCU~\cite{vankempen2023mlonmcu} and
 EdgeMark~\cite{hasanpour2025edgemark} automate cross-toolchain comparison;
 MicroNets~\cite{banbury2021micronets} reports model flash separately from binary size, which
-this paper follows by reporting model-only flash. Hoefler and Belli's rules for reporting
+this paper follows by attributing flash to model, runtime and platform from the linker map. Hoefler and Belli's rules for reporting
 performance~\cite{hoefler2015scientific} inform the harness protocol. Differential compiler
 testing treats a numerical mismatch between two implementations of one graph as a
 bug~\cite{liu2023nnsmith,liu2022tzer,lin2023deepdiffer}; mcugrad's TFLM comparison is a
-two-implementation instance of that reading, far from fuzzing scale.
+two-implementation instance of that reading on the shipped models, and its random-model fuzzer
+(Section~\ref{sec:fuzz}) applies it to generated graphs within the supported operator set.
 
 \subsection{Seed variance and statistical reporting}
 Bouthillier et al.\ show that seed and data-order variance is often larger than the
@@ -929,8 +947,11 @@ argmax on a test set is validated against a different program from the one the f
 Second, the fix is a rule, not a kernel change. A runtime or converter that must agree
 bit-for-bit with a \texttt{.tflite} consumer has to round every scale to float32 before
 deriving any multiplier, so that both sides evaluate \texttt{QuantizeMultiplier} on the same
-three doubles. After mcugrad adopted the rule, the host TFLM build agrees with the generated C
-on every logit of every image of both models (Section~\ref{sec:exporter}). Re-running every
+three doubles. After mcugrad adopted the rule, the host TFLM build (reference kernels) agrees
+with the generated C on every logit of the \HostTflmNMnistCnn\ MNIST and
+\HostTflmNCifarMobilenet\ CIFAR-10 images compiled into the firmware
+(Section~\ref{sec:exporter}); the residual \texttt{add} has no TFLM check yet, and the trained
+ResNet-8 has not been quantized. Re-running every
 bench after the fix changed emitted constants and no reported accuracy, arena or size
 (Section~\ref{sec:quantacc}); the result is now agreement by construction, not by measurement,
 and a test asserts the property on every quantized graph.
@@ -977,7 +998,7 @@ $8$ pixels, each two conv $3 \times 3$ with BatchNorm, an identity skip in the f
 a $1 \times 1$ projection with BatchNorm in the strided stages, ReLU after the add; average
 pool 8; linear $64 \to 10$. It is the only model with a branch, so it gives the int8
 \texttt{add} kernel a traced user and the planner a non-chain lifetime graph. Its trained
-result is pending (Section~\ref{sec:training}); everywhere else it appears with random
+seed-0 fp32 accuracy is reported in Section~\ref{sec:training}; everywhere else it appears with random
 weights, labelled \texttt{randinit}, for compiler coverage only, and no accuracy is claimed
 for it.
 
@@ -988,8 +1009,8 @@ no augmentation, for 5 epochs in the deployed recipe and 10 epochs in the seed s
 CIFAR-10~\cite{krizhevsky2009cifar} uses weight decay $5 \times 10^{-4}$, random crop from a
 4-pixel pad and horizontal flip, for 40 epochs. Seed~0 checkpoints are deployed; other seeds
 measure spread. Every log records the seed, the git SHA and the dataset hash. The CIFAR-10
-seed~1 and seed~2 runs and the \texttt{resnet8} run were each resumed once after a host reboot
-from their best-validation checkpoint; because the optimizer state is not checkpointed, their
+seed~1 and seed~2 runs were each resumed once, and the \texttt{resnet8} run twice, after host
+reboots, from their best-validation checkpoints; because the optimizer state is not checkpointed, their
 momentum restarted from zero at the resume point. This is recorded in their logs and should
 be kept in mind when their spread is read.
 
@@ -1026,10 +1047,17 @@ every link, and static RAM is \texttt{.dram0.data + .dram0.bss + .noinit}; IRAM 
 occupancy is on the flash side and is not counted as RAM. An allocated section the classifier
 does not know is a hard error. Berkeley-format \texttt{size} is deliberately not used because
 on these links it folds \texttt{.data} into text and under-reports static RAM. The flash
-figures include the embedded test set, which is identical across runtimes for a given model;
-we report \emph{model-only flash}, the ELF total minus
-$\texttt{TESTSET\_N} \times (\texttt{MODEL\_INPUT\_BYTES} + 1)$, following MicroNets'
-separation of model from binary~\cite{banbury2021micronets}. The test set is 1000 images for
+figures include the embedded test set, which is identical across runtimes for a given model.
+Following MicroNets' separation of model from binary~\cite{banbury2021micronets}, the GNU
+\texttt{ld} map of every link attributes each flash byte to one of four groups: \emph{model}
+(weights, requantization tables and other constants), \emph{runtime} (kernels and, for TFLM,
+the interpreter; the code sections of a generated \texttt{model.c}), \emph{platform} (SDK, C
+library, toolchain helpers and the benchmark harness) and \emph{test set}
+(\texttt{bench/collect\_linkmap.py}). The groups sum to the committed ELF total to the byte on
+every link, and the test-set group equals
+$\texttt{TESTSET\_N} \times (\texttt{MODEL\_INPUT\_BYTES} + 1)$ exactly. Runtimes are compared
+on model plus runtime, which excludes both the test set and the
+platform.\src{results/sizes/LINKMAP.md} The test set is 1000 images for
 MNIST and 400 for CIFAR-10, because 1000 CIFAR-10 images alone exceed the RP2040's flash;
 verification against the simulator still covers 1000 images and only 400 are baked into the
 firmware.\src{results/MILESTONE\_6.md} A test in the suite re-derives every non-pending flash
@@ -1132,8 +1160,17 @@ short schedule, not seed~1 itself, caused most of the spread. The single-seed
 \SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed~0 is the lowest of the three at
 \SeedsCifarOneZeroSgdBestValMin\%, so the int8 results below are not a favourable draw), with
 seeds~1 and~2 resumed once after a host reboot with
-their momentum reset, as noted in Section~\ref{sec:setup}. \texttt{resnet8}, resumed once the
-same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. Every run keeps the checkpoint
+their momentum reset, as noted in Section~\ref{sec:setup}. The seed-0 \texttt{resnet8}, resumed
+twice the same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\% in fp32 (best of
+\TrainCifarOneZeroResnetSgdSZeroEpochs\ epochs at epoch \TrainCifarOneZeroResnetSgdSZeroBestEpoch;
+final training accuracy \TrainCifarOneZeroResnetSgdSZeroFinalTrainAcc\%;
+\TrainCifarOneZeroResnetSgdSZeroWallHours\,h). That is above the 85\% top-1 quality target
+that the MLPerf Tiny rules set for this task's closed division (a literature
+figure~\cite{banbury2021mlperftiny,mlperftinyrules}, not our measurement). The closed division
+fixes the reference model and forbids retraining, and this network is retrained in mcugrad
+with BatchNorm in place of convolution biases and selected on the test split from a single
+seed, so it is not a closed-division model and we make no MLPerf Tiny quality claim; its int8
+accuracy is not reported here. Every run keeps the checkpoint
 with the best accuracy on the test split, which also serves as the validation set; on every
 completed run, best and final-epoch accuracy differ by at most \TrainBestFinalMaxGap\,pp, so
 this selection does not inflate the reported numbers. The trainer is a Python autograd
@@ -1253,15 +1290,60 @@ compiled for the host, all report \CodegenCifarMobilenetIntAcc\%. Against TFLM t
 also complete (Section~\ref{sec:exporter}), so on the host the chain simulator = generated C =
 TFLM holds to the byte for both trained models.
 
+\subsection{Random-model differential fuzzing}\label{sec:fuzz}
+The shipped models exercise only the operator configurations they happen to contain, so the
+compiler is also fuzzed with random models (\texttt{bench/fuzz\_codegen.py}). A seeded
+generator builds a random but valid model from what the compiler declares supported: an input
+authored in either layout, with batch, channels and spatial size drawn at random; a body of
+convolutions (square and non-square kernels, strides, asymmetric padding, grouped and
+depthwise, optional bias, rescaled weights, all-zero output channels) with optional BatchNorm
+and ReLU, max and average pooling, identity and projection residual blocks, zero and non-zero
+spatial pads, standalone ReLUs, layout-switching transposes and 4-D reshapes; and a head of
+flatten and linear layers, optionally after a global average pool and before a softmax, or a
+4-D output. Fusion is on or off, weights per-channel or per-tensor, and the calibration set is
+a few random inputs. Each model goes through exactly the shipped pipeline (trace, passes,
+calibration, quantization, emission) and is compiled with \texttt{-std=c99 -Wall -Wextra
+-pedantic -Werror}. A case fails if any stage raises, if \texttt{model.c} mentions
+\texttt{malloc}, a float type or \texttt{math.h}, if the optimized fp32 IR departs from the
+eager model, or if any output byte of \texttt{model\_run} differs from the simulator, on
+uniform random int8 inputs and the quantized calibration inputs.
+
+Over \FuzzModels\ seeded models, all \FuzzOk\ passed: \FuzzCompileOk\ compiled warning-free,
+and \FuzzBytesDiff\ of \FuzzBytes\ output bytes over \FuzzInputs\ inputs differed from the
+simulator. A report-only check against the fp32 IR on calibration inputs agrees on
+\FuzzFpArgmaxAgree\ of \FuzzFpArgmaxN\ argmaxes; it measures quantization rounding on random
+weights, not accuracy.\src{results/fuzz\_codegen.csv, results/notes/fuzz\_codegen.md} The
+emitted C never disagreed with the simulator, so no kernel or planner bug surfaced; the
+findings were upstream and are fixed, each with a minimized regression test in the suite.
+Tracing inferred a bias's axis by searching the input shape for the bias length, so a square
+matmul added its bias along the batch and a single-channel convolution bias blocked BatchNorm
+folding. The layout pass treated user transposes and reshapes as layout-unknown and
+transposed their outputs a second time. Clang's \texttt{-Wunused-function} rejected models
+that pasted helper functions their kernels never call. Quantization overwrote every pad
+value with the zero point, padding with zero regardless of the requested value, which the
+report-only fp32 check exposed. The same check led to lowering a padded average pool to an
+exact pad followed by an unpadded pool, because the fp32 operator counts padded zeros in its
+divisor while the int8 kernel, like TFLite's, does not. The generator covers only supported
+operators, and the oracle is the simulator, so a bug shared by the simulator and the C kernels
+would not show; the fp32 check is the only guard against that.
+
 \subsection{Footprint}\label{sec:footprint}
 \begin{table}[t]
-\centering\caption{Model-only flash (ELF total minus the embedded test set), static RAM
-(\ttc{.data + .bss}, including the arena) and planned arena, in KB, from the linked ELFs.
+\centering\caption{Flash excluding the embedded test set (so still including SDK, C library
+and harness), static RAM (\ttc{.data + .bss}, including the arena) and planned arena, in KB, from the linked ELFs.
 \ttc{tflm} links CMSIS-NN (RP2040) or ESP-NN (ESP32-S3); \ttc{tflm\_ref} links TFLM's
 reference kernels. TFLM's arena is a run-time quantity and is shown only where a board has
 reported it; onnx2c's is the sum of its static tensor unions.}
 \label{tab:device}
 \fittable{\input{../tables/device}}
+\end{table}
+
+\begin{table}[t]
+\centering\caption{Flash by linker-map attribution, in KB: model constants, runtime code
+(kernels, interpreter), platform (SDK, C library, harness) and the embedded test set; M+R is
+model plus runtime. The groups sum to each ELF total. \ttc{randinit} rows are omitted.}
+\label{tab:linkmap}
+\fittable{\input{../tables/linkmap}}
 \end{table}
 
 \begin{table*}[t]
@@ -1281,29 +1363,41 @@ the 400 CIFAR-10 images; the \ttc{randinit} build carries 200).}
 \label{fig:memory}
 \end{figure}
 
-All images in Tables~\ref{tab:device} and~\ref{tab:devmem} link. On the RP2040, the generated
-\texttt{mnist\_cnn} needs \FlashModelOnlyRpMnistCnn\,KB of model-only flash against
-\FlashModelOnlyRpTflmMnistCnn\,KB for TFLM with CMSIS-NN, and \texttt{cifar\_mobilenet}
-\FlashModelOnlyRpCifarMobilenet\ against \FlashModelOnlyRpTflmCifarMobilenet\,KB. The difference
-is code rather than constants: \texttt{.text} is \TextRpMnistCnn\,KB for the straight-line C
-against \TextRpTflmMnistCnn\,KB for the interpreter plus its kernels, while both images carry
-the same int8 weights and biases. The direction matches the interpreter overhead reported on larger
+All images in Tables~\ref{tab:device} and~\ref{tab:devmem} link, and Table~\ref{tab:linkmap}
+splits each one's flash by the linker map. On the RP2040, the generated \texttt{mnist\_cnn}
+needs \LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of model plus runtime flash against
+\LinkmapRpTflmMnistCnnModelRuntimeKb\,KB for TFLM with CMSIS-NN, and \texttt{cifar\_mobilenet}
+\LinkmapRpMcugradCifarMobilenetModelRuntimeKb\ against
+\LinkmapRpTflmCifarMobilenetModelRuntimeKb\,KB. The difference is code rather than constants:
+both images carry the same int8 weights and biases, and the model groups are of similar size
+(\LinkmapRpMcugradMnistCnnModel\ against \LinkmapRpTflmMnistCnnModel\,B for \texttt{mnist\_cnn},
+the latter including the flatbuffer's metadata), while the runtime group is
+\LinkmapRpMcugradMnistCnnRuntime\,B of straight-line C against
+\LinkmapRpTflmMnistCnnRuntime\,B for the interpreter plus its kernels. For
+\texttt{mnist\_cnn} the platform (\LinkmapRpMcugradMnistCnnPlatform\,B under mcugrad's harness)
+outweighs model and runtime together, which is why flash net of the test set alone
+(Table~\ref{tab:device}) overstates the cost of a model. The direction matches the interpreter overhead reported on larger
 cores~\cite{lin2020mcunet,hymel2022edgeimpulse,vankempen2023mlonmcu,carnelos2024microflow};
 we know of no published figure for a Cortex-M0+. Static RAM is \StaticRamRpMnistCnn\ against
 \StaticRamRpTflmMnistCnn\,KB with TFLM's over-provisioned arena, and
 \StaticRamRpTflmMnistCnnTightArena\,KB for TFLM tightened to its host-measured
 \HostTflmArenaMnistCnn\,B arena. That arena, against mcugrad's \ArenaMnistCnn\,B, also holds
 per-tensor metadata and TFLM's separate \texttt{PAD} output buffers, so the arena columns are
-not a planner comparison. The ESP32-S3 rows show the same ordering with larger absolute
-figures on both sides, because the ESP-IDF application runtime (FreeRTOS, start-up code and
+not a planner comparison. The ESP32-S3 rows show the same ordering
+(\LinkmapEspMcugradMnistCnnModelRuntimeKb\ against \LinkmapEspTflmMnistCnnModelRuntimeKb\,KB of
+model plus runtime for \texttt{mnist\_cnn}) above a larger platform group, because the ESP-IDF application runtime (FreeRTOS, start-up code and
 drivers) is part of every image.
 
 With reference kernels instead of CMSIS-NN or ESP-NN, TFLM needs
-\FlashModelOnlyRpTflmRefMnistCnn\ and \FlashModelOnlyRpTflmRefCifarMobilenet\,KB on the RP2040
-(Table~\ref{tab:device}): the vendor kernels account for part of the gap and the interpreter
-for the rest; static RAM is essentially unchanged, being the arena. The code-generator
-baseline is closer in flash. onnx2c's model-only flash is \FlashModelOnlyRpOnnxTwocMnistCnn\
-and \FlashModelOnlyRpOnnxTwocCifarMobilenet\,KB on the RP2040, above mcugrad's; its code is larger
+\LinkmapRpTflmRefMnistCnnModelRuntimeKb\ and \LinkmapRpTflmRefCifarMobilenetModelRuntimeKb\,KB of
+model plus runtime on the RP2040 (Table~\ref{tab:linkmap}): the vendor kernels account for part
+of the gap and the interpreter for the rest; static RAM is essentially unchanged, being the
+arena. TFLM's runtime figures are lower bounds: \texttt{ld} merges string sections across
+objects, and on some links the pool that holds TFLM's error messages is charged to the
+platform, so its runtime group can be low by up to that pool's size.\src{results/sizes/LINKMAP.md} The code-generator
+baseline is closer in flash. onnx2c's model plus runtime flash is
+\LinkmapRpOnnxTwocMnistCnnModelRuntimeKb\ and \LinkmapRpOnnxTwocCifarMobilenetModelRuntimeKb\,KB
+on the RP2040, above mcugrad's; its code is larger
 because it fully specializes every node's loops and carries the libm \texttt{roundf} and the
 soft-float division on this core. Its static RAM, however, is \StaticRamRpOnnxTwocMnistCnn\ and
 \StaticRamRpOnnxTwocCifarMobilenet\,KB, above even TFLM's. That comes from the form, not from
@@ -1322,7 +1416,7 @@ of mcugrad is therefore in RAM, from integer kernels and a planned arena, not in
 \subsection{Ablations}\label{sec:ablations}
 \begin{table}[t]
 \centering\caption{Fusion and planner ablations from emitted binaries: planned arena and
-model-only flash (KB) of the linked images. Latency is pending a board.}
+flash excluding the test set (KB) of the linked images. Latency is pending a board.}
 \label{tab:ablations}
 \fittable{\input{../tables/ablations}}
 \end{table}
@@ -1343,7 +1437,7 @@ to 1104 and from 9720 to 29,040 bytes.\src{results/ABLATIONS.md} The arena grows
 \CodegenMnistCnnNofuseArenaPct\% and \CodegenCifarMobilenetNofuseArenaPct\% (to
 \CodegenMnistCnnNofuseArena\ and \CodegenCifarMobilenetNofuseArena\,B), RP2040 static RAM by
 exactly that delta, since the arena is \texttt{.bss} and nothing else changed size, and
-model-only flash by the extra tables and the \texttt{mg\_affine\_s8} kernel. Accuracy drops by
+flash by the extra tables and the \texttt{mg\_affine\_s8} kernel. Accuracy drops by
 \CodegenMnistCnnNofuseAccDrop\ and \CodegenCifarMobilenetNofuseAccDrop\,pp on the same 1000
 images (\CodegenMnistCnnIntAcc\ to \CodegenMnistCnnNofuseIntAcc\% and
 \CodegenCifarMobilenetIntAcc\ to \CodegenCifarMobilenetNofuseIntAcc\%) from the extra rounding,
@@ -1362,12 +1456,12 @@ it does have carry Cortex-M3 and later cores, which execute ARMv7-M instructions
 \texttt{udiv} that a Cortex-M0+ would fault on; a one-off probe confirmed that an MPS2 machine
 runs \texttt{udiv} silently while the Cortex-M0 machine hard-faults. The ARMv6-M build
 therefore ran on QEMU's Cortex-M0 CPU model (the nRF51 \texttt{microbit} machine) with flash
-and SRAM set to the Pico's 2\,MB and 264\,KB, so that anything that does not fit the Pico does
+and SRAM set to the Pico's sizes, so that anything that does not fit the Pico does
 not fit here either. A small bare-metal port supplies the vector table, startup, a HardFault
 handler that prints the faulting PC and exits non-zero, semihosting output, and TFLM's
 \texttt{DebugLog}; the model, benchmark loop and test set are the same sources and flags as
 the RP2040 firmware (\texttt{-mcpu=cortex-m0plus -mthumb -O3}), with newlib-nano and libgcc in
-place of pico-sdk's hardware-divider, 64-bit and ROM wrappers. The Xtensa build ran as the
+place of pico-sdk's hardware-divider, wide-multiply and ROM wrappers. The Xtensa build ran as the
 real ESP-IDF application, bootloader, partition table and FreeRTOS included, on Espressif's
 \texttt{esp32s3} machine under \texttt{idf.py qemu}.
 
@@ -1376,29 +1470,30 @@ models, both trained models) every image produced int8 logits byte-identical to 
 \EmuArmMcugradMnistCnnIdentical\ for \texttt{mnist\_cnn} and
 \EmuArmMcugradCifarMobilenetIdentical\ for \texttt{cifar\_mobilenet} on ARMv6-M, the same on
 Xtensa, likewise for both unfused variants, and likewise for TFLM with reference kernels. The
-64-bit requantization path, including the libgcc helpers it needs on the Cortex-M0, is
+wide-integer requantization path, including the libgcc helpers it needs on the Cortex-M0, is
 therefore exact on both targets, and the host bit-exactness chain extends to the target
 instruction sets.
 
 \emph{Instruction counting.} Emulation also gives a deterministic work count. On ARMv6-M the
 first plan, SysTick under \texttt{-icount}, cannot give one tick per instruction because the
-peripheral timers run at a fixed clock; instead a 100-line TCG plugin against the installed
-\texttt{qemu-plugin.h} adds an inline per-instruction counter and writes its low 32 bits into
+peripheral timers run at a fixed clock; instead a short TCG plugin against the installed
+\texttt{qemu-plugin.h} adds an inline per-instruction counter and writes its low word into
 \texttt{r0} when the guest executes the return of a marker function, which the harness's
 \texttt{bench\_cycles()} calls, so the unmodified \texttt{c1 - c0} of the benchmark loop is an
 exact count of retired guest instructions. Before any model runs, the runner checks the
 counter on a loop of exactly $2n$ instructions and aborts unless the result is exact; it is,
-repeatably, with a constant six-instruction overhead of the timed region itself that is
-included in every count.\src{results/notes/emulation.md} On Xtensa, Espressif's QEMU has no
+repeatably, with a small constant overhead of the timed region itself that is included in
+every count.\src{results/notes/emulation.md} On Xtensa, Espressif's QEMU has no
 plugin interface, so the counter is the application's own \texttt{CCOUNT} under
-\texttt{-icount shift=0}, where the virtual clock advances 1\,ns per instruction. What
+\texttt{-icount}, where the virtual clock advances by one nanosecond per instruction. What
 \texttt{CCOUNT} means there was measured rather than assumed: calibration loops with
-interrupts masked read one tick per 25 instructions, so the reported counts are
-$25 \times$ the \texttt{CCOUNT} delta and are quantized to $\pm 25$; the runner re-derives the
+interrupts masked read one tick per \EmuXtInstrPerTick\ instructions, so the reported counts
+are \EmuXtInstrPerTick\ times the \texttt{CCOUNT} delta and are quantized to one tick; the
+runner re-derives the
 factor from every log and refuses a run whose calibration does not match within a tick. The
 virtual clock also counts the second core, which wakes for its FreeRTOS tick, so each Xtensa
-count includes about 0.02\% of interrupt-service work that belongs to the system and not the
-model, and counts move by tens to a few hundred instructions between reruns depending on where
+count includes a small share of interrupt-service work that belongs to the system and not the
+model (quantified in \texttt{results/notes/emulation.md}), and counts move by tens to a few hundred instructions between reruns depending on where
 that tick lands. ARM runs are single-core, bare-metal and exactly repeatable.
 
 \emph{Counts.} Per inference, mcugrad retires \EmuArmMcugradMnistCnnMInstr\,M and
@@ -1407,25 +1502,27 @@ that tick lands. ARM runs are single-core, bare-metal and exactly repeatable.
 kernels (\EmuArmRatioMnistCnn$\times$ and \EmuArmRatioCifarMobilenet$\times$ fewer). On Xtensa
 the counts are \EmuXtMcugradMnistCnnMInstr\ and \EmuXtMcugradCifarMobilenetMInstr\,M against
 \EmuXtTflmMnistCnnMInstr\ and \EmuXtTflmCifarMobilenetMInstr\,M (\EmuXtRatioMnistCnn$\times$ and
-\EmuXtRatioCifarMobilenet$\times$). The ratio is larger on Xtensa than on ARMv6-M, and we have
-not yet explained why. Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
+\EmuXtRatioCifarMobilenet$\times$), the upper end of the \EmuRatioMin--\EmuRatioMax$\times$
+range. The ratio is larger on Xtensa than on ARMv6-M, and we have not yet explained why; since
+the two builds also differ in optimization level (below), the ARMv6-M ratios are the ones we
+rely on. Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
 \EmuArmNofuseRatioCifarMobilenet$\times$ the instructions on ARMv6-M
 (\EmuArmMcugradMnistCnnNofuseMInstr\ and \EmuArmMcugradCifarMobilenetNofuseMInstr\,M) and
 \EmuXtNofuseRatioMnistCnn$\times$ and \EmuXtNofuseRatioCifarMobilenet$\times$ on Xtensa: the
 unfused graph re-reads and re-writes every activation once per surviving node and pays a
 requantization per node. The spread between the minimum and maximum per-image count within a
 run is real data dependence, from saturation and ReLU branches and from the early exits of the
-libgcc 64-bit helpers.
+libgcc wide-integer helpers.
 
 \emph{What the counts are not.} They are instruction counts, not latency. QEMU models no flash
 wait states, no XIP cache, no bus contention and no pipeline, so cycles per instruction can
 differ between the two runtimes: a runtime heavier in loads or taken branches has a larger
-factor on a Cortex-M0+, whose loads and taken branches cost two cycles against one for most
-ALU instructions. Counts are not comparable across ISAs, because the Xtensa application is
+factor on a Cortex-M0+, whose loads and taken branches cost more cycles than most ALU
+instructions. Counts are not comparable across ISAs, because the Xtensa application is
 built at \texttt{-O2} and the ARM image at \texttt{-O3}, and because the ISAs differ. The
 Cortex-M0 model is also not an RP2040: it links libgcc instead of pico-sdk's hardware-divider
-and ROM wrappers, so mcugrad's 64-bit requantization and every division count their software
-instructions. The comparison is against TFLM's portable kernels only, so it isolates
+and ROM wrappers, so mcugrad's wide-integer requantization and every division count their
+software instructions. The comparison is against TFLM's portable kernels only, so it isolates
 interpreter and kernel-structure overhead from vendor SIMD; CMSIS-NN and ESP-NN latency still
 needs a board.
 
@@ -1514,14 +1611,15 @@ AdaRound~\cite{migacz2017tensorrt,wu2020integer,banner2019post,nagel2019dfq,nage
 is implemented, and they are the standard remedies if a larger model shows a drop. The planner
 keeps the topological order and the operator semantics, so it cannot go below
 LOAD~\cite{ahn2020ordering,liberis2019reordering,lin2021mcunetv2}. The trainer is slow enough
-that the CIFAR-10 seed study took days per seed, and two of its runs and the \texttt{resnet8}
-run were resumed once with their momentum reset.
+that the CIFAR-10 seed study took days per seed, and two of its runs were resumed once, and the
+\texttt{resnet8} run twice, with their momentum reset.
 
 \emph{Definition of bit-exactness.} Bit-exactness is defined against mcugrad's own simulator,
 with TFLM's reference kernels as the only external integer oracle, on two trained models and
 the operators they contain; the residual \texttt{add} and the softmax have no external oracle.
-This is a two-implementation differential test on hand-built models, far from NNSmith-style
-fuzzing over random graphs~\cite{liu2023nnsmith}. The scale-precision study covers three
+The random-model fuzzer of Section~\ref{sec:fuzz} widens the operator configurations covered
+but is narrower than NNSmith~\cite{liu2023nnsmith}: it draws only operators the compiler
+supports, runs no sanitizer or cross-compiler, and compares against the same simulator. The scale-precision study covers three
 architectures, one calibration method and one requantization scheme.
 
 \emph{Statistics.} Accuracy comparisons are single-seed on a single test set, with binomial
@@ -1530,10 +1628,12 @@ quantization difference, and the CIFAR-10 spread is reported as measured. The qu
 bench records accuracies, not per-image predictions, so it cannot run the paired test that a
 difference of a few images would need.
 
-\emph{Measurement.} Model-only flash is derived by subtracting the known test-set bytes from
-the ELF total rather than from a linker map; the test set is the same bytes in every runtime's
-image, so the subtraction cancels exactly, but a linker-map attribution of \texttt{.rodata}
-would be the stronger measurement. Static RAM excludes stack and heap by construction. The
+\emph{Measurement.} Flash is attributed from the linker map of every link, and the groups sum
+to each ELF total to the byte, but \texttt{ld} merges string pools across objects, so the map
+cannot say which object a merged byte belongs to. No model constant is a merged string, so the
+model group is exact; TFLM's runtime group is a lower bound wherever its pool is charged to the
+platform. The split of a generated \texttt{model.c} into model and runtime follows section kind
+(code to runtime, everything else to model). Static RAM excludes stack and heap by construction. The
 TFLM tightened-arena figure is host-measured and must be confirmed on a 32-bit target.
 
 \section{Reproducibility and Artifact}\label{sec:repro}
