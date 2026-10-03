@@ -3,14 +3,29 @@
 Scripts that produce `results/*.csv`, `results/figures/*` and `paper/tables/*.tex`.
 Schemas for every CSV: `results/schema.md`. Never hand-edit outputs.
 
-| script | reads | writes |
+| script | make target | writes |
 |---|---|---|
-| `make_tables.py` (stdlib only) | `results/{device,quant,planner,host_bitexact}.csv` | `paper/tables/{device_latency,device_memory,quant_accuracy,planner_peaks,ablations,host_bitexact}.tex` |
-| `make_figures.py` (matplotlib) | `results/{device,quant,planner,train_curves}.csv` | `results/figures/{latency,memory,quant_layers,planner,train_curves}.{png,pdf}` |
+| `train.py` | `m2-mnist` | `results/logs/<run>.jsonl`, `results/train_curves.csv`, `results/weights/*.mcg` |
+| `bench_ir.py` | | `results/ir.csv` |
+| `bench_planner.py` | | `results/planner.csv`, memory-map figures |
+| `bench_quant.py` | `m5-quant`, `m5-quant-cifar` | `results/quant.csv` |
+| `bench_codegen.py` | `m6-codegen` | `results/codegen.csv`, `results/host_bitexact.csv`, `firmware/generated/*` (incl. `_nofuse`) |
+| `bench_ablations.py` | `ablations` | `results/ABLATIONS.md` |
+| `bench_ops.py` | | Python vs C training-kernel timing (stdout) |
+| `profile_ops.py` | | per-op host profile of a generated `model.c` (stdout) |
+| `bench_scale_rounding.py` | | `results/scale_rounding.csv` |
+| `fuzz_codegen.py` | `fuzz` | `results/fuzz_codegen.csv`, `results/notes/fuzz_codegen.md` |
+| `check_generated_c.sh` | | compile-only proof of every `firmware/generated/*/model.c` (host and ARM) |
+| `collect_static.py` | `m7-firmware`, `m8-tflm` | `results/device.csv`: static cells from `results/sizes/`, timing cells from captured logs in `results/logs/device/` |
+| `collect_linkmap.py` | | `results/sizes/linkmap.csv`, `results/sizes/LINKMAP.md` |
+| `export_tflite.py` (+ `tflite_export/`), `compare_tflm_host.py` | `m8-tflm` | `firmware/tflm/models/*`; per-image TFLM vs mcugrad host check |
+| `export_onnx.py`, `compare_onnx2c_host.py` | | `firmware/onnx2c/models/*`; onnx2c host check |
+| `run_emulated.py` | `emu` | `results/emulated.csv`, `results/logs/emu/` |
+| `make_tables.py` (stdlib only) | `make -C paper tables` | `paper/tables/*.tex` including the `numbers.tex` macros |
+| `make_figures.py` (matplotlib) | | `results/figures/*.{png,pdf}` |
+| `tex2md.py` | | renders `paper/main.tex` to Markdown (stdlib only) |
 
 Missing CSV: `make_tables.py` writes a single `PENDING` row; `make_figures.py` skips the
 figure and prints a note. Non-numeric cells (`PENDING DEVICE`) pass through tables verbatim
-and are drawn as empty bars.
-
-Both take optional `[results_dir] [out_dir]` arguments for testing against scratch data.
-matplotlib is allowed here only (core `mcugrad/` stays stdlib-only).
+and are drawn as empty bars. Both take optional `[results_dir] [out_dir]` arguments for testing
+against scratch data. matplotlib is allowed here only (core `mcugrad/` stays stdlib-only).
