@@ -1370,6 +1370,8 @@ that scale, and the paper says so.
 
 # 6. Limitations and honest answers (reviewer Q&A)
 
+More questions (77, grouped by asker, with live demos and a "things NOT to claim" list): `docs/QA.md`; adversarial two-reviewer report: `paper/notes/review_internal.md`.
+
 Sources: `paper/notes/REVIEW.md` (an adversarial external review of an earlier draft, tree at
 `ea719dc`), the paper's Sec. VI, and this document's own reading. Each answer is grounded in a
 committed result. The review's items that were pure factual corrections (e.g. "uint8 arena",
