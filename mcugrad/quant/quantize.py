@@ -15,6 +15,11 @@ LUT_BITS = 16
 PASSTHROUGH = ("maxpool2d", "avgpool2d", "pad", "transpose", "reshape", "flatten")
 
 
+
+
+class PadValueOutOfRange(ValueError):
+    """A pad value its input's int8 grid cannot represent (rejected rather than clamped)."""
+
 def _round(v: float) -> int:
     return int(math.floor(v + 0.5))
 
@@ -204,7 +209,14 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
             s, zp = get_act(x)
             set_act(y, s, zp)
             if n.op == "pad":  # the fp32 pad value on the input's grid (0.0 -> zp)
-                a["value"] = _clamp(_round(a.get("value", 0.0) / s) + zp, -128, 127)
+                v = a.get("value", 0.0)
+                qv = _round(v / s) + zp
+                if not -128 <= qv <= 127:
+                    raise PadValueOutOfRange(
+                        f"{y}: pad value {v} is outside its input's int8 range "
+                        f"[{(-128 - zp) * s:.4g}, {(127 - zp) * s:.4g}]; pad shares its input's "
+                        "quantization, so the value would be clamped")
+                a["value"] = qv
         else:
             raise NotImplementedError(f"int8 quantization of op {n.op!r}")
     return g

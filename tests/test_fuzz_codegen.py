@@ -19,6 +19,7 @@ from mcugrad.ir import interp
 from mcugrad.ir.passes import optimize
 from mcugrad.ir.trace import trace
 from mcugrad.quant import collect_ranges, quantize
+from mcugrad.quant.quantize import PadValueOutOfRange
 from mcugrad.tensor import Tensor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
@@ -28,6 +29,9 @@ CFG = {"batch": 1, "fuse": True, "per_channel": True, "calib": 3, "in_scale": 1.
 
 
 def _ok(row):
+    if row["stage"] == "rejected":  # out-of-range pad value: refused by design, not a mismatch
+        assert row["error"].startswith("PadValueOutOfRange"), row["error"]
+        return
     assert row["stage"] == "ok", (row["stage"], row["error"])
     assert row["compile_ok"] == 1 and row["n_inputs"] == 8
     assert row["n_mismatched_logits"] == 0 and row["n_logits"] > 0
@@ -147,3 +151,14 @@ def test_regression_padded_avgpool_lowered_to_pad(tmp_path):
     assert pad.attrs["value"] == gq.values[pad.inputs[0]].quant["zero_point"][0]
     assert all(n.op != "pad" for n in g.nodes)  # the fp32 graph is left alone
     _ok(fz.run_case(0, workdir=str(tmp_path), case=case))
+
+
+def test_pad_value_outside_input_range_is_rejected():
+    """A pad value the input's int8 grid cannot hold used to be clamped silently."""
+    model = nn.Sequential(nn.ReLU(), fz.Fn(lambda x: x.pad([(0, 0), (1, 1), (1, 1), (0, 0)], -0.5)),
+                          nn.Conv2d(2, 2, 1, layout="NHWC"))
+    shape = (1, 3, 3, 2)
+    g = optimize(trace(model, Tensor.randn(shape, layout="NHWC")))
+    xs = [Tensor.rand(shape, -2.0, 2.0).data for _ in range(3)]
+    with pytest.raises(PadValueOutOfRange, match="outside its input's int8 range"):
+        quantize(g, collect_ranges(g, [{g.inputs[0]: (x, shape)} for x in xs]))
