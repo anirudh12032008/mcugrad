@@ -605,3 +605,15 @@ def fuzz_numbers(rows: list[dict[str, str]] | None) -> None:
 
 if __name__ == "__main__":
     fuzz_numbers(read("fuzz_codegen.csv"))
+
+
+# --- MLPerf Tiny quality target (append-only) -------------------------------------------
+
+def mlperf_target() -> None:
+    # External constant, not a measurement: MLPerf Tiny v1.x rules, image classification
+    # (ResNet-8 / CIFAR-10) closed-division quality target, top-1 % (MLPerfTiny_Rules.adoc).
+    _append_macros({"MlperfTinyIcTargetPct": "85"}, "MLPerf Tiny target")
+
+
+if __name__ == "__main__":
+    mlperf_target()

@@ -314,8 +314,13 @@ epochs, \SeedsMnistSgdEOneZeroN\ seeds give \SeedsMnistSgdEOneZeroBestValMean\,$
 \TrainCifarOneZeroSgdSZeroEpochs\ epochs, and \SeedsCifarOneZeroSgdN\ seeds give
 \SeedsCifarOneZeroSgdBestValMean\,$\pm$\,\SeedsCifarOneZeroSgdBestValCi\% (95\% t-interval; std
 \SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed is the lowest of the three, so the int8 results
-below are not a favourable draw). \texttt{resnet8}
-reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%.\footnote{Host reboots interrupted CIFAR-10 seeds~1
+below are not a favourable draw). The seed-0 \texttt{resnet8} reaches
+\TrainCifarOneZeroResnetSgdSZeroBestVal\% in fp32 (best of \TrainCifarOneZeroResnetSgdSZeroEpochs\
+epochs at epoch \TrainCifarOneZeroResnetSgdSZeroBestEpoch, \TrainCifarOneZeroResnetSgdSZeroWallHours\,h),
+above the \MlperfTinyIcTargetPct\% top-1 quality target that MLPerf Tiny's closed division sets
+for this task~\cite{banbury2021mlperftiny,mlperftinyrules}. Being retrained in mcugrad, with
+BatchNorm in place of convolution biases, it is not a closed-division model, and we do not
+report its int8 accuracy.\footnote{Host reboots interrupted CIFAR-10 seeds~1
 and~2 once, after epoch~29, and \texttt{resnet8} twice, after epochs~13 and~32. Each interrupted run
 resumed from its best-validation checkpoint: epoch~29 for the seeds, and epochs~10 and~32 for
 \texttt{resnet8}. Its logged epochs 11--13 were discarded and re-run. The learning-rate schedule and

@@ -979,7 +979,7 @@ $8$ pixels, each two conv $3 \times 3$ with BatchNorm, an identity skip in the f
 a $1 \times 1$ projection with BatchNorm in the strided stages, ReLU after the add; average
 pool 8; linear $64 \to 10$. It is the only model with a branch, so it gives the int8
 \texttt{add} kernel a traced user and the planner a non-chain lifetime graph. Its trained
-result is pending (Section~\ref{sec:training}); everywhere else it appears with random
+seed-0 fp32 accuracy is reported in Section~\ref{sec:training}; everywhere else it appears with random
 weights, labelled \texttt{randinit}, for compiler coverage only, and no accuracy is claimed
 for it.
 
@@ -990,8 +990,8 @@ no augmentation, for 5 epochs in the deployed recipe and 10 epochs in the seed s
 CIFAR-10~\cite{krizhevsky2009cifar} uses weight decay $5 \times 10^{-4}$, random crop from a
 4-pixel pad and horizontal flip, for 40 epochs. Seed~0 checkpoints are deployed; other seeds
 measure spread. Every log records the seed, the git SHA and the dataset hash. The CIFAR-10
-seed~1 and seed~2 runs and the \texttt{resnet8} run were each resumed once after a host reboot
-from their best-validation checkpoint; because the optimizer state is not checkpointed, their
+seed~1 and seed~2 runs were each resumed once, and the \texttt{resnet8} run twice, after host
+reboots, from their best-validation checkpoints; because the optimizer state is not checkpointed, their
 momentum restarted from zero at the resume point. This is recorded in their logs and should
 be kept in mind when their spread is read.
 
@@ -1141,8 +1141,16 @@ short schedule, not seed~1 itself, caused most of the spread. The single-seed
 \SeedsCifarOneZeroSgdBestValStd\,pp; the deployed seed~0 is the lowest of the three at
 \SeedsCifarOneZeroSgdBestValMin\%, so the int8 results below are not a favourable draw), with
 seeds~1 and~2 resumed once after a host reboot with
-their momentum reset, as noted in Section~\ref{sec:setup}. \texttt{resnet8}, resumed once the
-same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\%. Every run keeps the checkpoint
+their momentum reset, as noted in Section~\ref{sec:setup}. The seed-0 \texttt{resnet8}, resumed
+twice the same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\% in fp32 (best of
+\TrainCifarOneZeroResnetSgdSZeroEpochs\ epochs at epoch \TrainCifarOneZeroResnetSgdSZeroBestEpoch;
+final training accuracy \TrainCifarOneZeroResnetSgdSZeroFinalTrainAcc\%;
+\TrainCifarOneZeroResnetSgdSZeroWallHours\,h). That is above the \MlperfTinyIcTargetPct\% top-1
+quality target that MLPerf Tiny's closed division sets for this
+task~\cite{banbury2021mlperftiny,mlperftinyrules}. The closed division fixes the reference
+model and forbids retraining, and this network is retrained in mcugrad with BatchNorm in
+place of convolution biases, so it is not a closed-division model; it is a single seed, and
+its int8 accuracy is not reported here. Every run keeps the checkpoint
 with the best accuracy on the test split, which also serves as the validation set; on every
 completed run, best and final-epoch accuracy differ by at most \TrainBestFinalMaxGap\,pp, so
 this selection does not inflate the reported numbers. The trainer is a Python autograd
@@ -1580,8 +1588,8 @@ AdaRound~\cite{migacz2017tensorrt,wu2020integer,banner2019post,nagel2019dfq,nage
 is implemented, and they are the standard remedies if a larger model shows a drop. The planner
 keeps the topological order and the operator semantics, so it cannot go below
 LOAD~\cite{ahn2020ordering,liberis2019reordering,lin2021mcunetv2}. The trainer is slow enough
-that the CIFAR-10 seed study took days per seed, and two of its runs and the \texttt{resnet8}
-run were resumed once with their momentum reset.
+that the CIFAR-10 seed study took days per seed, and two of its runs were resumed once, and the
+\texttt{resnet8} run twice, with their momentum reset.
 
 \emph{Definition of bit-exactness.} Bit-exactness is defined against mcugrad's own simulator,
 with TFLM's reference kernels as the only external integer oracle, on two trained models and
