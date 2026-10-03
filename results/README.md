@@ -24,7 +24,7 @@ attached, so every latency / accuracy / stack / clock cell of `device.csv` is `P
 
 ## Everything else
 
-- `MILESTONE_N.md` — what was measured at milestone N and how to reproduce it (`MILESTONE_9.md` covers the post-M8 work).
+- `MILESTONE_N.md` — what was measured at milestone N and how to reproduce it (`MILESTONE_9.md` covers the post-M8 work: training campaign, emulation, link-map attribution, fuzzing, scale rounding). Doc prose numbers are checked against `paper/tables/numbers.tex` by `make check-docs`.
 - `ABLATIONS.md` — fusion / planner ablation notes (`make ablations`).
 - `logs/<run>.jsonl` — per-epoch training logs (header line + one JSON object per epoch); `logs/host/`, `logs/emu/` host and QEMU benchmark logs; `logs/device/<board>_<model>.log` captured UART logs (none yet).
 - `sizes/` — verbatim `size -A` / `idf.py size` output per board/model/runtime, `LINKMAP.md`, `linkmap.csv`; see `sizes/README.md`.

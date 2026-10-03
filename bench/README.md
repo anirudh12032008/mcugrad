@@ -12,8 +12,10 @@ Schemas for every CSV: `results/schema.md`. Never hand-edit outputs.
 | `bench_codegen.py` | `m6-codegen` | `results/codegen.csv`, `results/host_bitexact.csv`, `firmware/generated/*` (incl. `_nofuse`) |
 | `bench_ablations.py` | `ablations` | `results/ABLATIONS.md` |
 | `bench_ops.py` | | Python vs C training-kernel timing (stdout) |
+| `profile_train.py` | | fp32 training step: C-kernel vs Python time split, cProfile top-N, parameter sha256 to check bit-identical training (stdout) |
 | `profile_ops.py` | | per-op host profile of a generated `model.c` (stdout) |
 | `bench_scale_rounding.py` | | `results/scale_rounding.csv` |
+| `check_doc_numbers.py` | `check-docs`, `lint` | fails if a `<!-- macro:NAME -->VALUE` annotation in `docs/*.md` or `README.md` differs from `paper/tables/numbers.tex` |
 | `fuzz_codegen.py` | `fuzz` | `results/fuzz_codegen.csv`, `results/notes/fuzz_codegen.md` |
 | `check_generated_c.sh` | | compile-only proof of every `firmware/generated/*/model.c` (host and ARM) |
 | `collect_static.py` | `m7-firmware`, `m8-tflm` | `results/device.csv`: static cells from `results/sizes/`, timing cells from captured logs in `results/logs/device/` |

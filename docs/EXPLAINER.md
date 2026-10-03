@@ -13,21 +13,21 @@ PENDING, and the reason is stated.
 
 ## Two markers used throughout
 
-- **[R]** after a number means: *current as of 2026-09-26; regenerated from results/\*.csv, will
-  change after the training campaign lands.* This applies to every flash and RAM size, every QEMU
-  emulation instruction count and ratio (the Xtensa TFLM/mcugrad ratio in particular is expected to
-  move from about 4.2x to about 7.5x when origin is pulled), and to the ResNet-8 result. The
-  CIFAR-10 seed spread completed on 2026-09-27 and is now final (refreshed below from
-  `numbers.tex`). The scale-rounding numbers (`ScaleRnd*` macros) are final and stable and carry
-  no marker.
+- **[R]** after a number means: *current as of 2026-10-04; regenerated from `paper/tables/numbers.tex` and
+  `results/*.csv`; may change if a measurement is re-run.* This applies to every flash and RAM size, every
+  QEMU emulation instruction count and ratio, and the best-minus-final bound. Every training run (MNIST,
+  the three CIFAR-10 seeds, ResNet-8) is complete and final. The scale-rounding numbers (`ScaleRnd*` macros)
+  are final and stable and carry no marker. Volatile numbers carry an invisible
+  `<!-- macro:NAME -->VALUE` annotation, and `python3 bench/check_doc_numbers.py` (`make check-docs`, part of
+  `make lint`) fails if VALUE differs from `numbers.tex`.
 - **PENDING** means no committed measurement supports the cell. Two families: **PENDING DEVICE**
   (needs a physical RP2040 or ESP32-S3; none was attached to the measurement host) and
   **PENDING (run in progress)** (a training run that has not logged its planned number of epochs;
-  `bench/make_tables.py::run_complete` refuses to emit a macro until it has).
+  `bench/make_tables.py::run_complete` refuses to emit a macro until it has; no run is in that state now).
 
 A note the campaign owner asked to be attached to every mention of the `cifar10-sgd-s1`,
-`cifar10-sgd-s2` and `cifar10_resnet-sgd-s0` runs: **each was resumed once after a host reboot,
-with the optimizer (momentum) state reset**. `bench/train.py --resume` reloads the best-val `.mcg`
+`cifar10-sgd-s2` and `cifar10_resnet-sgd-s0` runs: **each was resumed after a host reboot,
+with the optimizer (momentum) state reset** (seeds 1 and 2 once; ResNet-8 twice, per the paper footnote). `bench/train.py --resume` reloads the best-val `.mcg`
 checkpoint, replays the augmentation RNG, and restarts SGD momentum from zero because optimizer
 state is not checkpointed; it records `resumed_at_epoch`, `from_checkpoint_epoch` and
 `optimizer_state: "reset"` in the run's header metadata (`tests/test_train_resume.py` covers it).
@@ -90,8 +90,10 @@ Section 7 = the "Artifact" paragraph and `results/MILESTONE_*.md`.
 > RP2040 the MNIST model needs 52 KB of model-only flash against 172 KB for TFLM with CMSIS-NN and
 > 149 KB for TFLM with reference kernels; static RAM is 23 KB against 65 KB. Against onnx2c, another
 > code generator, flash is similar but RAM is 23 KB against 95 KB, because onnx2c had to fall back
-> to float arithmetic for this graph. Under QEMU the generated code retires 2.2 to 4.3 times fewer
-> instructions than TFLM with reference kernels, with logits byte-identical to the host build; those
+> to float arithmetic for this graph. Under QEMU the generated code retires <!-- macro:EmuArmRatioCifarMobilenet -->3.05 to <!-- macro:EmuArmRatioMnistCnn -->3.64 times fewer
+> instructions than TFLM with reference kernels on ARMv6-M (the paper's headline; on Xtensa the ratio is
+> <!-- macro:EmuXtRatioCifarMobilenet -->7.49 to <!-- macro:EmuXtRatioMnistCnn -->8.41, but that image is built `-O2` against `-O3` on ARM and the
+> gap is unexplained, so it stays out of the headline), with logits byte-identical to the host build; those
 > are instruction counts, not latency. No board was available, so every on-device latency cell is
 > pending.
 
@@ -165,8 +167,8 @@ Section 7 = the "Artifact" paragraph and `results/MILESTONE_*.md`.
 > emitted image, fused and unfused. Footprint on RP2040: 52 vs 172 KB flash, 23 vs 65 KB RAM against
 > TFLM; against onnx2c flash is close (56 KB) but RAM is 95 KB because it runs float32 convolutions on
 > weights dequantized into RAM. Fusion off costs +60% arena and 0.10 / 0.20 pp accuracy. QEMU
-> emulation: logits byte-identical to the host on ARMv6-M and Xtensa for all 12 runs; 2.52x / 2.17x
-> fewer instructions than TFLM-reference on ARMv6-M, 4.22x / 4.28x on Xtensa; not latency, not
+> emulation: logits byte-identical to the host on ARMv6-M and Xtensa for all 12 runs; <!-- macro:EmuArmRatioMnistCnn -->3.64x / <!-- macro:EmuArmRatioCifarMobilenet -->3.05x
+> fewer instructions than TFLM-reference on ARMv6-M, <!-- macro:EmuXtRatioMnistCnn -->8.41x / <!-- macro:EmuXtRatioCifarMobilenet -->7.49x on Xtensa (`-O2` vs `-O3`, caveated); not latency, not
 > comparable across ISAs. Every device latency cell is pending a board.
 
 ---
@@ -957,7 +959,7 @@ seed, git SHA and dataset SHA-256 (`results/logs/<run>.jsonl`, `results/train_cu
 | cifar10-sgd-s1 (resumed once, momentum reset) | 40 | 84.41% | 40 | 85.65% | 56.5 h | `\TrainCifarOneZeroSgdSOne*` |
 | cifar10-sgd-s2 (resumed once, momentum reset) | 40 | 83.90% | 39 | 85.48% | 56.5 h | `\TrainCifarOneZeroSgdSTwo*` |
 | CIFAR-10 spread, N=3 | | mean 83.88 +/- 1.33% (95% t), std 0.54 pp, min 83.34 (seed 0, deployed), max 84.41 | | | | `\SeedsCifarOneZeroSgd*` |
-| cifar10_resnet-sgd-s0 (resnet8) | 40 | PENDING (run in progress) [R] | | | | `\TrainCifarOneZeroResnetSgdSZeroBestVal` |
+| cifar10_resnet-sgd-s0 (resnet8, resumed twice, momentum reset) | 40 | <!-- macro:TrainCifarOneZeroResnetSgdSZeroBestVal -->86.11% (epoch <!-- macro:TrainCifarOneZeroResnetSgdSZeroBestEpoch -->38) | 40 | <!-- macro:TrainCifarOneZeroResnetSgdSZeroFinalTrainAcc -->88.05% | <!-- macro:TrainCifarOneZeroResnetSgdSZeroWallHours -->101.7 h | `\TrainCifarOneZeroResnetSgdSZero*` |
 
 Why 5-epoch MNIST is not seed-robust: seed 1's first logged batch loss was 3.90 against 3.02 for
 seed 2 (ln 10 = 2.30 is chance), its epoch-1 mean loss (0.536) is 3x the other seeds' (0.168, 0.185),
@@ -971,17 +973,17 @@ t = 4.303 for N=3 (hence the wide +/- 2.26) and 2.776 for N=5 (`bench/make_table
 **Simple:** Every run keeps whichever epoch scored best on the test images, and those same test
 images are the only "validation" set there is. Picking the best of many tries on the exam you report
 can make a score look better than it is. Here it cannot matter much: on every finished run the best
-epoch and the last epoch are within 0.06 percentage points of each other.
+epoch and the last epoch are within <!-- macro:TrainBestFinalMaxGap -->0.11 percentage points of each other.
 **Advanced:** `bench/train.py` has no separate validation split; `val_acc` in `results/logs/*.jsonl`
 is the 10,000-image test split, and the deployed `.mcg` is the best-`val_acc` epoch. To bound the
 optimism of that selection, `bench/make_tables.py` computes, for every run that `run_complete`
 accepts, `best_val_acc - final_epoch_val_acc`, and emits the maximum over all completed runs as
-`\TrainBestFinalMaxGap` (currently 0.06 pp). The paper's sentence (Sec. V-B, and the journal
+`\TrainBestFinalMaxGap` (currently <!-- macro:TrainBestFinalMaxGap -->0.11 pp, from ResNet-8). The paper's sentence (Sec. V-B, and the journal
 version's training subsection): "Every run keeps the checkpoint with the best accuracy on the test
 split, which also serves as the validation set; on every completed run, best and final-epoch
-accuracy differ by at most 0.06 pp, so this selection does not inflate the reported numbers." A
+accuracy differ by at most 0.11 pp, so this selection does not inflate the reported numbers." A
 reviewer's residual objection is legitimate and small: the bound says the *epoch choice* is worth at
-most 0.06 pp, not that the recipe was tuned blind to the test set. Compare the sizes involved: the
+most 0.11 pp, not that the recipe was tuned blind to the test set. Compare the sizes involved: the
 seed spread is 0.36 to 0.91 pp std, and the binomial half-width at n = 10,000 is 0.22 pp (MNIST) and
 0.73 pp (CIFAR), so the selection effect is below everything else the paper already refuses to
 resolve.
@@ -996,14 +998,20 @@ exactly and SGD momentum reset to zero (the paper footnotes this). Their wall-cl
 is therefore not comparable with seed 0's 42.3 h. Seed 1's best epoch is its last (40); seed 2 peaks
 at epoch 39 and ends 0.01 pp lower, within the checkpoint-selection bound above.
 
-Why ResNet-8 is still PENDING: `bench/make_tables.py::run_complete` emits a `Train*` or `Seeds*`
-macro only when `results/logs/<run>.jsonl` has logged as many epochs as its header planned;
-`paper/main.tex` then `\providecommand`s PENDING. At 2026-09-27 `cifar10_resnet-sgd-s0` had logged
-epoch 22 of 40 (its in-progress values are **not a result**). It was interrupted by the same reboot
-after epoch 13, resumed from its epoch-10 best-validation checkpoint with epochs 11 to 13 discarded
-and re-run, and momentum reset. Wall-clock: MNIST epochs took 600-940 s
+ResNet-8 finished (best val 86.11% at epoch 38 of 40, fp32, one seed, selected on the test split; it is
+not quantized or deployed, and the paper makes no MLPerf Tiny claim). Its best-minus-final gap is the
+0.11 pp that sets `\TrainBestFinalMaxGap`. `bench/make_tables.py::run_complete` still emits a `Train*` or
+`Seeds*` macro only when `results/logs/<run>.jsonl` has logged as many epochs as its header planned,
+which is why ResNet-8 was PENDING while it ran. It was interrupted by host reboots twice (after epochs 13
+and 32), resumed from its epoch-10 and epoch-32 best-validation checkpoints (epochs 11 to 13 discarded and
+re-run), and momentum was reset at each resume; the run log has the original header plus two resume
+headers. Wall-clock: MNIST epochs took 600-940 s
 on a shared machine; CIFAR-10 about 3,800-7,800 s per epoch for `cifar_mobilenet` and 8,300-15,000 s
-for the ResNet-8 run. The paper's sentence: "adequate for a verification vehicle and inadequate as a
+for the ResNet-8 run. Those times are not the current speed: the fp32 training kernels were later
+rewritten with bit-identical fast paths (per-element Python loops in BatchNorm and relu moved to C, conv
+loops reordered; `bench/profile_train.py` profiles a step, and `tests/test_train_bitexact.py` pins
+identical parameter digests), so a re-run would be faster and produce the same numbers. No committed CSV
+records the speed-up. The paper's sentence: "adequate for a verification vehicle and inadequate as a
 training framework, and we make no claim for it as one."
 
 ## 4.2 IR pass verification numbers (Sec. III "Graph IR")
@@ -1083,10 +1091,10 @@ same but RAM is a fraction, because onnx2c had to compute in float for this mode
 
 | Board | Runtime | Model | Model-only flash | Static RAM | Arena |
 |---|---|---|---|---|---|
-| rp2040 | mcugrad | cifar_mobilenet | 94 | 31 | 20 |
-| rp2040 | mcugrad | mnist_cnn | 52 | 23 | 8 |
-| esp32s3 | mcugrad | cifar_mobilenet | 237 | 37 | 20 |
-| esp32s3 | mcugrad | mnist_cnn | 199 | 29 | 8 |
+| rp2040 | mcugrad | cifar_mobilenet | <!-- macro:FlashModelOnlyRpCifarMobilenet -->102 | <!-- macro:StaticRamRpCifarMobilenet -->31 | 20 |
+| rp2040 | mcugrad | mnist_cnn | <!-- macro:FlashModelOnlyRpMnistCnn -->52 | <!-- macro:StaticRamRpMnistCnn -->23 | 8 |
+| esp32s3 | mcugrad | cifar_mobilenet | 238 | 37 | 20 |
+| esp32s3 | mcugrad | mnist_cnn | 200 | 29 | 8 |
 | rp2040 | tflm (CMSIS-NN) | cifar_mobilenet | 222 | 110 | (run-time) |
 | rp2040 | tflm (CMSIS-NN) | mnist_cnn | 172 | 65 | |
 | esp32s3 | tflm (ESP-NN) | cifar_mobilenet | 359 | 113 | |
@@ -1119,7 +1127,7 @@ Definitions, each a reviewer point that was fixed:
 - **`.text`** on RP2040 `mnist_cnn`: 36 KB straight-line C vs 136 KB interpreter plus kernels
   (`\TextRpMnistCnn`, `\TextRpTflmMnistCnn`). "The difference is code."
 
-Reading the RP2040 rows: 52 vs 172 KB (3.3x) model-only flash and 94 vs 222 KB for CIFAR; static RAM
+Reading the RP2040 rows: <!-- macro:FlashModelOnlyRpMnistCnn -->52 vs <!-- macro:FlashModelOnlyRpTflmMnistCnn -->172 KB (3.3x) model-only flash and <!-- macro:FlashModelOnlyRpCifarMobilenet -->102 vs <!-- macro:FlashModelOnlyRpTflmCifarMobilenet -->222 KB for CIFAR; static RAM
 23 vs 65 KB and 31 vs 110 KB. With TFLM's arena tightened to its host-measured 10,368 B, static RAM is
 28 KB (`\StaticRamRpTflmMnistCnnTightArena`; 29,160 B), the fairest RAM comparison, with the caveat
 that the 32-bit device requirement may differ and must be confirmed on a board. **TFLM with
@@ -1168,13 +1176,13 @@ drops a tenth or two of a point because the int8 model rounds three times per la
 
 | Board | Model | Fusion | Planner | Arena | Model-only flash |
 |---|---|---|---|---|---|
-| rp2040 | cifar_mobilenet | on | on | 20 | 94 |
-| rp2040 | cifar_mobilenet | off | on | 32 | 118 |
+| rp2040 | cifar_mobilenet | on | on | 20 | 102 |
+| rp2040 | cifar_mobilenet | off | on | 32 | <!-- macro:FlashModelOnlyRpCifarMobilenetNofuse -->123 |
 | rp2040 | mnist_cnn | on | on | 8 | 52 |
 | rp2040 | mnist_cnn | off | on | 12 | 54 |
-| esp32s3 | cifar_mobilenet | on | on | 20 | 237 |
-| esp32s3 | cifar_mobilenet | off | on | 32 | 257 |
-| esp32s3 | mnist_cnn | on | on | 8 | 199 |
+| esp32s3 | cifar_mobilenet | on | on | 20 | 238 |
+| esp32s3 | cifar_mobilenet | off | on | 32 | 259 |
+| esp32s3 | mnist_cnn | on | on | 8 | 200 |
 | esp32s3 | mnist_cnn | off | on | 12 | 201 |
 
 **Planner off** = `no_planner` (one 16-byte-aligned slot per tensor): arena 13,328 B (MNIST) and
@@ -1249,20 +1257,30 @@ requantization path, including the libgcc helpers on Cortex-M0, is exact on both
 
 | | ARMv6-M mcugrad | ARMv6-M TFLM-ref | ratio | Xtensa mcugrad | Xtensa TFLM-ref | ratio |
 |---|---|---|---|---|---|---|
-| mnist_cnn | 3.9 (3,948,157) | 10.0 (9,951,694) | 2.52x | 5.8 (5,751,400) | 24.3 (24,290,625) | 4.22x |
-| cifar_mobilenet | 22.6 (22,649,513) | 49.2 (49,151,339) | 2.17x | 33.3 (33,324,800) | 142.6 (142,616,525) | 4.28x |
-| mnist_cnn nofuse | 6.2 | | 1.58x vs fused | 7.2 | | 1.25x vs fused |
-| cifar_mobilenet nofuse | 38.7 | | 1.71x vs fused | 43.4 | | 1.30x vs fused |
+| mnist_cnn | <!-- macro:EmuArmMcugradMnistCnnMInstr -->2.7 (2,732,632) | <!-- macro:EmuArmTflmMnistCnnMInstr -->10.0 (9,951,694) | <!-- macro:EmuArmRatioMnistCnn -->3.64x | <!-- macro:EmuXtMcugradMnistCnnMInstr -->2.9 (2,889,975) | <!-- macro:EmuXtTflmMnistCnnMInstr -->24.3 (24,290,625) | <!-- macro:EmuXtRatioMnistCnn -->8.41x |
+| cifar_mobilenet | <!-- macro:EmuArmMcugradCifarMobilenetMInstr -->16.1 (16,101,414) | <!-- macro:EmuArmTflmCifarMobilenetMInstr -->49.2 (49,151,339) | <!-- macro:EmuArmRatioCifarMobilenet -->3.05x | <!-- macro:EmuXtMcugradCifarMobilenetMInstr -->19.0 (19,031,475) | <!-- macro:EmuXtTflmCifarMobilenetMInstr -->142.6 (142,616,525) | <!-- macro:EmuXtRatioCifarMobilenet -->7.49x |
+| mnist_cnn nofuse | <!-- macro:EmuArmMcugradMnistCnnNofuseMInstr -->4.0 | | <!-- macro:EmuArmNofuseRatioMnistCnn -->1.48x vs fused | <!-- macro:EmuXtMcugradMnistCnnNofuseMInstr -->3.6 | | <!-- macro:EmuXtNofuseRatioMnistCnn -->1.26x vs fused |
+| cifar_mobilenet nofuse | <!-- macro:EmuArmMcugradCifarMobilenetNofuseMInstr -->24.5 | | <!-- macro:EmuArmNofuseRatioCifarMobilenet -->1.52x vs fused | <!-- macro:EmuXtMcugradCifarMobilenetNofuseMInstr -->24.3 | | <!-- macro:EmuXtNofuseRatioCifarMobilenet -->1.28x vs fused |
 
-`\EmuRatioMin` = 2.2, `\EmuRatioMax` = 4.3, `\EmuRuns` = 12. Stack high-water: ARM 560 B mcugrad
-(608 B cifar nofuse) vs 1,128 B TFLM; ESP main task 1,528 vs 2,128 B (neither is the device figure).
-The coordinator notes the Xtensa ratio is expected to move to about 7.5x when the campaign lands
-and results are regenerated; the paper currently says "we have not yet explained why the Xtensa
-ratio is larger".
+`\EmuRatioMin` = <!-- macro:EmuRatioMin -->3.0, `\EmuRatioMax` = <!-- macro:EmuRatioMax -->8.4, `\EmuRuns` = <!-- macro:EmuRuns -->12. The low end is ARMv6-M, the
+high end Xtensa; the Xtensa ratios are the ones to caveat, because that image is the ESP-IDF `-O2` build
+and the paper does not explain why the ratio is larger there (`results/notes/emulation.md`, caveat 4).
+Stack high-water: ARM 560 B mcugrad `mnist_cnn` and 604 B `cifar_mobilenet` (568 B cifar nofuse) vs 1,128 B
+TFLM; ESP main task 1,528 vs 2,128 B (neither is the device figure; `results/emulated.csv`
+`stack_bytes`).
+
+*Why the mcugrad counts fell.* Only the mcugrad rows changed (TFLM rows were not re-run and reproduce
+exactly): `mg_srdhm` now uses the closed form `floor((a*b + 2^30) >> 31)` (equivalence argued in
+`mg_int8.h`; on ARMv6-M four 16x16 products in 32-bit arithmetic replace `__aeabi_lmul`), per-channel
+requant parameters are computed once per channel, and conv/1x1/fc run output-channel pairs outer. Logits
+stayed identical to the host on every image of every run (commit `5f51cf3`; ARMv6-M `mnist_cnn`
+3,917,679 -> 2,732,632 and `cifar_mobilenet` 18,213,356 -> 16,101,414 instructions per image, from that
+commit message and `results/emulated.csv`). That is why the ratios moved from 2.2-4.3x to the values
+above.
 
 *Why not comparable across ISAs, and why not latency.* Different ISAs and different flags (`-O3`
-ARM vs `-O2` ESP-IDF), so compare only within an ISA (mcugrad itself executes 1.46x more
-instructions on LX7 than on ARMv6-M fused). QEMU models no flash wait states, no XIP cache (which
+ARM vs `-O2` ESP-IDF), so compare only within an ISA (mcugrad itself executes about 1.06x and 1.18x the
+instructions on LX7 that it does on ARMv6-M, fused; derived from `results/emulated.csv`). QEMU models no flash wait states, no XIP cache (which
 dominates real RP2040 latency for weights and the test set), no pipeline, no bus contention, no
 second core on ARM; Cortex-M0+ spends 1 cycle on most ALU ops, 2 on loads/stores and taken branches,
 so CPI differs between runtimes and an instruction ratio is not a latency ratio. The ARM machine is
@@ -1384,7 +1402,7 @@ Every latency, cycle-count, on-device accuracy, stack and clock cell is PENDING 
 RP2040 or ESP32-S3 was attached to the measurement host. What *is* measured without a board: cross-
 compiled, linked ELFs and their section sizes on both boards for four runtimes (`results/sizes/`),
 host bit-exactness, host TFLM agreement, and QEMU runs that prove target-ISA correctness and give
-deterministic instruction counts (2.2-4.3x fewer than TFLM-reference). The paper states the gap in
+deterministic instruction counts (<!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x fewer than TFLM-reference; ARMv6-M <!-- macro:EmuArmRatioCifarMobilenet -->3.05-<!-- macro:EmuArmRatioMnistCnn -->3.64x, Xtensa end caveated as `-O2` vs `-O3`). The paper states the gap in
 the abstract, setup, results and limitations, frames the footprint and bit-exactness as the results,
 and calls latency "the next measurement". The harness, parsers and flashing procedure exist and are
 documented (`MILESTONE_7.md`, `MILESTONE_8.md`); Section 7.5.
@@ -1540,7 +1558,7 @@ and onnx2c comparisons cover the 400 the firmware compiles.
 **Q25. You select the checkpoint on the test set. Are the accuracies inflated?**
 Yes, the test split is also the validation split, and the paper says so. The inflation is bounded,
 not assumed away: over every completed run, the best-epoch accuracy exceeds the final-epoch accuracy
-by at most 0.06 pp (`\TrainBestFinalMaxGap`, computed by `bench/make_tables.py` from
+by at most <!-- macro:TrainBestFinalMaxGap -->0.11 pp (`\TrainBestFinalMaxGap`, computed by `bench/make_tables.py` from
 `results/train_curves.csv`). That is smaller than the binomial half-width on 10,000 images (0.22 pp
 MNIST, 0.73 pp CIFAR) and than the seed spread, so it changes no claim. What the bound does not cover
 is recipe tuning against the test set; the recipe (SGD, momentum 0.9, lr 0.05, cosine, 5/10/40
@@ -1589,7 +1607,7 @@ Schemas for every CSV are in `results/schema.md`; header order is a contract.
 
 ```
 make kernels          # build mcugrad/_kernels/libmcugrad.{so,dylib} (fp32 training kernels)
-make test             # pytest -q   (323 passed, 2 skipped at the last recorded run; skips need a TFLite interpreter)
+make test             # pytest -q   (1,070 passed, 7 skipped, 1 failed only because this worktree has no cached MNIST download; skips need a TFLite interpreter)
 make m2-mnist         # python3 bench/train.py --dataset mnist --epochs 5  (1.1 h on one core)
 make m5-quant         # bench_quant.py mnist_cnn, n=10000, calib 512   -> results/quant.csv
 make m5-quant-cifar   # --model cifar_mobilenet --n 10000 --calib 512 --batch 50 (242 s on C kernels)
@@ -1621,9 +1639,8 @@ only undefined symbols are the libgcc helpers.
 - **PENDING DEVICE** in `results/device.csv` / `paper/tables/device_latency.tex`: `n`, `acc`,
   `cycles_median`, `us_median`, `stack_bytes`, `clock_hz` for every board/runtime/model, and TFLM's
   `arena_bytes` (run-time only). Filled by flashing (7.5) and re-running `bench/collect_static.py`.
-- **PENDING (run in progress)** in `numbers.tex`: `\TrainCifarOneZeroResnetSgdSZeroBestVal` only,
-  gated by `run_complete()` (planned epochs logged). The CIFAR-10 seed macros
-  (`\SeedsCifarOneZeroSgd*`) resolved when seeds 1 and 2 completed on 2026-09-27.
+- Training macros are gated by `run_complete()` (planned epochs logged); all of them, including ResNet-8's
+  and the CIFAR-10 seed macros, are now resolved.
 - Nothing else in the paper is PENDING. The rule from `CLAUDE.md`: "Never fabricate a measurement.
   If it can't run here, write the harness + exact on-device instructions in results/ and mark the
   cell PENDING DEVICE."
@@ -1829,7 +1846,7 @@ Each entry: **Simple** / **Advanced**.
 75. **Static RAM / `.data` / `.bss`.** RAM fixed at link time: initialised and zero-initialised
     globals. / The arena is `.bss`; fusion-off RAM delta equals the arena delta exactly.
 76. **Stack high-water mark.** The deepest the stack ever got. / 0xA5 painting on RP2040,
-    `uxTaskGetStackHighWaterMark` on ESP32-S3; PENDING DEVICE on hardware; 560 B (ARM) and 1,528 B
+    `uxTaskGetStackHighWaterMark` on ESP32-S3; PENDING DEVICE on hardware; 560 B (ARM `mnist_cnn`) and 1,528 B
     (ESP main task) under QEMU [R].
 77. **`size -A`.** The tool that lists every section of a linked binary. / Verbatim outputs under
     `results/sizes/`; parsed by `bench/collect_static.py`; Berkeley format deliberately not used.
@@ -1862,7 +1879,7 @@ Each entry: **Simple** / **Advanced**.
     scale-rounding, emulation, onnx2c work.
 89. **Checkpoint-selection bound (`\TrainBestFinalMaxGap`).** How much picking the best epoch on the
     test set could flatter the reported accuracy. / `max over completed runs of (best val_acc -
-    final-epoch val_acc)`, from `bench/make_tables.py`; currently 0.06 pp, below the binomial CI and
+    final-epoch val_acc)`, from `bench/make_tables.py`; currently 0.11 pp, below the binomial CI and
     the seed spread. Section 4.1, Q25.
 
 ---
@@ -1889,16 +1906,16 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | Original TFLM mismatch | 13 / 10,000 logits on 5 images, max 1 LSB; 803/810 and 34/34 multipliers | `results/notes/tflm_mismatch.md` | yes |
 | The one element | acc 12707; mult 1092331821 vs 1092331835 (+14 counts); 6463.499949 vs 6463.500032; -78 vs -77 | `tflm_mismatch.md` Sec. 3 | yes |
 | After the rule: TFLM vs C | 0 / 10,000 (MNIST, 1,000 imgs) and 0 / 4,000 (CIFAR, 400 imgs) elements; acc 98.20% / 83.25% | `MILESTONE_8.md`; `\HostTflmAccMnistCnn`, `\HostTflmAccCifarMobilenet` | yes |
-| Params | 9,122 / 38,602 / 78,042 | `\ParamsMnistCnn`, `\ParamsCifarMobilenet`, `\ParamsCifarResnetTiny` | yes |
-| MNIST 5-epoch fp32 | 98.70% (s1 97.16, s2 98.77); 3 seeds 98.21 +/- 2.26%, std 0.91 | `\TrainMnistSgdSZeroBestVal`, `\SeedsMnistSgd*` | yes |
-| MNIST 10-epoch, 5 seeds | 98.64 +/- 0.45%, std 0.36, min 98.01, max 98.88 | `\SeedsMnistSgdEOneZero*` | yes |
-| Checkpoint-selection bound (best minus final epoch, max over completed runs) | 0.06 pp | `\TrainBestFinalMaxGap` | no (grows only if a new completed run has a larger gap) |
-| CIFAR-10 MobileNet fp32 | 83.34% at epoch 40 of 40; 42.3 h; final train 84.47% | `\TrainCifarOneZeroSgdSZero*` | yes |
-| CIFAR-10 3-seed spread | 83.88 +/- 1.33% (95% t), std 0.54; seeds 83.34 (s0, deployed, lowest) / 84.41 / 83.90; s1, s2 resumed once, momentum reset | `\SeedsCifarOneZeroSgd*`, `\TrainCifarOneZeroSgdS{One,Two}*` | yes |
-| ResNet-8 best val | PENDING (epoch 22/40 at 2026-09-27; resumed once, momentum reset) | `\TrainCifarOneZeroResnetSgdSZeroBestVal` | no |
+| Params | <!-- macro:ParamsMnistCnn -->9,122 / <!-- macro:ParamsCifarMobilenet -->38,602 / <!-- macro:ParamsCifarResnetTiny -->78,042 | `\ParamsMnistCnn`, `\ParamsCifarMobilenet`, `\ParamsCifarResnetTiny` | yes |
+| MNIST 5-epoch fp32 | <!-- macro:TrainMnistSgdSZeroBestVal -->98.70% (s1 97.16, s2 98.77); 3 seeds <!-- macro:SeedsMnistSgdBestValMean -->98.21 +/- <!-- macro:SeedsMnistSgdBestValCi -->2.26%, std <!-- macro:SeedsMnistSgdBestValStd -->0.91 | `\TrainMnistSgdSZeroBestVal`, `\SeedsMnistSgd*` | yes |
+| MNIST 10-epoch, 5 seeds | <!-- macro:SeedsMnistSgdEOneZeroBestValMean -->98.64 +/- <!-- macro:SeedsMnistSgdEOneZeroBestValCi -->0.45%, std <!-- macro:SeedsMnistSgdEOneZeroBestValStd -->0.36, min 98.01, max 98.88 | `\SeedsMnistSgdEOneZero*` | yes |
+| Checkpoint-selection bound (best minus final epoch, max over completed runs) | <!-- macro:TrainBestFinalMaxGap -->0.11 pp | `\TrainBestFinalMaxGap` | no (grows only if a new completed run has a larger gap) |
+| CIFAR-10 MobileNet fp32 | <!-- macro:TrainCifarOneZeroSgdSZeroBestVal -->83.34% at epoch 40 of 40; <!-- macro:TrainCifarOneZeroSgdSZeroWallHours -->42.3 h; final train 84.47% | `\TrainCifarOneZeroSgdSZero*` | yes |
+| CIFAR-10 3-seed spread | <!-- macro:SeedsCifarOneZeroSgdBestValMean -->83.88 +/- <!-- macro:SeedsCifarOneZeroSgdBestValCi -->1.33% (95% t), std <!-- macro:SeedsCifarOneZeroSgdBestValStd -->0.54; seeds 83.34 (s0, deployed, lowest) / 84.41 / 83.90; s1, s2 resumed once, momentum reset | `\SeedsCifarOneZeroSgd*`, `\TrainCifarOneZeroSgdS{One,Two}*` | yes |
+| ResNet-8 best val | <!-- macro:TrainCifarOneZeroResnetSgdSZeroBestVal -->86.11% at epoch <!-- macro:TrainCifarOneZeroResnetSgdSZeroBestEpoch -->38 of 40; <!-- macro:TrainCifarOneZeroResnetSgdSZeroWallHours -->101.7 h; fp32 only; resumed twice, momentum reset | `\TrainCifarOneZeroResnetSgdSZero*` | yes |
 | IR: traced mismatches / after passes | 0; MNIST 7,310 elements, max rel 7.2e-4; CIFAR 909, 1.4e-4; argmax 1,000/1,000, 100/100 | `results/ir.csv`, `\Ir*` | yes |
 | IR node counts | MNIST 11 -> 8 (6 consts), CIFAR 43 -> 16 (28 consts) | `\Ir*Nodes*`, `\Ir*Consts*` | yes |
-| Arena = LOAD bound | 7,840 / 20,480 / 49,152 B | `\ArenaMnistCnn`, `\ArenaCifarMobilenet`, `\ArenaCifarResnetTiny`, `\Bound*` | yes |
+| Arena = LOAD bound | <!-- macro:ArenaMnistCnn -->7,840 / <!-- macro:ArenaCifarMobilenet -->20,480 / <!-- macro:ArenaCifarResnetTiny -->49,152 B | `\ArenaMnistCnn`, `\ArenaCifarMobilenet`, `\ArenaCifarResnetTiny`, `\Bound*` | yes |
 | No-planner arena | 13,328 / 66,688 / 114,752 B (+70.0 / +225.6 / +133.5%) | `\ArenaNoPlanner*`, `planner_peaks.tex` | yes |
 | Planner saving | 41.2% / 69.3% / 57.2% | `\PlannerSavingPct*` | yes |
 | Calibration images / test images | 512 / 10,000 | `\QuantCalibN`, `\QuantTestN` | yes |
@@ -1908,22 +1925,22 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | Host bit-exact C vs sim | 0 / 1,000 (MNIST), 0 / 1,000 (CIFAR), 0 / 200 (randinit), 0 / 1,000 x2 (nofuse) | `\Bitexact*`, `results/host_bitexact.csv` | yes |
 | Emitted C accuracy, 1,000 imgs | 98.20% / 82.90%; nofuse 98.10% / 82.70% (-0.10 / -0.20 pp) | `\Codegen*IntAcc`, `\Codegen*NofuseAccDrop` | yes |
 | Fusion-off arena | 12,544 / 32,768 B (+60.0% both) | `\Codegen*NofuseArena`, `\...NofuseArenaPct` | yes |
-| RP2040 model-only flash, KB | mcugrad 52 / 94; TFLM 172 / 222; TFLM-ref 149 / 187; onnx2c 56 / 103 | `\FlashModelOnlyRp*` | no |
-| RP2040 static RAM, KB | mcugrad 23 / 31; TFLM 65 / 110 (tight arena 28); onnx2c 95 / 203 | `\StaticRamRp*`, `\StaticRamRpTflmMnistCnnTightArena` | no |
-| RP2040 `.text`, KB | 36 (mcugrad) vs 136 (TFLM) | `\TextRpMnistCnn`, `\TextRpTflmMnistCnn` | no |
-| ESP32-S3 model-only flash / RAM, KB | mcugrad 199 / 237 and 29 / 37; TFLM 287 / 359 and 68 / 113; TFLM-ref 272 / 325; onnx2c 200 / 242 and 101 / 209 | `paper/tables/device.tex` | no |
-| Fusion-off flash, RP2040 / ESP32-S3, KB | 54 / 118 and 201 / 257 | `paper/tables/ablations.tex` | no |
-| Whole-image flash RP2040, KB | mcugrad 818 / 1,295; TFLM 939 / 1,423; test set 767 / 1,200 | `\FlashRp*`, `\TestsetFlashRp*` | no |
+| RP2040 model-only flash, KB | mcugrad <!-- macro:FlashModelOnlyRpMnistCnn -->52 / <!-- macro:FlashModelOnlyRpCifarMobilenet -->102; TFLM 172 / 222; TFLM-ref 149 / 187; onnx2c 56 / 103 | `\FlashModelOnlyRp*` | no |
+| RP2040 static RAM, KB | mcugrad <!-- macro:StaticRamRpMnistCnn -->23 / <!-- macro:StaticRamRpCifarMobilenet -->31; TFLM 65 / 110 (tight arena 28); onnx2c 95 / 203 | `\StaticRamRp*`, `\StaticRamRpTflmMnistCnnTightArena` | no |
+| RP2040 `.text`, KB | <!-- macro:TextRpMnistCnn -->36 (mcugrad) vs <!-- macro:TextRpTflmMnistCnn -->136 (TFLM) | `\TextRpMnistCnn`, `\TextRpTflmMnistCnn` | no |
+| ESP32-S3 model-only flash / RAM, KB | mcugrad 200 / 238 and 29 / 37; TFLM 287 / 359 and 68 / 113; TFLM-ref 272 / 325; onnx2c 200 / 242 and 101 / 209 | `paper/tables/device.tex` | no |
+| Fusion-off flash, RP2040 / ESP32-S3, KB | 54 / 123 and 201 / 259 | `paper/tables/ablations.tex` | no |
+| Whole-image flash RP2040, KB | mcugrad <!-- macro:FlashRpMnistCnn -->818 / <!-- macro:FlashRpCifarMobilenet -->1,302; TFLM 939 / 1,423; test set 767 / 1,200 | `\FlashRp*`, `\TestsetFlashRp*` | no |
 | TFLM host arena used | 10,368 / 46,800 B (capacity shipped 47,744 / 98,304) | `\HostTflmArena*`, `MILESTONE_8.md` | no |
 | `.tflite` sizes | 13,296 B (10 ops, 22 tensors) / 68,000 B (23 ops, 60 tensors) | `MILESTONE_8.md` | no |
 | onnx2c host cross-check | MNIST 1,000/1,000 argmax, 144/10,000 elements; CIFAR 395/400, 1,951/4,000, max 3 | `results/notes/onnx2c_baseline.md` | no |
-| QEMU ARMv6-M instructions (M) | mcugrad 3.9 / 22.6; TFLM-ref 10.0 / 49.2; ratios 2.52x / 2.17x | `\EmuArm*` | no |
-| QEMU Xtensa instructions (M) | mcugrad 5.8 / 33.3; TFLM-ref 24.3 / 142.6; ratios 4.22x / 4.28x (expected ~7.5x after regen) | `\EmuXt*` | no |
-| QEMU fusion-off cost | 1.58x / 1.71x (ARM), 1.25x / 1.30x (Xtensa) | `\Emu*NofuseRatio*` | no |
-| QEMU range / runs / correctness | 2.2-4.3x fewer; 12 runs; every image byte-identical to host | `\EmuRatioMin`, `\EmuRatioMax`, `\EmuRuns`, `\Emu*Identical` | no |
+| QEMU ARMv6-M instructions (M) | mcugrad <!-- macro:EmuArmMcugradMnistCnnMInstr -->2.7 / <!-- macro:EmuArmMcugradCifarMobilenetMInstr -->16.1; TFLM-ref 10.0 / 49.2; ratios <!-- macro:EmuArmRatioMnistCnn -->3.64x / <!-- macro:EmuArmRatioCifarMobilenet -->3.05x | `\EmuArm*` | no |
+| QEMU Xtensa instructions (M) | mcugrad <!-- macro:EmuXtMcugradMnistCnnMInstr -->2.9 / <!-- macro:EmuXtMcugradCifarMobilenetMInstr -->19.0; TFLM-ref 24.3 / 142.6; ratios <!-- macro:EmuXtRatioMnistCnn -->8.41x / <!-- macro:EmuXtRatioCifarMobilenet -->7.49x (`-O2` vs `-O3`, caveat) | `\EmuXt*` | no |
+| QEMU fusion-off cost | <!-- macro:EmuArmNofuseRatioMnistCnn -->1.48x / <!-- macro:EmuArmNofuseRatioCifarMobilenet -->1.52x (ARM), <!-- macro:EmuXtNofuseRatioMnistCnn -->1.26x / <!-- macro:EmuXtNofuseRatioCifarMobilenet -->1.28x (Xtensa) | `\Emu*NofuseRatio*` | no |
+| QEMU range / runs / correctness | <!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x fewer (ARM 3.05-3.64x; Xtensa end caveated); <!-- macro:EmuRuns -->12 runs; every image byte-identical to host | `\EmuRatioMin`, `\EmuRatioMax`, `\EmuRuns`, `\Emu*Identical` | no |
 | Xtensa CCOUNT calibration | 25 instructions per tick; ~0.02% ISR | `results/notes/emulation.md` | no |
 | libgcc helpers | `__aeabi_lmul`, `__aeabi_llsl`, `__aeabi_idiv` (ARM); `__ashldi3` (Xtensa); zero libc/libm | `MILESTONE_7.md` | yes |
-| Test suite | 323 passed, 2 skipped (last recorded) | `MILESTONE_7.md` / `MILESTONE_8.md` | no |
+| Test suite | 1,070 passed, 7 skipped; 1 failure (`test_train_resume.py::test_resume_from_best_checkpoint`) from a missing MNIST download in a fresh worktree, not a code defect | `make test` on this branch, 2026-10-04 | no |
 | Boards | RP2040: 264 KB SRAM, 2 MB flash; ESP32-S3: 512 KB SRAM | `paper/main.tex` Sec. IV | yes |
 | Device latency, on-device accuracy, stack, clock | PENDING DEVICE, every row | `results/device.csv` | n/a |
 
