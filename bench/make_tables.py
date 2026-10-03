@@ -517,6 +517,7 @@ def emulated_numbers(e: list[dict[str, str]] | None) -> None:
     m: dict[str, str] = {}
     isa = {"armv6m": "Arm", "xtensa-lx7": "Xt"}
     got: dict[tuple[str, str, str], float] = {}
+    raw: list[float] = []
     for r in e or []:
         a, rt, model = isa.get(r["isa"]), camel(r["runtime"]), r["model"]
         if not a or not r["instr_median"].isdigit():
@@ -529,12 +530,12 @@ def emulated_numbers(e: list[dict[str, str]] | None) -> None:
         t = got.get((a, "Tflm", model))
         if rt == "Mcugrad" and t and not model.endswith("_nofuse"):
             m[f"Emu{a}Ratio{camel(model)}"] = f"{t / v:.2f}"
+            raw.append(t / v)  # min/max from the unrounded ratio: rounding 3.0525 to 3.05 then to 3.0 was wrong
         f = got.get((a, "Mcugrad", model.removesuffix("_nofuse")))
         if rt == "Mcugrad" and model.endswith("_nofuse") and f:
             m[f"Emu{a}NofuseRatio{camel(model.removesuffix('_nofuse'))}"] = f"{v / f:.2f}"
-    ratios = [float(v) for k, v in m.items() if "Ratio" in k and "Nofuse" not in k]
-    if ratios:
-        m["EmuRatioMin"], m["EmuRatioMax"] = f"{min(ratios):.1f}", f"{max(ratios):.1f}"
+    if raw:
+        m["EmuRatioMin"], m["EmuRatioMax"] = f"{min(raw):.1f}", f"{max(raw):.1f}"
         m["EmuRuns"] = str(len(e or []))
     digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
     with (TABLES / "numbers.tex").open("a") as f:
