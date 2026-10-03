@@ -524,3 +524,305 @@ on every logit we tested. On-device latency is still pending a board.
 - That mcugrad is a usable training framework (42.3 h / 101.7 h runs), or a specific training speed-up
   (the fp32 fast paths are bit-identical and profiled by `bench/profile_train.py`, with no committed figure).
 - "Formally verified" or "proved correct".
+
+---
+
+## Mock viva: 40 harder follow-ups
+
+Chains of 2-4 questions that keep digging into one answer. Same number rule as above. Written
+2026-10-04 against tree `25b3eeb`; round-2 review in `paper/notes/review_round2.md`.
+
+**Stale figures above (superseded here).** The int8 kernel rewrite `5f51cf3` changed the
+emulated ratios: ARMv6-M is now `\EmuArmRatioMnistCnn`=3.64 / `\EmuArmRatioCifarMobilenet`=3.05
+(not 2.54/2.70), Xtensa `\EmuXtRatioMnistCnn`=8.41 / `\EmuXtRatioCifarMobilenet`=7.49 (not
+7.54/7.55), range `\EmuRatioMin`=3.0 to `\EmuRatioMax`=8.4. The paper now quotes flash as
+linker-map model+runtime (14 vs 93 KB), not "52 vs 172". On ARMv6-M the generated C no longer
+calls `__aeabi_lmul`/`__aeabi_llsl` (A14 is stale; see V14). This affects the header note, A14,
+C3, C6, the pitches and `results/notes/emulation.md`'s tables.
+
+### Chain 1: floating point in the training kernels
+
+**V1. Why does every multiply-accumulate in the fp32 kernels call `fmaf()` explicitly?**
+So the rounding of `a*b+c` is fixed by the source, not by the compiler. Before commit `cd436c6`,
+Apple clang on arm64 fused the scalar accumulates but emitted separate multiply and add in the
+vectorised backward loops, and GCC on x86-64 fused nothing, so conv results differed by
+compiler, ISA and even vector-versus-remainder iteration (`mcugrad/_kernels/kernels.c` L5-11).
+One `fmaf` is one rounding, everywhere.
+
+**V2. Then why also `-ffp-contract=off`?**
+`fmaf` pins the accumulates you wrote; contraction could still fuse other `a*b+c` expressions,
+notably in the f64 "Python-exact" kernels, which must round exactly like the Python expression
+they replace (`kernels.c` L519-522). The flag forbids the compiler from adding
+fusions you did not write (`mcugrad/_kernels/Makefile` L3).
+
+**V3. So is training bit-reproducible across machines now?**
+For the C kernels, by construction, given a correctly rounded `fmaf` (C99 requires the single
+rounding; the platform libm must honour it), and `tests/test_train_bitexact.py` pins the fast
+paths to digests. But be honest: every committed CIFAR-10 run predates `cd436c6` (log SHAs
+`7ffe60f`, `19829bd`, `77f6b7e`, `d8c511d` in `results/logs/cifar10*-sgd-s*.jsonl`; none
+contains the fix). Retraining at HEAD will not reproduce those checkpoints bit for bit; check
+out the logged SHA. Everything downstream of the committed weights is bit-reproducible.
+
+### Chain 2: another core
+
+**V4. What breaks on a Cortex-M4 with an FPU?**
+Nothing in the deployed path: the generated C is integer-only and never links libm
+(`bash bench/check_generated_c.sh`), so the FPU is irrelevant. What changes is code generation:
+ARMv7E-M has a 32x32->64 multiply and hardware divide, so `MG_SRDHM_SPLIT16` (enabled only for
+`__ARM_ARCH_6M__`, `mcugrad/codegen/kernels/mg_int8.h`) is off and the int64 SRDHM compiles
+inline, and average-pool division needs no `__aeabi_idiv`.
+
+**V5. Would it still be bit-exact with TFLM there?**
+It should: the arithmetic is defined integer C plus one implementation-defined assumption,
+arithmetic right shift of negative `int32_t`, which GCC and clang define that way (`mg_int8.h`
+comment at `mg_rq_apply`). But it is untested: no Cortex-M4 image was built or emulated. The
+cheap check is a third QEMU target on an M4 board model and the same logit diff as `make emu`.
+
+**V6. And against TFLM with CMSIS-NN on that M4?**
+Unknown. CMSIS-NN would use DSP (SMLAD) kernels; whether its outputs equal TFLM-ref's is not
+tested in this repo for any core (D7). That is round-1 fix 7.
+
+### Chain 3: accumulators
+
+**V7. Why do int32 accumulators suffice?**
+Each product of two int8 values is at most 128 x 128 = 2^14 in magnitude, so a K-tap dot product
+is bounded by K x 2^14 plus the bias; int32 holds 2^31, so K up to 2^17 taps minus bias headroom
+(derived). The C computes `sum x*w + fbias`, with the zero point folded into
+`fbias = bias - x_zp * sum w` at codegen (`mg_int8.h`, "conv/fc").
+
+**V8. Is that bound checked or assumed?**
+Checked: `mcugrad/quant/int8ops.py::fold_bias` rejects any layer whose partial sums, bounded by
+`|fbias| + K*128*128`, could leave int32, at codegen time, rather than emitting code that wraps.
+
+**V9. Does the zero-point fold change any result versus TFLite's `(x - x_zp) * w` form?**
+No: it is an exact integer identity, and padded taps add `x_zp * w` back
+(`mg_padsum_s8`). The host bit-exact table (0 mismatches, `results/codegen.csv`) and the TFLM
+agreement on 1,000/400 images test it end to end.
+
+### Chain 4: requantization shift
+
+**V10. What if a layer's requant shift exceeds 31?**
+It is rejected. `int8ops.check_shift` enforces -31 <= shift <= 31 in the simulator and at emit
+time, because a C shift of 32 or more on `int32_t` is undefined
+(`tests/test_quant_large_shift.py`). A shift above 31 means a real multiplier of at least 2^31,
+which is not a meaningful requant scale.
+
+**V11. And below -31?**
+`quantize_multiplier` flushes it to (0, 0) as TFLite does, so the layer outputs the zero point
+(`int8ops.py` L91-92). The test file covers reals around that flush (`TINY`).
+
+**V12. TFLite has no `shift > 30` clamp on the double-rounding path. Did you ever have one?**
+Yes, and it was removed during the TFLM diagnosis, because TFLite clamps only under
+`TFLITE_SINGLE_ROUNDING` (`int8ops.py` L93-94). The journal notes no reported model has a shift
+above zero, so the clamp had never fired (`paper/journal/main.tex` L970-971).
+
+### Chain 5: the rounding arithmetic
+
+**V13. Why is your SRDHM written as `floor((a*b + 2^30) / 2^31)` instead of gemmlowp's nudge?**
+Fewer operations, same result: `mg_int8.h` proves the equivalence for both signs of `a*b`, with
+`INT32_MIN * INT32_MIN` special-cased to `INT32_MAX`. The commit that introduced it reports
+identical logits on every image on both ISAs (`5f51cf3` message; `results/emulated.csv`
+`logits_identical_vs_host`).
+
+**V14. Why split it into four 16x16 products on the Cortex-M0+?**
+ARMv6-M has no 32x32->64 multiply, so `(int64_t)a*b` calls `__aeabi_lmul`, a full 64x64 product.
+The split keeps every partial product in 32 bits with carries tracked by hand (`mg_int8.h`,
+`MG_SRDHM_SPLIT16`). Today `arm-none-eabi-nm -u` on `mnist_cnn`'s object shows no libgcc helper
+and on `cifar_mobilenet`'s only `__aeabi_idiv` (checked 2026-10-04). Correctness evidence:
+`tests/test_int8_kernels.py` builds that path on the host against a bigint reference, including
+limb-boundary cases.
+
+**V15. Was the 1,000-model fuzz campaign re-run on the new requant?**
+No. `results/fuzz_codegen.csv` was last written in `20af5bf` (2026-09-26), before `5f51cf3`
+(2026-10-03). The shipped models were re-checked (host 0 mismatches, QEMU identical on both
+ISAs); the fuzz re-run is open (review round 2, N2).
+
+### Chain 6: the planner bound
+
+**V16. Why is the maximum live set a lower bound on the arena?**
+At the step where the total size of simultaneously live tensors peaks, all of them must occupy
+disjoint bytes, so any placement needs at least that sum. That is the LOAD bound
+(`mcugrad/planner/`, paper L187-192).
+
+**V17. Is LOAD always achievable?**
+No. Placement is contiguous, so fragmentation can force a peak above LOAD; that is why offline
+storage allocation is hard. The repo's own hand-built sets show it: on a nine-buffer adversarial
+set greedy reaches 2096 and best-fit 2272 against a bound of 1488 that the hill-climb attains
+(`results/MILESTONE_4.md`, quoted in `paper/journal/main.tex` L582-586).
+
+**V18. Then why does greedy hit LOAD on every real graph?**
+At these graphs' peaks the live tensors are power-of-two multiples of the alignment and tile
+the arena exactly, even ResNet-8 with three live buffers at its peak (journal L586-590). Hitting
+the bound is a certificate of optimality for the given schedule, which is why the hill-climb
+never iterates. To go below LOAD you must change the schedule or operator semantics (A8).
+
+### Chain 7: arena, stack and the RTOS on ESP32-S3
+
+**V19. Where does the arena live on the ESP32-S3?**
+In static internal RAM: `.bss` of the model object equals `MODEL_ARENA_BYTES` (7,840 / 20,480 B,
+`results/notes/esp32s3_build.md` size table), which ESP-IDF places in `.dram0.bss`. It is not on
+any FreeRTOS task stack and not on the heap.
+
+**V20. Then what does the task stack hold, and is it big enough?**
+Only `model_run`'s frames and the harness. The emulated high-water mark of the main task is
+1,528 B (`results/emulated.csv`, `stack_bytes`, via `uxTaskGetStackHighWaterMark`) against a
+configured `CONFIG_ESP_MAIN_TASK_STACK_SIZE` of 16384 (`esp32s3_build.md`). On the RP2040 the
+painted figure is 560-604 B. Device stack cells are PENDING.
+
+**V21. What if two tasks, or both cores, call `model_run`?**
+They corrupt each other: one static arena makes `model_run` non-reentrant. Serialise it with a
+mutex or give it one owning task; two concurrent models need two emitted files with distinct
+arenas. Not exercised in this repo.
+
+**V22. Do interrupts or the watchdog disturb the measurement?**
+Under QEMU, Xtensa counts include FreeRTOS tick-ISR work, about 0.02% (`results/notes/emulation.md`
+"Deterministic work comparison"), and the runner disables the timer-group watchdog
+(`-global ...wdt_disable`). On a board, interrupts add jitter, which is why the harness reports
+the median of runs; the task should be pinned to one core. Not yet measured.
+
+### Chain 8: statistics with three seeds
+
+**V23. Why a t-interval with n=3?**
+Because the sample standard deviation from three runs underestimates the spread, and the t
+distribution with 2 degrees of freedom accounts for that; a normal interval would be falsely
+narrow. The price is width: `\SeedsCifarOneZeroSgdBestValCi`=1.33 pp from a std of
+`\SeedsCifarOneZeroSgdBestValStd`=0.54, an implied multiplier of about 4.3 on the standard error
+(derived: 1.33 / (0.54 / sqrt 3)).
+
+**V24. So is the interval useful?**
+Only for the paper's one use: seed spread is larger than every quantization difference. Report
+the three values as well: 83.34, 84.41, 83.90 (`\TrainCifarOneZeroSgdS{Zero,One,Two}BestVal`). The
+interval also assumes independent, identically produced runs, and seeds 1-2 were resumed with
+momentum reset while seed 0 was not (B4), so it mixes seed and procedure.
+
+**V25. How many seeds would make it informative?**
+For MNIST the repo already shows the effect of more runs: 5 seeds at 10 epochs give
++/- `\SeedsMnistSgdEOneZeroBestValCi`=0.45 with std 0.36 (multiplier about 2.8, derived). For
+CIFAR, holding std at 0.54, a half-width near 0.5 pp needs roughly 7 seeds (derived with standard
+t quantiles), i.e. about four more 40-epoch runs of `\TrainCifarOneZeroSgdSZeroWallHours`=42.3 h.
+
+### Chain 9: the size of the scale effect
+
+**V26. 99.1% of multipliers differ, so why do only 32 of 10,000 CIFAR images change?**
+Each differs by at most `\ScaleRndTrainedMaxRelMult`=1.2e-7 relative, and an output changes only
+when the exact product lies within that distance of a rounding boundary of SRDHM or RDBPOT. Per
+activation that is rare; an image has thousands of activations, so per image it is occasional
+(`\ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff`=32, 52 logits, each by 1 LSB, `tab:scale`).
+
+**V27. Why does the unfused model diverge on more images and by up to 2 LSB?**
+Three times as many requantization steps, each another chance to land on a boundary, and a
+1-LSB change early can propagate: 133 images, max 2 LSB (`\ScaleRndCifarOneZeroSgdSZeroNofuseImagesLogitDiff`,
+`\ScaleRndCifarOneZeroSgdSZeroNofuseMaxAbsLogitDiff`). Two points are not a trend; do not claim a
+law in depth.
+
+**V28. And the deployed MNIST model with 0 images?**
+All 34 multipliers differ, but no product landed on a boundary in 10,000 images; seeds 1 and 2
+of the same recipe show 3 and 1 images. Luck, not construction (E2).
+
+### Chain 10: trusting the external oracle
+
+**V29. You wrote the TFLite exporter yourself. How do you know TFLM ran the graph you meant?**
+The exporter's structure is verified by reflection (`tests/test_tflite_export.py`), and the TFLM
+comparison itself found two real exporter bugs, in FC and depthwise layouts
+(`results/MILESTONE_8.md` "Exporter bugs"). Agreement on every logit of 1,000/400 images is hard
+to reach with a misread graph.
+
+**V30. But if the exporter and the simulator share a misreading of the spec?**
+Then TFLM would agree with a program the official converter never produces. Not excluded: no
+TensorFlow-converter `.tflite` was ever imported. The honest test is to convert one model with
+TensorFlow's converter and compare flatbuffer fields, or import it into the simulator. Open
+(review round 2, question 7).
+
+**V31. Why only 400 CIFAR images in the TFLM check?**
+They are the images compiled into the firmware test set, which has a flash budget (the MNIST
+test set alone is `\TestsetFlashRpMnistCnn`=767 KB). The host comparison has no such limit and
+could run all 10,000 (review fix, effort M).
+
+### Chain 11: emulation
+
+**V32. Why are ARM counts exact but Xtensa counts "25 x CCOUNT"?**
+ARM: a 100-line TCG plugin counts retired instructions and is self-checked on a known loop.
+Espressif's QEMU build has no plugin support, so Xtensa uses the cycle counter under
+`-icount shift=0`, calibrated at `\EmuXtInstrPerTick`=25 instructions per tick, including both
+cores' ISR work (`results/notes/emulation.md`).
+
+**V33. The rewrite cut ARMv6-M `mnist_cnn` from 3,917,679 to 2,732,632 instructions but Xtensa
+`cifar_mobilenet` went up, 18,889,200 to 19,031,475. Did you tune on the ARM count?**
+The rewrite's largest change, the 16-bit split SRDHM, is compiled only for ARMv6-M
+(`MG_SRDHM_SPLIT16`), so ARM was the intended win; the pair-outer loops apply to both ISAs. No
+count was used as a held-out check, and neither ratio is explained beyond that; the two
+builds differ in `-O3` vs `-O2`. Say so; do not lead with Xtensa (`git show 5f51cf3 --
+results/emulated.csv`).
+
+**V34. Does fewer instructions mean faster on an RP2040?**
+Not necessarily. QEMU models no flash wait states, XIP cache or pipeline. mcugrad streams
+`static const` weights from flash through the XIP cache, so cache misses can cost more cycles
+per instruction than an arena-resident interpreter pays. Only a board answers it (A17).
+
+### Chain 12: footprint
+
+**V35. Which flash number should I quote?**
+Linker-map model+runtime: RP2040 `mnist_cnn` `\LinkmapRpMcugradMnistCnnModelRuntimeKb`=14 KB vs
+`\LinkmapRpTflmMnistCnnModelRuntimeKb`=93 (TFLM-CMSIS), `\LinkmapRpTflmRefMnistCnnModelRuntimeKb`=72
+(TFLM-ref), `\LinkmapRpOnnxTwocMnistCnnModelRuntimeKb`=18 (onnx2c). TFLM's runtime figure is a
+lower bound, because merged string pools are charged to the platform (paper L424-426).
+
+**V36. Are those sizes from the code you ship today?**
+No. `results/sizes/` was captured on 2026-09-26 (`575a3e3`), before the requant rewrite; the
+regenerated `mnist_cnn` `model.c` grew from 56,048 to 61,261 bytes of source (`results/codegen.csv`
+before and after `5f51cf3`) and its ESP `.text` from 10,702 to 11,092 B
+(`results/notes/esp32s3_build.md`). Re-capture before quoting to the byte.
+
+**V37. Static RAM is 23 KB, but the arena is 7,840 B. What is the rest?**
+`results/device.csv` gives 23,880 B static RAM for RP2040 `mnist_cnn`, so 16,040 B (derived) is
+pico-sdk, newlib and harness `.data`/`.bss`. RAM is not yet attributed by linker map as flash
+is, so the 23 vs 28 KB TFLM comparison carries each harness's RAM too.
+
+### Chain 13: fuzzing and novelty
+
+**V38. 0 differing bytes in 201,104. How do I know the fuzzer can find anything?**
+It found four real bugs upstream of the kernels: a bias axis inferred from tensor sizes during
+tracing, a layout pass that transposed user transposes a second time, unused helpers that broke
+clang `-Werror`, and quantization that replaced non-zero pad values with the zero point (paper
+L378-382). What it cannot find is a bug shared by simulator and C (paper L504-507). A
+mutation test (inject a 1-LSB tie-rule change in the C only) would measure its sensitivity; not
+done.
+
+**V39. Why should a fuzzer that compares mcugrad with mcugrad count as evidence at all?**
+Because the simulator is Python integer arithmetic written from the formulas in `mg_int8.h`,
+and the C is a separately optimised implementation (pair-outer loops, zero-point folding, 16-bit
+split); they share a specification, not code. The external oracle is TFLM, on the shipped models
+only.
+
+**V40. The helia-core-tester issue #215 reported the same mechanism a week before. What is left
+of your contribution?**
+The mechanism is theirs to have reported first, for a kernel-test generator
+(`paper/notes/citations.md` item 1; paper L155-160). What this work adds: incidence across 26
+graphs (`\ScaleRndAllModels`), that argmax and accuracy hide it, the effect on a deployed
+artifact compiled to C and checked on two ISAs, and an end-to-end pipeline that found it
+independently. That is a characterization, not a discovery, and the title should say so.
+
+---
+
+## Cheat sheet: 15 numbers to memorise
+
+| # | Number | What it is | Source |
+|---|---|---|---|
+| 1 | 99.1% (3,574 of 3,608) | trained-graph multipliers that differ, f64 vs f32 scales | `\ScaleRndTrainedMultsDiffPct`, `\ScaleRndTrainedMultsDiff`, `\ScaleRndTrainedNMults` |
+| 2 | 1.2e-7 (trained), 1.3e-7 (all) | largest relative multiplier difference | `\ScaleRndTrainedMaxRelMult`, `\ScaleRndAllMaxRelMult` |
+| 3 | 32 of 10,000; 52 logits; 2 flips | CIFAR MobileNet seed 0, fused, images with a differing logit | `\ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff`, `...LogitsDiff`, `...ArgmaxFlips` |
+| 4 | 133 images, max 2 LSB | same checkpoint unfused | `\ScaleRndCifarOneZeroSgdSZeroNofuseImagesLogitDiff`, `...NofuseMaxAbsLogitDiff` |
+| 5 | 26 = 8 trained + 18 controls; 4 flips total | scale-study size | `\ScaleRndAllModels`, `\ScaleRndTrainedModels`, `\ScaleRndRandinitModels`, `\ScaleRndAllArgmaxFlips` |
+| 6 | 1,000 MNIST + 400 CIFAR, 0 differing logits | TFLM (reference kernels, host) agreement after the rule | `\HostTflmNMnistCnn`, `\HostTflmNCifarMobilenet`; `results/MILESTONE_6.md` |
+| 7 | 0 mismatches of 1,000 per model | generated C vs simulator, host | `\BitexactMnistCnnMismatch`, `\BitexactCifarMobilenetN` |
+| 8 | 1,000 models, 8,000 inputs, 0 of 201,104 bytes | random-CNN fuzz, sim vs C (pre-rewrite kernels) | `\FuzzModels`, `\FuzzInputs`, `\FuzzBytesDiff`, `\FuzzBytes` |
+| 9 | 14 / 93 / 72 / 18 KB | RP2040 `mnist_cnn` model+runtime flash: mcugrad / TFLM / TFLM-ref / onnx2c | `\LinkmapRp*MnistCnnModelRuntimeKb`; `paper/tables/linkmap.tex` |
+| 10 | 23 / 28 / 65 / 95 KB | RP2040 `mnist_cnn` static RAM: mcugrad / TFLM right-sized / TFLM shipped / onnx2c float | `\StaticRamRpMnistCnn`, `...TflmMnistCnnTightArena`, `...TflmMnistCnn`, `...OnnxTwocMnistCnn` |
+| 11 | 7,840 / 20,480 B; 41.2% / 69.3% | arena `mnist_cnn` / `cifar_mobilenet` (= LOAD); saving vs no reuse | `\ArenaMnistCnn`, `\ArenaCifarMobilenet`, `\PlannerSavingPct*` |
+| 12 | 3.64x / 3.05x (2.7 vs 10.0 M; 16.1 vs 49.2 M) | ARMv6-M QEMU instructions, TFLM-ref / mcugrad; counts, not latency | `\EmuArmRatio*`, `\EmuArm*MInstr`; `results/emulated.csv` |
+| 13 | 98.70 -> 98.69; 83.34 -> 83.08 (half-widths 0.22, 0.73 pp) | fp32 -> int8 per-channel accuracy, 10,000 images | `paper/tables/quant.tex`; `\QuantIntPerChannelAccCi`, `\QuantCifarMobilenetIntPerChannelAccCi` |
+| 14 | 83.88 +/- 1.33 (std 0.54, n=3; 83.34/84.41/83.90) | CIFAR seed spread, 95% t-interval | `\SeedsCifarOneZeroSgdBestVal{Mean,Ci,Std}`, `\TrainCifarOneZeroSgdS*BestVal` |
+| 15 | 9,122 / 38,602 / 78,042 params; 42.3 h / 101.7 h | model sizes; CIFAR MobileNet / ResNet-8 training wall time | `\ParamsMnistCnn`, `\ParamsCifarMobilenet`, `\ParamsCifarResnetTiny`, `\Train*WallHours` |
+
+Do not quote: the Xtensa ratio (8.41/7.49) without "-O2 vs -O3, unexplained"; ResNet-8's 86.11%
+next to MLPerf; any latency (all PENDING DEVICE).
