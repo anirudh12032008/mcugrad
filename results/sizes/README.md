@@ -55,13 +55,17 @@ With the sets above, `flash_bytes` equals `idf.py size`'s **"Total image size"**
 
 | model | runtime | computed `flash_bytes` | `idf.py size` "Total image size" | flashed `.bin` |
 |---|---|---|---|---|
-| mnist_cnn | mcugrad | 989187 | 989187 | 989296 |
-| cifar_mobilenet | mcugrad | 1471427 | 1471427 | 1471536 |
-| cifar_mobilenet_randinit | mcugrad | 856851 | 856851 | 856960 |
+| mnist_cnn | mcugrad | 989967 | 989967 | 990080 |
+| cifar_mobilenet | mcugrad | 1473239 | 1473239 | 1473360 |
+| cifar_mobilenet_randinit | mcugrad | 858663 | 858663 | 858784 |
 | mnist_cnn | tflm | 1079351 | 1079351 | 1079460 |
 
-The `.bin` is consistently **109 bytes larger**: the `esp_image` header, the per-segment
-headers and the trailing SHA-256, which exist in the flashed file but in no ELF section.
+(mcugrad rows: the re-links after the int8 kernel optimisation, `results/MILESTONE_6.md`.)
+
+The `.bin` is **109-121 bytes larger** (109 B on every row above before the kernel
+optimisation, 113-121 B on the mcugrad re-links): the `esp_image` header, the per-segment
+headers, checksum padding and the trailing SHA-256, which exist in the flashed file but in no
+ELF section.
 `flash_bytes` is the section sum (what `results/schema.md` asks for); the `.bin` size is
 recorded in the `.idfsize` files because that is what `esptool` actually writes.
 

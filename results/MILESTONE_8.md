@@ -271,20 +271,22 @@ here, both commented in place:
 
 | model | runtime | `.text` | `.rodata` | `.data` | `.bss` | flash total | static RAM | arena |
 |---|---|---|---|---|---|---|---|---|
-| mnist_cnn (1000 imgs) | mcugrad | 36,844 | 796,864 | 3,944 | 19,744 | **837,952** | **23,880** | 7,840 |
+| mnist_cnn (1000 imgs) | mcugrad | 37,004 | 796,864 | 3,944 | 19,744 | **838,112** | **23,880** | 7,840 |
 | mnist_cnn (1000 imgs) | tflm, arena cap 47,744 (as shipped) | 139,508 | 815,312 | 6,248 | 60,096 | **961,368** | **66,536** | see note |
 | mnist_cnn (1000 imgs) | tflm, arena tightened to 10,368 | 139,508 | 815,312 | 6,248 | 22,720 | **961,368** | **29,160** | see note |
-| cifar_mobilenet (400 imgs) | mcugrad | 43,092 | 1,278,304 | 3,944 | 27,584 | **1,325,640** | **31,720** | 20,480 |
+| cifar_mobilenet (400 imgs) | mcugrad | 50,908 | 1,278,304 | 3,944 | 27,584 | **1,333,456** | **31,720** | 20,480 |
 | cifar_mobilenet (400 imgs) | tflm, arena cap 98,304 (as shipped) | 135,876 | 1,314,376 | 6,248 | 105,856 | **1,456,800** | **112,296** | see note |
 
 Size files: `results/sizes/rp2040_<model>.size` (M7) and `results/sizes/tflm/rp2040_<model>.size`,
 plus `results/sizes/tflm/rp2040_mnist_cnn.tight-arena-10368.size` for the tightened variant.
+The mcugrad rows are the re-links after the int8 kernel optimisation (`results/MILESTONE_6.md`);
+before it mcugrad `.text` was 36,844 / 43,092 B and flash 837,952 / 1,325,640 B, same RAM.
 
 Totals use `bench/collect_static.py`'s classifier (flash = `.boot2 + .text + .rodata +
 .binary_info +` the flash image of `.data`; RAM = `.data + .bss +` the RAM-resident sections;
 `.heap`, `.stack_dummy`, `.stack1_dummy` are link reservations and excluded). Each pair carries
-the same test set in `.rodata` (785,000 B / 1,229,200 B); subtracting it, code+data is 52,952 B
-for mcugrad against 176,368 B for TFLM on `mnist_cnn`, and 96,440 B against 227,600 B on
+the same test set in `.rodata` (785,000 B / 1,229,200 B); subtracting it, code+data is 53,112 B
+for mcugrad against 176,368 B for TFLM on `mnist_cnn`, and 104,256 B against 227,600 B on
 `cifar_mobilenet` — TFLM's interpreter plus its reference kernels costs roughly 100-135 KB of
 `.text`+`.bss` that mcugrad's straight-line generated C does not need. Static RAM is the sharper
 contrast: 23,880 vs 66,536 B on `mnist_cnn` and 31,720 vs 112,296 B on `cifar_mobilenet`, though
@@ -337,9 +339,9 @@ depend on the partition table).
 
 | model | runtime | flash_bytes | `idf.py size` total | static_ram_bytes | size file |
 |---|---|---|---|---|---|
-| mnist_cnn | mcugrad | 989,187 | 989,187 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
+| mnist_cnn | mcugrad | 989,967 | 989,967 | 29,956 | `results/sizes/esp32s3_mnist_cnn.size` |
 | mnist_cnn | tflm | 1,079,351 | 1,079,351 | 69,924 | `results/sizes/tflm/esp32s3_mnist_cnn.size` |
-| cifar_mobilenet | mcugrad | 1,471,427 | 1,471,427 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
+| cifar_mobilenet | mcugrad | 1,473,239 | 1,473,239 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
 | cifar_mobilenet | tflm | 1,597,003 | 1,597,003 | 115,708 | `results/sizes/tflm/esp32s3_cifar_mobilenet.size` |
 
 `flash_bytes` equals `idf.py size`'s "Total image size" to the byte on every link — all four now
@@ -356,7 +358,7 @@ mcugrad_tflm_bench.bin binary size 0x185ec0 bytes. Smallest app partition is 0x3
 Against the old `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE` partition (0x177000 = 1,536,000 B) the
 same image was **61,120 B (0xeec0) over** — the gap was TFLM's ~125 KB of interpreter and
 kernels, not the images, since the mcugrad build of the same model and test set fit that table
-with 64,573 B to spare. Its `results/device.csv` cells are now real
+with 62,761 B to spare (64,573 B before the int8 kernel optimisation). Its `results/device.csv` cells are now real
 (`static_ram_bytes=115708`, `flash_bytes=1597003`); latency/accuracy/arena stay
 `PENDING DEVICE`, same as every other on-device cell — no board is attached. The
 `OVERSIZE-testset400` size files have been deleted; `results/sizes/tflm/esp32s3_cifar_mobilenet.size`
@@ -411,10 +413,10 @@ Static sizes (`size -A` -> `results/sizes/tflm_ref/<board>_<model>.size`, collec
 
 | board | model | flash `tflm` | flash `tflm_ref` | Δ | static RAM `tflm` | static RAM `tflm_ref` | flash `mcugrad` | static RAM `mcugrad` |
 |---|---|---|---|---|---|---|---|---|
-| rp2040 | mnist_cnn | 961368 | 937504 | −23864 | 66536 | 66468 | 837952 | 23880 |
-| rp2040 | cifar_mobilenet | 1456800 | 1420456 | −36344 | 112296 | 112228 | 1325640 | 31720 |
-| esp32s3 | mnist_cnn | 1079351 | 1063747 | −15604 | 69924 | 69852 | 989187 | 29956 |
-| esp32s3 | cifar_mobilenet | 1597003 | 1561955 | −35048 | 115708 | 115612 | 1471427 | 37796 |
+| rp2040 | mnist_cnn | 961368 | 937504 | −23864 | 66536 | 66468 | 838112 | 23880 |
+| rp2040 | cifar_mobilenet | 1456800 | 1420456 | −36344 | 112296 | 112228 | 1333456 | 31720 |
+| esp32s3 | mnist_cnn | 1079351 | 1063747 | −15604 | 69924 | 69852 | 989967 | 29956 |
+| esp32s3 | cifar_mobilenet | 1597003 | 1561955 | −35048 | 115708 | 115612 | 1473239 | 37796 |
 
 The reference kernels are smaller than CMSIS-NN / ESP-NN; static RAM barely moves (it is the
 tensor arena). Latency, accuracy, stack and arena_bytes are `PENDING DEVICE`.

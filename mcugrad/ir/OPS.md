@@ -16,7 +16,7 @@ computed by `infer_shapes(graph)`; `interp.run` is the fp32 reference semantics 
 | `matmul` | x `[N,K]`, w `[K,M]` | – | `[N,M]` |
 | `matmul_fused` | x, w, [b] | `has_bias`, `has_relu` | Produced by `fuse`; b is `[M]`. |
 | `add`, `mul` | a, b | `has_relu` (add only, from `fuse`) | numpy broadcasting; layout = first input that has one. |
-| `reshape` | x | `shape` (one `-1` allowed) | row-major reinterpretation; layout `None`. |
+| `reshape` | x | `shape` (one `-1` allowed) | row-major reinterpretation; a 4-D result keeps the layout its `Value` was authored with (as `transpose`), else `None`. |
 | `flatten` | x | – | `[N, prod(rest)]` in x's element order; layout `None`. |
 | `transpose` | x | `perm` | `out[i] = x[perm[i]]` dims. Output layout is whatever its `Value` says (passes set it). |
 | `pad` | x | `before`, `after` (per dim), `value` (default 0) | keeps layout |

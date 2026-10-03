@@ -72,7 +72,10 @@ def run(g: Graph) -> Graph:
             out_state = "NHWC"
         elif n.op in ("flatten", "reshape", "transpose"):
             n.inputs = [to_layout(i, "NCHW") if converted(i) else i for i in n.inputs]
-            out_state = None
+            # Their inputs now have the authored element order, so the output does too. It was
+            # None ("unknown"), and an NHWC-authored user transpose then got a second NCHW->NHWC
+            # transpose from the next elementwise op (results/notes/fuzz_codegen.md).
+            out_state = orig.get(n.outputs[0])
         elif n.op in ("matmul", "matmul_fused"):
             out_state = None
         new_nodes.append(n)

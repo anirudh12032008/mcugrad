@@ -30,8 +30,16 @@
  *
  * y = clamp(requant(acc, mult[ch], shift[ch]) + y_zp, act_min, act_max); relu is fused via act_min = y_zp.
  *
- * conv/fc: acc = bias[o] + sum (x - x_zp) * w.  Padded taps are skipped, which is exactly
- *          equivalent to padding with x_zp (contribution (x_zp - x_zp) * w = 0).
+ * conv/fc: acc = bias[o] + sum (x - x_zp) * w  over all taps, a padded tap reading x = x_zp
+ *          (so it contributes 0). The kernels compute the same integer through the exact identity
+ *              acc = fbias[o] + sum x * w + x_zp * (sum of w over padded taps),
+ *              fbias[o] = bias[o] - x_zp * sum_k w[o][k]
+ *          where fbias is precomputed at codegen time (mcugrad.quant.int8ops.fold_bias, which
+ *          rejects any layer whose partial sums could leave int32). Every kernel below that takes
+ *          `bias` for conv/fc takes fbias. fc and the 1x1 kernel have no padding, so no x_zp.
+ *          Kernel choice (codegen and int8ops.load_c use the same rule, int8ops.conv_kernel):
+ *          groups==1, 1x1, no pad -> mg_conv1x1_nhwc_s8; groups==C==O -> mg_dwconv2d_nhwc_s8;
+ *          else mg_conv2d_nhwc_s8. All three give the same bytes on any shape they accept.
  * avgpool: TFLite: count = number of in-bounds taps;
  *          y = acc > 0 ? (acc + count/2) / count : (acc - count/2) / count   (truncating '/'),
  *          i.e. round-half-away-from-zero of acc / count; then clamp.
@@ -89,12 +97,55 @@ static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
     return (int8_t)(v < lo ? lo : (v > hi ? hi : v));
 }
 
+/* sum a[i]*b[i] and sum a[i] over n contiguous int8s (plain loops; the compiler may vectorise). */
+static inline int32_t mg_dot_s8(const int8_t *a, const int8_t *b, int n)
+{
+    int32_t acc = 0;
+    int i;
+    for (i = 0; i < n; i++) acc += (int32_t)a[i] * (int32_t)b[i];
+    return acc;
+}
+
+/* Two output channels at once: *a0 += x.w0, *a1 += x.w1 (one x load feeds two MACs). */
+static inline void mg_dot2_s8(const int8_t *x, const int8_t *w0, const int8_t *w1, int n,
+                              int32_t *a0, int32_t *a1)
+{
+    int32_t s0 = 0, s1 = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        const int32_t v = x[i];
+        s0 += v * (int32_t)w0[i];
+        s1 += v * (int32_t)w1[i];
+    }
+    *a0 += s0;
+    *a1 += s1;
+}
+
+/* Output stage shared by conv/fc: requant, add the output zero point, clamp. */
+static inline int8_t mg_out_s8(int32_t acc, int32_t mult, int32_t shift, int32_t y_zp,
+                               int32_t act_min, int32_t act_max)
+{
+    return mg_clamp_s8(mg_requant(acc, mult, (int)shift) + y_zp, act_min, act_max);
+}
+
+static inline int32_t mg_sum_s8(const int8_t *a, int n)
+{
+    int32_t s = 0;
+    int i;
+    for (i = 0; i < n; i++) s += a[i];
+    return s;
+}
+
 /* Non-inline export of mg_requant for host testing via ctypes. */
 
 /* x: NHWC [N,H,W,C]; w: OHWI [O,KH,KW,C/groups]; y: NHWC [N,OH,OW,O],
- * OH = (H + 2*PH - KH)/SH + 1, OW likewise. Depthwise = groups == C == O. */
+ * OH = (H + 2*PH - KH)/SH + 1, OW likewise. bias = fbias (folded, see above). Any groups. */
 
-/* x: [N,K]; w: [M,K]; y: [N,M]. */
+/* Pointwise: KH = KW = 1, no padding, groups = 1, any stride; w: [O,C]. OH = (H-1)/SH + 1. */
+
+/* Depthwise, channel multiplier 1: groups = C = O; w: [C,KH,KW,1]. */
+
+/* x: [N,K]; w: [M,K]; y: [N,M]; bias = fbias. */
 
 
 
@@ -111,7 +162,7 @@ static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
 /* ---- kernel definitions (only the ones this model uses) ---- */
 static void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
                        const int8_t *w, int O, int KH, int KW,
-                       const int32_t *bias, int8_t *y,
+                       const int32_t *bias, int8_t *restrict y,
                        int SH, int SW, int PH, int PW, int groups,
                        int32_t x_zp, int32_t y_zp,
                        const int32_t *out_mult, const int32_t *out_shift,
@@ -121,32 +172,58 @@ static void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
     const int OW = (W + 2 * PW - KW) / SW + 1;
     const int CG = C / groups;   /* input channels per group */
     const int OG = O / groups;   /* output channels per group */
-    int n, oy, ox, o, ky, kx, ci;
+    const int KR = KW * CG;      /* one kernel row, contiguous in OHWI */
+    const size_t KO = (size_t)KH * KR;
+    const size_t XR = (size_t)W * C;
+    int n, oy, ox, o, ky, kx;
     for (n = 0; n < N; n++) {
         for (oy = 0; oy < OH; oy++) {
+            const int iy = oy * SH - PH;
             for (ox = 0; ox < OW; ox++) {
-                for (o = 0; o < O; o++) {
-                    const int g = o / OG;
-                    const int8_t *wo = w + (size_t)o * KH * KW * CG;
-                    int32_t acc = bias ? bias[o] : 0;
-                    for (ky = 0; ky < KH; ky++) {
-                        const int iy = oy * SH - PH + ky;
-                        if (iy < 0 || iy >= H) continue; /* padded tap: (x_zp - x_zp)*w == 0 */
-                        for (kx = 0; kx < KW; kx++) {
-                            const int ix = ox * SW - PW + kx;
-                            const int8_t *xp;
-                            const int8_t *wp;
-                            if (ix < 0 || ix >= W) continue;
-                            xp = x + (((size_t)n * H + iy) * W + ix) * C + (size_t)g * CG;
-                            wp = wo + ((size_t)ky * KW + kx) * CG;
-                            for (ci = 0; ci < CG; ci++) {
-                                acc += ((int32_t)xp[ci] - x_zp) * (int32_t)wp[ci];
+                const int ix = ox * SW - PW;
+                int ky0 = iy < 0 ? -iy : 0, ky1 = H - iy < KH ? H - iy : KH;
+                int kx0 = ix < 0 ? -ix : 0, kx1 = W - ix < KW ? W - ix : KW;
+                const int8_t *xw = x;   /* first in-bounds tap of the window */
+                int8_t *yp = y + (((size_t)n * OH + oy) * OW + ox) * O;
+                if (ky1 <= ky0 || kx1 <= kx0) {
+                    ky0 = ky1 = kx0 = kx1 = 0;   /* window entirely in padding */
+                } else {
+                    xw = x + (((size_t)n * H + (size_t)(iy + ky0)) * W + (size_t)(ix + kx0)) * C;
+                }
+                o = 0;
+                if (groups == 1 && ky0 == 0 && ky1 == KH && kx0 == 0 && kx1 == KW) {
+                    for (; o + 1 < O; o += 2) {  /* interior: no padded tap */
+                        const int8_t *w0 = w + (size_t)o * KO;
+                        int32_t a0 = bias[o], a1 = bias[o + 1];
+                        for (ky = 0; ky < KH; ky++) {
+                            mg_dot2_s8(xw + (size_t)ky * XR, w0 + ky * KR, w0 + KO + ky * KR, KR, &a0, &a1);
+                        }
+                        yp[o] = mg_out_s8(a0, out_mult[o], out_shift[o], y_zp, act_min, act_max);
+                        yp[o + 1] = mg_out_s8(a1, out_mult[o + 1], out_shift[o + 1], y_zp, act_min, act_max);
+                    }
+                }
+                for (; o < O; o++) {   /* border pixels, grouped convs, odd last channel */
+                    const int8_t *wr = w + (size_t)o * KO;
+                    const size_t xg = groups == 1 ? 0 : (size_t)(o / OG) * CG;
+                    int32_t acc = bias[o];
+                    int32_t pad = 0;    /* sum of w over padded taps */
+                    for (ky = 0; ky < KH; ky++, wr += KR) {
+                        const int8_t *xr;
+                        if (ky < ky0 || ky >= ky1) {
+                            pad += mg_sum_s8(wr, KR);
+                            continue;
+                        }
+                        pad += mg_sum_s8(wr, kx0 * CG) + mg_sum_s8(wr + kx1 * CG, (KW - kx1) * CG);
+                        xr = xw + (size_t)(ky - ky0) * XR + xg;
+                        if (groups == 1) {  /* a row's in-bounds taps are contiguous in x and w */
+                            acc += mg_dot_s8(xr, wr + kx0 * CG, (kx1 - kx0) * CG);
+                        } else {
+                            for (kx = kx0; kx < kx1; kx++) {
+                                acc += mg_dot_s8(xr + (size_t)(kx - kx0) * C, wr + kx * CG, CG);
                             }
                         }
                     }
-                    y[(((size_t)n * OH + oy) * OW + ox) * O + o] =
-                        mg_clamp_s8(mg_requant(acc, out_mult[o], (int)out_shift[o]) + y_zp,
-                                    act_min, act_max);
+                    yp[o] = mg_out_s8(acc + x_zp * pad, out_mult[o], out_shift[o], y_zp, act_min, act_max);
                 }
             }
         }
@@ -165,6 +242,101 @@ static void mg_affine_s8(const int8_t *x, int n, int C, const int32_t *bias, int
                                + bias[c] + y_zp,
                            act_min, act_max);
         if (++c == C) c = 0;
+    }
+}
+
+static void mg_dwconv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
+                         const int8_t *w, int KH, int KW,
+                         const int32_t *bias, int8_t *restrict y,
+                         int SH, int SW, int PH, int PW,
+                         int32_t x_zp, int32_t y_zp,
+                         const int32_t *out_mult, const int32_t *out_shift,
+                         int32_t act_min, int32_t act_max)
+{
+    const int OH = (H + 2 * PH - KH) / SH + 1;
+    const int OW = (W + 2 * PW - KW) / SW + 1;
+    const size_t XR = (size_t)W * C;
+    const int k33 = KH == 3 && KW == 3;
+    int n, c, oy, ox, ky, kx;
+    for (c = 0; c < C; c++) {
+        const int8_t *wc = w + (size_t)c * KH * KW;
+        const int32_t b = bias[c], mult = out_mult[c], shift = out_shift[c];
+        int32_t w0 = 0, w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0, w6 = 0, w7 = 0, w8 = 0;
+        if (k33) {
+            w0 = wc[0]; w1 = wc[1]; w2 = wc[2];
+            w3 = wc[3]; w4 = wc[4]; w5 = wc[5];
+            w6 = wc[6]; w7 = wc[7]; w8 = wc[8];
+        }
+        for (n = 0; n < N; n++) {
+            const int8_t *xc = x + (size_t)n * H * XR + c;
+            int8_t *yc = y + (size_t)n * OH * OW * C + c;
+            for (oy = 0; oy < OH; oy++) {
+                const int iy = oy * SH - PH;
+                const int ky0 = iy < 0 ? -iy : 0, ky1 = H - iy < KH ? H - iy : KH;
+                for (ox = 0; ox < OW; ox++) {
+                    const int ix = ox * SW - PW;
+                    const int kx0 = ix < 0 ? -ix : 0, kx1 = W - ix < KW ? W - ix : KW;
+                    int32_t acc = b;
+                    if (ky0 == 0 && ky1 == KH && kx0 == 0 && kx1 == KW) {
+                        const int8_t *xp = xc + (size_t)iy * XR + (size_t)ix * C;
+                        if (k33) {
+                            const int8_t *r1 = xp + XR, *r2 = xp + 2 * XR;
+                            acc += xp[0] * w0 + xp[C] * w1 + xp[2 * C] * w2
+                                 + r1[0] * w3 + r1[C] * w4 + r1[2 * C] * w5
+                                 + r2[0] * w6 + r2[C] * w7 + r2[2 * C] * w8;
+                        } else {
+                            for (ky = 0; ky < KH; ky++) {
+                                const int8_t *xr = xp + (size_t)ky * XR;
+                                const int8_t *wr = wc + ky * KW;
+                                for (kx = 0; kx < KW; kx++) acc += (int32_t)xr[(size_t)kx * C] * (int32_t)wr[kx];
+                            }
+                        }
+                    } else {
+                        for (ky = 0; ky < KH; ky++) {
+                            for (kx = 0; kx < KW; kx++) {
+                                const int32_t wv = wc[ky * KW + kx];
+                                if (ky < ky0 || ky >= ky1 || kx < kx0 || kx >= kx1) {
+                                    acc += x_zp * wv;
+                                } else {
+                                    acc += xc[(size_t)(iy + ky) * XR + (size_t)(ix + kx) * C] * wv;
+                                }
+                            }
+                        }
+                    }
+                    yc[((size_t)oy * OW + ox) * C] = mg_out_s8(acc, mult, shift, y_zp, act_min, act_max);
+                }
+            }
+        }
+    }
+}
+
+static void mg_conv1x1_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
+                        const int8_t *w, int O, const int32_t *bias, int8_t *restrict y,
+                        int SH, int SW, int32_t y_zp,
+                        const int32_t *out_mult, const int32_t *out_shift,
+                        int32_t act_min, int32_t act_max)
+{
+    const int OH = (H - 1) / SH + 1;
+    const int OW = (W - 1) / SW + 1;
+    int n, oy, ox, o;
+    for (n = 0; n < N; n++) {
+        for (oy = 0; oy < OH; oy++) {
+            for (ox = 0; ox < OW; ox++) {
+                const int8_t *xp = x + (((size_t)n * H + (size_t)oy * SH) * W + (size_t)ox * SW) * C;
+                int8_t *yp = y + (((size_t)n * OH + oy) * OW + ox) * O;
+                for (o = 0; o + 1 < O; o += 2) {
+                    const int8_t *w0 = w + (size_t)o * C;
+                    int32_t a0 = bias[o], a1 = bias[o + 1];
+                    mg_dot2_s8(xp, w0, w0 + C, C, &a0, &a1);
+                    yp[o] = mg_out_s8(a0, out_mult[o], out_shift[o], y_zp, act_min, act_max);
+                    yp[o + 1] = mg_out_s8(a1, out_mult[o + 1], out_shift[o + 1], y_zp, act_min, act_max);
+                }
+                if (o < O) {
+                    yp[o] = mg_out_s8(bias[o] + mg_dot_s8(xp, w + (size_t)o * C, C), out_mult[o],
+                                      out_shift[o], y_zp, act_min, act_max);
+                }
+            }
+        }
     }
 }
 
@@ -201,21 +373,16 @@ static void mg_avgpool2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C, in
 }
 
 static void mg_fc_s8(const int8_t *x, int N, int K, const int8_t *w, int M,
-              const int32_t *bias, int8_t *y, int32_t x_zp, int32_t y_zp,
+              const int32_t *bias, int8_t *restrict y, int32_t y_zp,
               const int32_t *out_mult, const int32_t *out_shift,
               int32_t act_min, int32_t act_max)
 {
-    int n, m, k;
+    int n, m;
     for (n = 0; n < N; n++) {
         const int8_t *xn = x + (size_t)n * K;
         for (m = 0; m < M; m++) {
-            const int8_t *wm = w + (size_t)m * K;
-            int32_t acc = bias ? bias[m] : 0;
-            for (k = 0; k < K; k++) {
-                acc += ((int32_t)xn[k] - x_zp) * (int32_t)wm[k];
-            }
-            y[(size_t)n * M + m] =
-                mg_clamp_s8(mg_requant(acc, out_mult[m], (int)out_shift[m]) + y_zp, act_min, act_max);
+            y[(size_t)n * M + m] = mg_out_s8(bias[m] + mg_dot_s8(xn, w + (size_t)m * K, K), out_mult[m],
+                                             out_shift[m], y_zp, act_min, act_max);
         }
     }
 }
@@ -260,7 +427,7 @@ static const int8_t w_0[432] = {
     66, -124, -107, -19, -6, 65, 57, 28, -50, 110, -28, 30, 14, -76, 7, -24
 };
 static const int32_t b_0[16] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    4900, -3374, -322, 546, -273, -6489, 21, -35, 196, -343, -1085, 434, -98, 182, 196, -3416
 };
 static const int32_t mult_0[16] = {
     1627508594, 1130509053, 1167041524, 1194878375, 1304499841, 1312088257, 2051514203, 1552721259, 1089276621, 1968022766, 1087851317, 1239968875, 1668834316, 1365677292, 1500993728, 1469628300
@@ -304,7 +471,7 @@ static const int8_t w_3[144] = {
     34, -115, -127, 71, -27, 77, 115, -120, -78, -31, 70, -67, -108, 99, -42, -127
 };
 static const int32_t b_3[16] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -63360, 97920, 18816, -30336, 11520, 9472, -256, -7552, 640, -13056, 17024, 5760, -56320, -2304, 2560, -51712
 };
 static const int32_t mult_3[16] = {
     2037062665, 1181803104, 1112889798, 1205509284, 1952802444, 1249878209, 1093048331, 1293692653, 2030978439, 1638257420, 1941695890, 1759409394, 1793257889, 1786283637, 1815249592, 1768277044
@@ -371,8 +538,8 @@ static const int8_t w_6[512] = {
     -53, -27, -5, 0, -55, 0, 14, -1, 8, -5, -127, 32, -5, 20, 5, 0
 };
 static const int32_t b_6[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    30720, 0, 17152, 26752, -28544, 45312, -51968, -11008, 14336, 29696, -62464, -5248, 18688, -39040, -18176, -21504,
+    -30208, 11392, 10880, 15872, 384, -32640, -24576, -3072, -6400, -46720, 41088, -5504, 29568, 2048, 41088, -25472
 };
 static const int32_t mult_6[32] = {
     1618075716, 1148833835, 1499283347, 1190987665, 1210836591, 1536127418, 1424690612, 1324587121, 1681147527, 1270255079, 1797893622, 1366083474, 1702681939, 1171859939, 1618436503, 1188783114,
@@ -433,8 +600,8 @@ static const int8_t w_9[288] = {
     29, -15, 127, 75, -20, 17, 6, -53, 111, 22, 10, 99, 127, 16, 41, 86
 };
 static const int32_t b_9[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -17152, -768, -27904, 7424, 3712, 28928, -54016, 6528, 1536, -39168, -6528, 12416, -24704, 2688, 6144, 14592,
+    -256, 3328, 2048, 4992, -2560, -1024, -5376, 16768, 12800, 3200, 5504, -4352, 21632, -5376, 36096, 58752
 };
 static const int32_t mult_9[32] = {
     1716655962, 1411759372, 1320812298, 1548111715, 2069821355, 1785554206, 1486651005, 2080458214, 1893494178, 1982884727, 2121128487, 2118284159, 1701884122, 2026183720, 1626241984, 1266388963,
@@ -541,8 +708,8 @@ static const int8_t w_12[1024] = {
     6, 5, -31, 19, -53, -19, -31, 60, 10, -39, 7, -7, 6, -5, 19, -22
 };
 static const int32_t b_12[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -113280, -52480, 3712, 28288, -38272, 43904, 60416, 15616, -40960, -4096, 1024, 42624, -17408, -78464, 34560, 8832,
+    -50432, 26880, 18688, 24064, -6272, 25728, -22528, -14336, 16896, 67072, -13952, 59264, 1920, -112896, -125568, -6016
 };
 static const int32_t mult_12[32] = {
     1814068536, 1855490692, 2108768809, 1601657321, 2068833747, 1253357096, 1747332285, 1460452762, 1711638910, 1258828926, 2127429270, 1136797447, 1237474473, 1321405337, 1225759960, 1515772517,
@@ -603,8 +770,8 @@ static const int8_t w_15[288] = {
     -16, 18, -127, -112, 108, 11, -45, 63, 75, 34, 55, 127, 91, 14, 76, 79
 };
 static const int32_t b_15[32] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    4608, -60928, 68096, -44544, 83328, 78336, -73856, 71168, 77568, 74240, 73344, -83328, 65152, -63616, 81280, 2944,
+    33536, -62592, 62592, 1920, 68352, 72320, 12160, -80256, -1024, 14336, -69120, 73728, 67200, -20224, -37888, 78592
 };
 static const int32_t mult_15[32] = {
     1638800747, 1073945670, 1396999815, 1245783422, 1906276816, 2039260830, 1171920501, 1927659563, 1219055329, 1935238078, 2119852944, 1577264724, 1494374738, 1263091803, 1651466242, 1235636544,
@@ -775,10 +942,10 @@ static const int8_t w_18[2048] = {
     70, 26, 31, 127, -70, -35, 15, 29, 62, 1, 8, 48, -50, -40, 55, -5
 };
 static const int32_t b_18[64] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -51072, 123904, -111872, -53120, 64896, 64384, -43648, 60416, -25088, 17536, -14720, 18432, 7424, -33408, -43392, 5120,
+    -5376, -384, 41216, 25728, 2176, -5376, 18560, -30080, 6400, -39040, 37376, 5504, -3712, -73600, 8704, -34432,
+    23040, 17664, 33664, 9344, 22784, -12032, -19456, -112384, -18176, 2816, -9344, -37888, -20352, 21504, -29184, 17152,
+    -16000, 27008, 20480, 7552, 83584, -103296, -1920, -60544, -96128, 72960, -33152, 10496, -30208, -92416, 87552, 58880
 };
 static const int32_t mult_18[64] = {
     1098298789, 1526448262, 1948908968, 1163360649, 1781037223, 1176499159, 1713970585, 1383031519, 2074471044, 1205934562, 1830352883, 1904673218, 1475437966, 2116936992, 1251825738, 1451392896,
@@ -873,10 +1040,10 @@ static const int8_t w_21[576] = {
     -7, -70, -122, -127, -81, -104, -95, 40, 127, 99, 65, 122, 73, -55, -23, -26
 };
 static const int32_t b_21[64] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    3840, 10624, -37120, 15104, 14848, -8832, 39424, -9600, 128, 30848, -5632, -28416, -4480, 16000, 36992, 20608,
+    -5376, 9600, 23552, 22528, 1280, -5120, -7808, 6144, -24448, 25728, -78592, 6400, 4992, 9088, -128, 25984,
+    12160, 14208, -50432, 6400, -1536, 13952, 60800, 31104, 8704, 7040, -2688, 66944, -1792, -92288, 1280, -18432,
+    10496, -10496, -55168, 1792, -50304, 15616, -1792, -8704, 16256, 9856, 46080, 54400, 14336, 15616, -75392, 54016
 };
 static const int32_t mult_21[64] = {
     1543027479, 1691609103, 1631881866, 1579032127, 1102333058, 1134389956, 1879701187, 1602444233, 1744611879, 1382712361, 1281198138, 1223531389, 1256069094, 1397136242, 1882307805, 1637429486,
@@ -1191,10 +1358,10 @@ static const int8_t w_24[4096] = {
     33, 37, -1, -19, 27, -11, 1, 28, 39, -49, -32, 27, -53, 12, -19, -81
 };
 static const int32_t b_24[64] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -126080, -54912, 26112, 119936, -3072, 32000, 70016, -56704, -35200, -39424, 34944, 27776, -18048, 18560, -17792, 42624,
+    87552, 39168, -34560, -9472, -107008, 7296, -26240, -40320, 8832, -53120, 30592, -37760, 47872, -74752, 39936, -56320,
+    -2176, -79744, 24704, 29312, 0, -12800, -18816, 21760, -49408, -84224, -52608, 60288, 75136, 44928, 8064, -62080,
+    51584, -77568, -57088, -9984, -11264, -34176, 20736, 43648, -59520, -26112, -113408, -17792, -101120, -81536, 62464, -23936
 };
 static const int32_t mult_24[64] = {
     1604455272, 1791255539, 1813365691, 1334402402, 1786227650, 1758303051, 1349091979, 1525922915, 1517188562, 1784107434, 1130307940, 1171682280, 1575878507, 1342249089, 1143280475, 1795658787,
@@ -1289,10 +1456,10 @@ static const int8_t w_27[576] = {
     -16, 45, -44, -83, -88, -127, -87, 64, 107, 95, 77, 127, 92, 38, 42, 25
 };
 static const int32_t b_27[64] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    2560, 72448, 91136, -40320, -10880, 82816, 74112, -93952, 17536, 58624, 64384, -117504, -97408, 80128, 77568, 4480,
+    82048, -66688, 75008, 72960, 62336, -108160, 101376, 87168, -89856, 86016, 75904, 86144, -84992, 8704, -85760, 43008,
+    49664, 73216, -86656, -68224, 86144, 50688, 81280, -74624, 80000, 77440, -99328, -91008, -56576, 45440, -83968, 73344,
+    -83712, 7040, 3328, 69504, 20352, 64384, 85888, 81536, -99328, 69504, 50560, -11264, -88704, 82304, -26752, 85376
 };
 static const int32_t mult_27[64] = {
     1272045558, 1787027980, 1882876326, 1757417633, 1748926629, 1763951532, 1271431066, 1425506045, 1909830573, 1476568343, 1146807726, 1099360054, 1734901937, 1342680045, 2124904303, 1237268536,
@@ -1863,14 +2030,14 @@ static const int8_t w_30[8192] = {
     5, -10, -45, -62, 31, -14, 32, 19, -4, -24, 0, -12, 6, 18, -40, 64
 };
 static const int32_t b_30[128] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -12544, -180096, -118400, -16128, -8320, 82816, -40064, -30336, -40320, 2176, 49408, 60544, -34560, -10368, 12416, 27520,
+    2304, 11392, -98816, 62592, -16384, 20480, -20864, 32512, -11520, -53760, -113024, -80512, -79872, -87552, -12416, -72320,
+    8064, -37632, -55680, -88320, -39040, -23680, 46976, -40576, -32256, -13696, 61440, -11264, 22528, -31360, 29056, -1280,
+    -51968, -78976, -4352, -6784, -71040, -8448, -55296, -146048, -64128, -91648, -21760, 44032, -18048, -55680, 22784, 2304,
+    -81024, -89856, -4864, -49792, -1152, -39168, -46080, 13056, -91520, 22144, -65920, -8832, -1152, -38912, -13824, -72192,
+    -126720, 11648, -34176, 64512, -28416, -63232, -29952, -3072, 17792, -73984, -79744, -118272, -38912, -10752, -76160, 29824,
+    -22784, -28544, -71552, -53120, -25344, 16256, -5504, -127104, -69120, 28800, -1920, -80512, 15104, -16000, -78464, -2560,
+    -25600, -41088, 9728, -28800, -12672, 42880, 25472, 81792, -9088, -11392, 58112, -16000, -94976, -81664, -43264, -52224
 };
 static const int32_t mult_30[128] = {
     1441203731, 1713002459, 2096707536, 2139021687, 1221962847, 2087236989, 1512870178, 1631987012, 1709863073, 2060137770, 1900794864, 1594730440, 1647090178, 1796011822, 1403951490, 1113614659,
@@ -2033,14 +2200,14 @@ static const int8_t w_33[1152] = {
     -85, -66, 49, 3, 117, 109, 127, 96, 51, 96, 91, 46, 113, -15, -112, -127
 };
 static const int32_t b_33[128] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    59392, 68224, 1664, 50432, 13056, -93312, -2304, -7168, 6016, 43776, 25984, -1152, -36736, 18176, -20992, 24704,
+    -37376, 19712, 8960, 83072, 78848, 23424, 36864, -14336, -128, 66432, 58752, -6784, -14720, -10368, 128, 30848,
+    51328, 18688, 38528, -7296, -3584, -120576, 42496, -105472, 20480, -10112, 68096, -19456, 18560, 50432, 57216, -10240,
+    73344, -52224, -10112, 75520, -82048, -12800, -17536, 4992, -6528, 23424, 26240, -384, -8064, -51456, 52992, 21376,
+    -11136, 4352, -101888, 58368, 98176, 49024, 55424, -1152, 67072, 19200, -2304, 25600, 27776, 46848, -16384, -5632,
+    -9088, 3840, -11136, 25472, -128, 49152, 8576, -77056, -18816, 6912, -76032, 55424, 25728, -58880, -4352, -6400,
+    20480, -9216, 31488, 64384, 25856, 2048, 57216, 45056, 3200, -9728, -51200, -14592, -10112, -9728, 30592, 41216,
+    896, 20480, -99200, 29056, 50688, 4736, 41088, -4736, 72576, -4992, -11008, -108928, -37376, -4992, 17024, 30592
 };
 static const int32_t mult_33[128] = {
     1332235297, 1635916046, 1163136943, 1664184804, 1113182211, 1073961336, 2043028587, 1217917314, 1101070617, 1617019557, 1245139282, 1342930122, 1692678472, 1393616926, 1503862906, 1118096810,
@@ -3155,14 +3322,14 @@ static const int8_t w_36[16384] = {
     -37, -76, -12, 55, 16, -10, 1, -20, -38, 38, -14, -27, 3, 3, 12, 17
 };
 static const int32_t b_36[128] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    -99200, -106112, 9728, -48896, 26496, -65792, 12800, -101248, -1024, 3200, -152832, -10240, -22144, -30720, 23424, -31232,
+    -61696, 59776, -99200, -129664, -115968, -6784, 34560, -88448, -52096, -17920, 15232, -48000, -57600, -35072, -48384, -52352,
+    -76800, 2944, -14976, 11392, -42496, 53632, 13824, 15872, 13824, 14080, 18688, -47872, -20736, -73600, -163712, -30208,
+    -70272, 1408, -48512, -1152, -8576, 71936, 80384, -90368, 103936, -18304, -118912, 9344, 27904, -72832, -896, 50048,
+    38912, -35584, -52608, -105088, -6272, -35456, 1024, 384, -8064, 89088, -17152, 22528, -3840, -84864, -154496, -102528,
+    11264, 1024, 57088, 69760, 46080, -60160, 34816, -39296, -38528, 25728, -42368, -42240, -33792, -39680, 109440, 82048,
+    95744, 43392, 49792, -155776, 20864, -162944, 3840, 29312, -40704, 87808, -44032, 39936, -7040, 27264, -35584, -7168,
+    -110208, 67712, -21888, 30336, -64000, 30464, 27776, 11008, -2688, -2944, -115200, 52224, -73216, -93696, 82688, 35200
 };
 static const int32_t mult_36[128] = {
     1278347872, 1741206175, 1366862616, 1414166429, 1417463931, 1399392337, 1973819346, 1139402465, 1455557466, 1861719586, 1539185992, 1831119128, 1865364443, 1683229963, 1666552985, 1390833750,
@@ -3333,7 +3500,7 @@ static const int8_t w_41[1280] = {
     75, 64, 48, -22, 59, -18, -67, -21, -7, -12, -23, -14, -35, 97, -14, 0
 };
 static const int32_t b_41[10] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    5120, -39168, 33792, 59520, -3072, 12032, -20736, -9344, -47872, -6272
 };
 static const int32_t mult_41[10] = {
     1374655571, 1406625804, 2000248218, 1420594259, 1681268036, 1680405392, 1294729438, 1924504621, 1397826342, 1373044770
@@ -3375,7 +3542,7 @@ static void op_2_affine(void)
 static void op_3_conv2d(void)
 {
     /* conv2d_1 = conv2d(relu, modules.3.weight_bn, conv2d_1_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 32, 32, 16, w_3, 16, 3, 3, b_3, mg_arena + 16384, 2, 2, 1, 1, 16, -128, -18, mult_3, shift_3, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 32, 32, 16, w_3, 3, 3, b_3, mg_arena + 16384, 2, 2, 1, 1, -128, -18, mult_3, shift_3, -128, 127);
 }
 
 static void op_4_affine(void)
@@ -3393,7 +3560,7 @@ static void op_5_affine(void)
 static void op_6_conv2d(void)
 {
     /* conv2d_2 = conv2d(relu_1, modules.6.weight_bn, conv2d_2_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 8192, 1, 16, 16, 16, w_6, 32, 1, 1, b_6, mg_arena + 0, 1, 1, 0, 0, 1, -128, 5, mult_6, shift_6, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 8192, 1, 16, 16, 16, w_6, 32, b_6, mg_arena + 0, 1, 1, 5, mult_6, shift_6, -128, 127);
 }
 
 static void op_7_affine(void)
@@ -3411,7 +3578,7 @@ static void op_8_affine(void)
 static void op_9_conv2d(void)
 {
     /* conv2d_3 = conv2d(relu_2, modules.9.weight_bn, conv2d_3_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 16, 16, 32, w_9, 32, 3, 3, b_9, mg_arena + 8192, 1, 1, 1, 1, 32, -128, -8, mult_9, shift_9, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 16, 16, 32, w_9, 3, 3, b_9, mg_arena + 8192, 1, 1, 1, 1, -128, -8, mult_9, shift_9, -128, 127);
 }
 
 static void op_10_affine(void)
@@ -3429,7 +3596,7 @@ static void op_11_affine(void)
 static void op_12_conv2d(void)
 {
     /* conv2d_4 = conv2d(relu_3, modules.12.weight_bn, conv2d_4_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 8192, 1, 16, 16, 32, w_12, 32, 1, 1, b_12, mg_arena + 0, 1, 1, 0, 0, 1, -128, 5, mult_12, shift_12, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 8192, 1, 16, 16, 32, w_12, 32, b_12, mg_arena + 0, 1, 1, 5, mult_12, shift_12, -128, 127);
 }
 
 static void op_13_affine(void)
@@ -3447,7 +3614,7 @@ static void op_14_affine(void)
 static void op_15_conv2d(void)
 {
     /* conv2d_5 = conv2d(relu_4, modules.15.weight_bn, conv2d_5_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 16, 16, 32, w_15, 32, 3, 3, b_15, mg_arena + 8192, 2, 2, 1, 1, 32, -128, 15, mult_15, shift_15, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 16, 16, 32, w_15, 3, 3, b_15, mg_arena + 8192, 2, 2, 1, 1, -128, 15, mult_15, shift_15, -128, 127);
 }
 
 static void op_16_affine(void)
@@ -3465,7 +3632,7 @@ static void op_17_affine(void)
 static void op_18_conv2d(void)
 {
     /* conv2d_6 = conv2d(relu_5, modules.18.weight_bn, conv2d_6_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 4096, 1, 8, 8, 32, w_18, 64, 1, 1, b_18, mg_arena + 0, 1, 1, 0, 0, 1, -128, 4, mult_18, shift_18, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 4096, 1, 8, 8, 32, w_18, 64, b_18, mg_arena + 0, 1, 1, 4, mult_18, shift_18, -128, 127);
 }
 
 static void op_19_affine(void)
@@ -3483,7 +3650,7 @@ static void op_20_affine(void)
 static void op_21_conv2d(void)
 {
     /* conv2d_7 = conv2d(relu_6, modules.21.weight_bn, conv2d_7_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 8, 8, 64, w_21, 64, 3, 3, b_21, mg_arena + 4096, 1, 1, 1, 1, 64, -128, 14, mult_21, shift_21, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 8, 8, 64, w_21, 3, 3, b_21, mg_arena + 4096, 1, 1, 1, 1, -128, 14, mult_21, shift_21, -128, 127);
 }
 
 static void op_22_affine(void)
@@ -3501,7 +3668,7 @@ static void op_23_affine(void)
 static void op_24_conv2d(void)
 {
     /* conv2d_8 = conv2d(relu_7, modules.24.weight_bn, conv2d_8_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 4096, 1, 8, 8, 64, w_24, 64, 1, 1, b_24, mg_arena + 0, 1, 1, 0, 0, 1, -128, -6, mult_24, shift_24, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 4096, 1, 8, 8, 64, w_24, 64, b_24, mg_arena + 0, 1, 1, -6, mult_24, shift_24, -128, 127);
 }
 
 static void op_25_affine(void)
@@ -3519,7 +3686,7 @@ static void op_26_affine(void)
 static void op_27_conv2d(void)
 {
     /* conv2d_9 = conv2d(relu_8, modules.27.weight_bn, conv2d_9_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 8, 8, 64, w_27, 64, 3, 3, b_27, mg_arena + 4096, 2, 2, 1, 1, 64, -128, -2, mult_27, shift_27, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 8, 8, 64, w_27, 3, 3, b_27, mg_arena + 4096, 2, 2, 1, 1, -128, -2, mult_27, shift_27, -128, 127);
 }
 
 static void op_28_affine(void)
@@ -3537,7 +3704,7 @@ static void op_29_affine(void)
 static void op_30_conv2d(void)
 {
     /* conv2d_10 = conv2d(relu_9, modules.30.weight_bn, conv2d_10_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 2048, 1, 4, 4, 64, w_30, 128, 1, 1, b_30, mg_arena + 0, 1, 1, 0, 0, 1, -128, -12, mult_30, shift_30, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 2048, 1, 4, 4, 64, w_30, 128, b_30, mg_arena + 0, 1, 1, -12, mult_30, shift_30, -128, 127);
 }
 
 static void op_31_affine(void)
@@ -3555,7 +3722,7 @@ static void op_32_affine(void)
 static void op_33_conv2d(void)
 {
     /* conv2d_11 = conv2d(relu_10, modules.33.weight_bn, conv2d_11_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 0, 1, 4, 4, 128, w_33, 128, 3, 3, b_33, mg_arena + 2048, 1, 1, 1, 1, 128, -128, 24, mult_33, shift_33, -128, 127);
+    mg_dwconv2d_nhwc_s8(mg_arena + 0, 1, 4, 4, 128, w_33, 3, 3, b_33, mg_arena + 2048, 1, 1, 1, 1, -128, 24, mult_33, shift_33, -128, 127);
 }
 
 static void op_34_affine(void)
@@ -3573,7 +3740,7 @@ static void op_35_affine(void)
 static void op_36_conv2d(void)
 {
     /* conv2d_12 = conv2d(relu_11, modules.36.weight_bn, conv2d_12_bias) */
-    mg_conv2d_nhwc_s8(mg_arena + 2048, 1, 4, 4, 128, w_36, 128, 1, 1, b_36, mg_arena + 0, 1, 1, 0, 0, 1, -128, -4, mult_36, shift_36, -128, 127);
+    mg_conv1x1_nhwc_s8(mg_arena + 2048, 1, 4, 4, 128, w_36, 128, b_36, mg_arena + 0, 1, 1, -4, mult_36, shift_36, -128, 127);
 }
 
 static void op_37_affine(void)
@@ -3597,7 +3764,7 @@ static void op_39_avgpool2d(void)
 static void op_41_matmul(void)
 {
     /* matmul = matmul(flatten, modules.41.weight.T, matmul_bias) */
-    mg_fc_s8(mg_arena + 2048, 1, 128, w_41, 10, b_41, mg_arena + 0, -128, -47, mult_41, shift_41, -128, 127);
+    mg_fc_s8(mg_arena + 2048, 1, 128, w_41, 10, b_41, mg_arena + 0, -47, mult_41, shift_41, -128, 127);
 }
 
 static void op_42_affine(int8_t *output)

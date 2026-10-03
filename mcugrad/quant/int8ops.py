@@ -7,6 +7,9 @@ helpers and may use float.
 
 ``load_c()`` returns an object exposing the same function names backed by the C library
 (built via the Makefile next to the C sources) so tests can compare the two byte for byte.
+conv/fc here are the unfolded reference (``bias + sum (x - x_zp) * w``); the C kernels take the
+zero-point-folded bias (``fold_bias``) and ``load_c()`` folds it, and picks the same C conv
+kernel codegen would (``conv_kernel``), before calling them.
 """
 from __future__ import annotations
 
@@ -50,8 +53,18 @@ def rdbpot(x: int, exponent: int) -> int:
     return (x >> exponent) + (1 if rem > thr else 0)
 
 
+def check_shift(shift: int) -> None:
+    """mg_requant's precondition, -31 <= shift <= 31: a C shift of >= 32 bits on int32 is UB.
+    quantize_multiplier (TFLite, no clamp) can return shift > 31, i.e. a real multiplier
+    >= 2^31, which is not a meaningful requant scale, so it is rejected rather than emitted."""
+    if not -31 <= shift <= 31:
+        raise ValueError(f"requant shift {shift} outside [-31, 31] (real multiplier >= 2^31 "
+                         f"or < 2^-32); mg_requant cannot represent it")
+
+
 def requant(acc: int, mult: int, shift: int) -> int:
     """TFLite MultiplyByQuantizedMultiplier."""
+    check_shift(shift)
     ls = shift if shift > 0 else 0
     rs = 0 if shift > 0 else -shift
     return rdbpot(srdhm(_wrap32(acc << ls), mult), rs)
@@ -80,6 +93,34 @@ def quantize_multiplier(real: float) -> tuple[int, int]:
     # No shift > 30 clamp: TFLite applies one only under TFLITE_SINGLE_ROUNDING; this is the
     # double-rounding MultiplyByQuantizedMultiplier path (mg_int8.c), which has none.
     return q_fixed, shift
+
+
+def fold_bias(w, bias, x_zp: int, M: int) -> array:
+    """Codegen-time zero-point fold for the C conv/fc kernels (mg_int8.h):
+    fbias[m] = bias[m] - x_zp * sum_k w[m][k], w row-major [M, K].
+
+    sum_k (x - x_zp) * w + bias == sum_k x * w + fbias exactly; the C kernels add
+    x_zp * w back only for padded taps. Every partial sum the kernels form is bounded by
+    |fbias| + K * 128 * 128, so a layer where that could leave int32 is rejected here rather
+    than emitted.
+    """
+    K = len(w) // M
+    out = array("i", bytes(4 * M))
+    for m in range(M):
+        fb = bias[m] - x_zp * sum(w[m * K:(m + 1) * K])
+        if abs(fb) + K * 128 * 128 > INT32_MAX:
+            raise ValueError(f"fold_bias: channel {m} could overflow int32 (fbias={fb}, K={K})")
+        out[m] = fb
+    return out
+
+
+def conv_kernel(KH: int, KW: int, PH: int, PW: int, groups: int, C: int, O: int) -> str:
+    """Which C conv kernel runs a conv of this shape (codegen and load_c use the same rule)."""
+    if groups == 1 and KH == KW == 1 and PH == PW == 0:
+        return "mg_conv1x1_nhwc_s8"
+    if groups == C == O:
+        return "mg_dwconv2d_nhwc_s8"
+    return "mg_conv2d_nhwc_s8"
 
 
 def softmax_exp_lut(x_scale: float, bits: int = 16) -> array:
@@ -234,16 +275,29 @@ class _CKernels:
         return self._lib.mg_requant_s32(acc, mult, shift)
 
     def conv2d_nhwc_s8(self, x, N, H, W, C, w, O, KH, KW, bias, SH, SW, PH, PW, groups,
-                       x_zp, y_zp, out_mult, out_shift, act_min, act_max):
+                       x_zp, y_zp, out_mult, out_shift, act_min, act_max, kernel=None):
+        """Same arguments as the Python conv2d_nhwc_s8 (unfolded bias); folds the bias and runs
+        the C kernel codegen would pick (conv_kernel), or `kernel` to force one."""
         y = array("b", bytes(N * _out_dim(H, KH, SH, PH) * _out_dim(W, KW, SW, PW) * O))
-        self._lib.mg_conv2d_nhwc_s8(_p8(x), N, H, W, C, _p8(w), O, KH, KW, _p32(bias), _p8(y),
-                                    SH, SW, PH, PW, groups, x_zp, y_zp, _p32(out_mult), _p32(out_shift),
-                                    act_min, act_max)
+        fb = _p32(fold_bias(w, bias, x_zp, O))
+        x, w, y8, mq = _p8(x), _p8(w), _p8(y), (_p32(out_mult), _p32(out_shift), act_min, act_max)
+        kernel = kernel or conv_kernel(KH, KW, PH, PW, groups, C, O)
+        if kernel == "mg_conv1x1_nhwc_s8":
+            if KH != 1 or KW != 1 or PH or PW or groups != 1:
+                raise ValueError("mg_conv1x1_nhwc_s8: needs 1x1, no pad, groups 1")
+            self._lib.mg_conv1x1_nhwc_s8(x, N, H, W, C, w, O, fb, y8, SH, SW, y_zp, *mq)
+        elif kernel == "mg_dwconv2d_nhwc_s8":
+            if not groups == C == O:
+                raise ValueError("mg_dwconv2d_nhwc_s8: needs groups == C == O")
+            self._lib.mg_dwconv2d_nhwc_s8(x, N, H, W, C, w, KH, KW, fb, y8, SH, SW, PH, PW, x_zp, y_zp, *mq)
+        else:
+            self._lib.mg_conv2d_nhwc_s8(x, N, H, W, C, w, O, KH, KW, fb, y8, SH, SW, PH, PW, groups,
+                                        x_zp, y_zp, *mq)
         return y
 
     def fc_s8(self, x, N, K, w, M, bias, x_zp, y_zp, out_mult, out_shift, act_min, act_max):
         y = array("b", bytes(N * M))
-        self._lib.mg_fc_s8(_p8(x), N, K, _p8(w), M, _p32(bias), _p8(y), x_zp, y_zp,
+        self._lib.mg_fc_s8(_p8(x), N, K, _p8(w), M, _p32(fold_bias(w, bias, x_zp, M)), _p8(y), y_zp,
                            _p32(out_mult), _p32(out_shift), act_min, act_max)
         return y
 

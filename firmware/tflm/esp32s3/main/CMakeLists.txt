@@ -13,3 +13,9 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
   BENCH_BOARD="esp32s3"
   TFLM_MODEL_H="${MCUGRAD_TFLM_MODEL}_model.h")
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra)
+# Extra compile definitions, empty by default. bench/run_emulated.py passes
+#   -DMCUGRAD_EXTRA_DEFS="BENCH_RUNS=1;BENCH_DUMP_ARGMAX;..."   (its ESP_DEFS)
+# for the QEMU runs (results/notes/emulation.md); a plain `idf.py build` is unchanged.
+if(MCUGRAD_EXTRA_DEFS)
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE ${MCUGRAD_EXTRA_DEFS})
+endif()

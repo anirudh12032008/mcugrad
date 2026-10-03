@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass, field
 
 
@@ -45,7 +46,11 @@ def intervals_from_uses(
 
 
 def check_plan(buffers: list[Buffer], plan: Plan) -> None:
-    """Raise ValueError if the plan is invalid; return None if it is sound."""
+    """Raise ValueError if the plan is invalid; return None if it is sound.
+
+    Two buffers conflict when their lifetimes overlap (closed op-index intervals) and their
+    byte ranges [off, off + size) intersect (xo < yo + y.size and yo < xo + x.size).
+    """
     a = plan.alignment
     for b in buffers:
         if b.name not in plan.offsets:
@@ -55,14 +60,18 @@ def check_plan(buffers: list[Buffer], plan: Plan) -> None:
             raise ValueError(f"{b.name}: offset {off} not {a}-aligned")
         if off + b.size > plan.peak:
             raise ValueError(f"{b.name}: [{off}, {off + b.size}) exceeds peak {plan.peak}")
-    # ponytail: O(n^2) pair scan, fine for a few hundred buffers
-    for i, x in enumerate(buffers):
-        for y in buffers[i + 1 :]:
-            if not lifetimes_overlap(x, y):
-                continue
+    # Sweep in first-use order; each buffer is checked only against buffers still live,
+    # so the cost is O(n log n + n * max_live) instead of all pairs.
+    live: list[tuple[int, int]] = []  # heap of (last_use, index)
+    for i in sorted(range(len(buffers)), key=lambda i: buffers[i].first_use):
+        while live and live[0][0] < buffers[i].first_use:
+            heapq.heappop(live)
+        for _, j in live:
+            x, y = buffers[min(i, j)], buffers[max(i, j)]
             xo, yo = plan.offsets[x.name], plan.offsets[y.name]
             if xo < yo + y.size and yo < xo + x.size:
                 raise ValueError(
                     f"overlap: {x.name} [{xo}, {xo + x.size}) live [{x.first_use}, {x.last_use}] "
                     f"vs {y.name} [{yo}, {yo + y.size}) live [{y.first_use}, {y.last_use}]"
                 )
+        heapq.heappush(live, (buffers[i].last_use, i))

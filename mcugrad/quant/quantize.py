@@ -6,7 +6,7 @@ import math
 import struct
 from array import array
 
-from mcugrad.ir.nodes import Graph, prod
+from mcugrad.ir.nodes import Graph, Node, prod
 
 from .int8ops import INT32_MAX, INT32_MIN, quantize_multiplier, softmax_exp_lut
 
@@ -66,9 +66,33 @@ def dequant_weight(q, shape, axis: int, scales) -> array:
     return array("f", [v * scales[(i // inner) % n] for i, v in enumerate(q)])
 
 
+def _split_padded_avgpool(g: Graph) -> None:
+    """avgpool{pad>0} -> pad(0.0) + avgpool{pad=0}, in place.
+
+    fp32 avgpool counts padded zeros (count_include_pad); the int8 kernel divides by the
+    in-bounds count (TFLite). An explicit zero pad (0.0 -> the zp, exact) makes int8 compute the
+    fp32 function while the int8 avgpool kernel keeps TFLite parity.
+    """
+    for n in list(g.nodes):
+        ph, pw = n.attrs.get("pad", (0, 0)) if n.op == "avgpool2d" else (0, 0)
+        if not (ph or pw):
+            continue
+        x, v = n.inputs[0], g.values[n.inputs[0]]
+        hw = (1, 2) if n.attrs.get("layout", "NCHW") == "NHWC" else (2, 3)
+        pads = [0] * 4
+        pads[hw[0]], pads[hw[1]] = ph, pw
+        shape = tuple(s + 2 * p for s, p in zip(v.shape, pads))
+        xp = g.fresh(x + "_pad")
+        g.add_value(xp, shape, v.dtype, v.layout)
+        g.add_node(Node("pad", [x], [xp], {"before": tuple(pads), "after": tuple(pads), "value": 0.0}), before=n)
+        n.inputs[0] = xp
+        n.attrs["pad"] = (0, 0)
+
+
 def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: bool = True) -> Graph:
     """Deep-copy `graph` (optimized, NHWC, fused) into an int8 graph. `ranges` from collect_ranges."""
     g = copy.deepcopy(graph)
+    _split_padded_avgpool(g)
     g.topo_sort()
     q: dict[str, tuple[float, int]] = {}  # activation name -> (scale, zp)
 
@@ -179,8 +203,8 @@ def quantize(graph: Graph, ranges: dict[str, tuple[float, float]], per_channel: 
         elif n.op in PASSTHROUGH:
             s, zp = get_act(x)
             set_act(y, s, zp)
-            if n.op == "pad":
-                a["value"] = zp
+            if n.op == "pad":  # the fp32 pad value on the input's grid (0.0 -> zp)
+                a["value"] = _clamp(_round(a.get("value", 0.0) / s) + zp, -128, 127)
         else:
             raise NotImplementedError(f"int8 quantization of op {n.op!r}")
     return g

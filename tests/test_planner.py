@@ -1,4 +1,5 @@
 import random
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from mcugrad.planner import (
     STRATEGIES,
     Buffer,
+    Plan,
     check_plan,
     compare,
     intervals_from_uses,
@@ -150,3 +152,65 @@ def test_strategies_can_differ():
     res = compare(residual_buffers())
     assert res["greedy"] == res["best_fit"] == 1520
     assert res["hill_climb"] == res["lower_bound"] == 1184
+
+
+def pairwise_violations(bufs: list[Buffer], p: Plan) -> set[tuple[str, str]]:
+    """Brute-force oracle: every (earlier, later) pair live at a common op index whose
+    byte ranges [off, off + size) intersect."""
+    out = set()
+    for i, x in enumerate(bufs):
+        for y in bufs[i + 1 :]:
+            xo, yo = p.offsets[x.name], p.offsets[y.name]
+            if (
+                x.first_use <= y.last_use
+                and y.first_use <= x.last_use
+                and xo < yo + y.size
+                and yo < xo + x.size
+            ):
+                out.add((x.name, y.name))
+    return out
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_check_plan_matches_pairwise_oracle(seed):
+    rng = random.Random(seed)
+    n = rng.randint(1, 30)
+    bufs = []
+    for i in range(n):
+        first = rng.randint(0, 10)  # tight op range: shared lifetime endpoints are common
+        size = rng.choice([0, 1, 16, 32, 48, rng.randint(1, 100)])
+        bufs.append(Buffer(f"b{i}", size, first, first + rng.randint(0, 4)))
+    kind = seed % 3
+    if kind == 0:  # a real plan (valid), sometimes broken by moving one buffer onto another
+        p = plan(bufs, rng.choice(sorted(STRATEGIES)), ALIGN)
+        if rng.random() < 0.5 and n > 1:
+            a, b = rng.sample(bufs, 2)
+            p.offsets[a.name] = p.offsets[b.name]
+    else:  # random aligned offsets in a small arena: many edge-touching byte ranges
+        slots = rng.randint(1, max(1, n // kind))
+        p = Plan(offsets={b.name: ALIGN * rng.randrange(slots) for b in bufs}, alignment=ALIGN)
+    p.peak = align_up(max(p.offsets[b.name] + b.size for b in bufs), ALIGN)
+
+    want = pairwise_violations(bufs, p)
+    if not want:
+        check_plan(bufs, p)
+        return
+    with pytest.raises(ValueError, match="overlap") as e:
+        check_plan(bufs, p)
+    assert tuple(re.findall(r"(b\d+) \[", str(e.value))) in want
+
+
+def test_check_plan_endpoint_semantics():
+    # lifetimes are closed: [0, 2] and [2, 4] share op 2
+    shared = [Buffer("a", 16, 0, 2), Buffer("b", 16, 2, 4)]
+    with pytest.raises(ValueError, match="overlap: a .* vs b"):
+        check_plan(shared, Plan(offsets={"a": 0, "b": 0}, peak=16))
+    check_plan([Buffer("a", 16, 0, 1), Buffer("b", 16, 2, 4)], Plan({"a": 0, "b": 0}, 16))
+    # byte ranges are half-open: [0, 16) and [16, 32) touch but do not overlap
+    check_plan(shared, Plan(offsets={"a": 0, "b": 16}, peak=32))
+    # a zero-size buffer conflicts only when strictly inside another's range
+    z = [Buffer("a", 32, 0, 4), Buffer("z", 0, 1, 1)]
+    check_plan(z, Plan(offsets={"a": 0, "z": 0}, peak=32))
+    check_plan(z, Plan(offsets={"a": 0, "z": 32}, peak=32))
+    with pytest.raises(ValueError, match="overlap"):
+        check_plan(z, Plan(offsets={"a": 0, "z": 16}, peak=32))

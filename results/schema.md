@@ -143,3 +143,32 @@ TFLM-identical), both run through the bit-exact simulator (C kernels).
 | acc_f64, acc_f32 | accuracy of each variant |
 | act_n, acts_total, acts_diff | on the first act_n images: every int8 activation (all node outputs) and how many differ |
 | first_div_elems | summed over those images: differing elements at the first node where the runs diverge |
+
+## fuzz_codegen.csv
+One row per fuzz seed, written by `bench/fuzz_codegen.py` (`make fuzz`), which rewrites the whole
+file. Each seed is a random small CNN (random weights and data: tests the compiler, never
+accuracy) taken through trace -> passes -> calibrate -> quantize -> emit -> `cc -Werror`; method in
+`results/notes/fuzz_codegen.md`.
+
+| column | type | meaning |
+|---|---|---|
+| seed | int | generator seed (`fuzz_codegen.generate(seed)` rebuilds the model exactly) |
+| layout | `NCHW` / `NHWC` | layout the model was authored in |
+| batch | int | N of the graph input |
+| fuse | 0 / 1 | whether `ir.passes.fuse` ran |
+| per_channel | 0 / 1 | weight quantization granularity |
+| input_shape | str | e.g. `1x3x8x8`, in the authored layout |
+| n_nodes | int | nodes in the int8 graph |
+| op_mix | str | `op:count;...` over the int8 graph |
+| features | str | `feature:count;...`: generator choices (kernel sizes, stride, padding, groups, BN, residual, pad value, ...) and the C conv kernel each conv selects (`kernel:mg_...`) |
+| stage | str | `ok`, `mismatch`, or the stage that raised (`trace`, `optimize`, `calibrate`, `ir_semantics`, `quantize`, `emit`, `compile`, `run`) |
+| error | str | exception text when `stage` is neither `ok` nor `mismatch` |
+| compile_ok | 0 / 1 | model.c built with `-std=c99 -Wall -Wextra -pedantic -Werror` |
+| n_inputs | int | int8 inputs run (uniform random bytes + the quantized calibration inputs) |
+| n_mismatched_inputs | int | inputs whose C output differs from `quant.sim.run_int8` in any byte (must be 0) |
+| n_mismatched_logits | int | output bytes that differ, summed over inputs (must be 0) |
+| n_logits | int | output bytes compared, summed over inputs |
+| ir_vs_eager_rel_err | float | max |optimized fp32 IR - eager model| / max |eager| on one calibration input (fails the case above 1e-3) |
+| fp32_max_err_lsb | float | report-only: max |dequant(C) - fp32 IR| over the calibration inputs, in output LSBs |
+| fp32_argmax_agree | `a/b` | report-only: rows whose argmax agrees between the C and the fp32 IR (2-D outputs) |
+| wall_s | float | seconds for the whole case on this host |

@@ -160,13 +160,16 @@ plugin support (`-plugin help`: "plugin interface not enabled"), so the counter 
 derived from the virtual clock. With `-icount shift=0` the virtual clock advances 1 ns per
 executed guest instruction. `-DBENCH_EMU_CALIBRATE` (in `main.c`, before the benchmark) reads
 CCOUNT around loops of exactly 2n instructions (`addi` + `bnez`) with interrupts masked on
-core 0. Result over the six runs (count of runs per line):
+core 0. Result over the six committed Xtensa logs (the four mcugrad re-runs after the int8 kernel
+optimisation and the two TFLM runs; count of runs per line):
 
 ```
-3x EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80000
-3x EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80001
-5x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160043
-1x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160051
+4x EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80000
+2x EMU_CALIB_CCOUNT n=1000000 insns=2000000 ccount=80001
+2x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160043
+1x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160044
+1x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160050
+2x EMU_CALIB_CCOUNT n=2000000 insns=4000000 ccount=160051
 6x EMU_CALIB_CCOUNT n=4000000 insns=8000000 ccount=320043
 ```
 
@@ -203,18 +206,29 @@ mnist_cnn_nofuse 981/1000, cifar_mobilenet 333/400, cifar_mobilenet_nofuse 332/4
 
 | ISA | runtime | model | correct/N | logits identical / N | instr median | instr min..max | TFLM / mcugrad | stack B |
 |---|---|---|---|---|---|---|---|---|
-| ARMv6-M (M0 model) | mcugrad | mnist_cnn | 982/1000 | 1000/1000 | 3,948,157 | 3,947,687..3,948,567 | | 560 |
-| ARMv6-M (M0 model) | tflm-ref | mnist_cnn | 982/1000 | 1000/1000 | 9,951,694 | 9,947,738..9,954,591 | **2.52x** | 1128 |
-| ARMv6-M (M0 model) | mcugrad | cifar_mobilenet | 333/400 | 400/400 | 22,649,513 | 22,646,384..22,654,510 | | 560 |
-| ARMv6-M (M0 model) | tflm-ref | cifar_mobilenet | 333/400 | 400/400 | 49,151,339 | 49,123,130..49,189,447 | **2.17x** | 1128 |
-| ARMv6-M (M0 model) | mcugrad | mnist_cnn_nofuse | 981/1000 | 1000/1000 | 6,242,806 | 6,242,089..6,243,368 | | 560 |
-| ARMv6-M (M0 model) | mcugrad | cifar_mobilenet_nofuse | 332/400 | 400/400 | 38,695,018 | 38,688,628..38,703,515 | | 608 |
-| Xtensa LX7 (esp32s3) | mcugrad | mnist_cnn | 982/1000 | 1000/1000 | 5,751,400 | 5,749,325..5,753,575 | | 1528 |
-| Xtensa LX7 (esp32s3) | tflm-ref | mnist_cnn | 982/1000 | 1000/1000 | 24,290,625 | 24,289,225..24,292,150 | **4.22x** | 2128 |
-| Xtensa LX7 (esp32s3) | mcugrad | cifar_mobilenet | 333/400 | 400/400 | 33,324,800 | 33,309,975..33,337,125 | | 1528 |
-| Xtensa LX7 (esp32s3) | tflm-ref | cifar_mobilenet | 333/400 | 400/400 | 142,616,525 | 142,610,100..142,622,125 | **4.28x** | 2128 |
-| Xtensa LX7 (esp32s3) | mcugrad | mnist_cnn_nofuse | 981/1000 | 1000/1000 | 7,180,775 | 7,179,025..7,182,425 | | 1528 |
-| Xtensa LX7 (esp32s3) | mcugrad | cifar_mobilenet_nofuse | 332/400 | 400/400 | 43,401,850 | 43,391,950..43,410,400 | | 1528 |
+| ARMv6-M (M0 model) | mcugrad | mnist_cnn | 982/1000 | 1000/1000 | 3,917,679 | 3,917,053..3,918,055 | | 560 |
+| ARMv6-M (M0 model) | tflm-ref | mnist_cnn | 982/1000 | 1000/1000 | 9,951,694 | 9,947,738..9,954,591 | **2.54x** | 1128 |
+| ARMv6-M (M0 model) | mcugrad | cifar_mobilenet | 333/400 | 400/400 | 18,213,356 | 18,208,775..18,221,853 | | 808 |
+| ARMv6-M (M0 model) | tflm-ref | cifar_mobilenet | 333/400 | 400/400 | 49,151,339 | 49,123,130..49,189,447 | **2.70x** | 1128 |
+| ARMv6-M (M0 model) | mcugrad | mnist_cnn_nofuse | 981/1000 | 1000/1000 | 6,214,705 | 6,213,849..6,215,476 | | 560 |
+| ARMv6-M (M0 model) | mcugrad | cifar_mobilenet_nofuse | 332/400 | 400/400 | 34,154,677 | 34,148,683..34,160,595 | | 1072 |
+| Xtensa LX7 (esp32s3) | mcugrad | mnist_cnn | 982/1000 | 1000/1000 | 3,223,100 | 3,221,500..3,224,725 | | 1656 |
+| Xtensa LX7 (esp32s3) | tflm-ref | mnist_cnn | 982/1000 | 1000/1000 | 24,290,625 | 24,289,225..24,292,150 | **7.54x** | 2128 |
+| Xtensa LX7 (esp32s3) | mcugrad | cifar_mobilenet | 333/400 | 400/400 | 18,889,200 | 18,877,825..18,898,075 | | 1528 |
+| Xtensa LX7 (esp32s3) | tflm-ref | cifar_mobilenet | 333/400 | 400/400 | 142,616,525 | 142,610,100..142,622,125 | **7.55x** | 2128 |
+| Xtensa LX7 (esp32s3) | mcugrad | mnist_cnn_nofuse | 981/1000 | 1000/1000 | 4,646,100 | 4,644,725..4,647,100 | | 1528 |
+| Xtensa LX7 (esp32s3) | mcugrad | cifar_mobilenet_nofuse | 332/400 | 400/400 | 28,941,150 | 28,929,200..28,949,175 | | 1528 |
+
+**The mcugrad rows are re-runs after the int8 kernel optimisation** (`5d1d995`,
+`results/MILESTONE_6.md` "Kernel optimisation"; only `model.c` changed). The TFLM rows and logs
+were not re-run and are unchanged (an ARMv6-M re-run of both TFLM models into a scratch directory
+reproduced 9,951,694 / 49,151,339 exactly). Before the kernel optimisation the mcugrad medians
+were: ARMv6-M 3,948,157 (mnist_cnn), 22,649,513 (cifar_mobilenet), 6,242,806 (mnist_cnn_nofuse),
+38,695,018 (cifar_mobilenet_nofuse); Xtensa 5,751,400 / 33,324,800 / 7,180,775 / 43,401,850;
+TFLM-ref/mcugrad was 2.52x / 2.17x (ARMv6-M) and 4.22x / 4.28x (Xtensa). Logits were identical
+to the host build before and after. The stack high-water mark grew on three rows (ARMv6-M
+cifar_mobilenet 560 -> 808 B, cifar_mobilenet_nofuse 608 -> 1072 B; Xtensa mnist_cnn
+1528 -> 1656 B).
 
 ARM counts are exact retired instructions. Xtensa counts are 25 x CCOUNT (both cores, ISRs
 included, +/-25; see above). Stack: ARM is the painted high-water mark of the whole program;
@@ -225,21 +239,28 @@ Derived ratios (medians):
 
 | | ARMv6-M | Xtensa LX7 |
 |---|---|---|
-| TFLM-ref / mcugrad, mnist_cnn | 2.52 | 4.22 |
-| TFLM-ref / mcugrad, cifar_mobilenet | 2.17 | 4.28 |
-| mcugrad nofuse / fused, mnist_cnn | 1.58 | 1.25 |
-| mcugrad nofuse / fused, cifar_mobilenet | 1.71 | 1.30 |
+| TFLM-ref / mcugrad, mnist_cnn | 2.54 | 7.54 |
+| TFLM-ref / mcugrad, cifar_mobilenet | 2.70 | 7.55 |
+| mcugrad nofuse / fused, mnist_cnn | 1.59 | 1.44 |
+| mcugrad nofuse / fused, cifar_mobilenet | 1.88 | 1.53 |
+| mcugrad before / after the kernel optimisation, mnist_cnn | 1.008 | 1.784 |
+| mcugrad before / after the kernel optimisation, cifar_mobilenet | 1.244 | 1.764 |
 
-Two observations are recorded but not diagnosed here:
+Three observations are recorded but not diagnosed here:
 
-* The TFLM/mcugrad instruction ratio is almost twice as large on Xtensa as on ARMv6-M.
-* mcugrad executes more instructions on LX7 than on ARMv6-M (1.46x fused, about 1.13x
-  nofuse). The builds differ in ISA and also in flags: the ESP-IDF app is `-O2`
-  (`CONFIG_COMPILER_OPTIMIZATION_PERF`), the ARM build `-O3` like the RP2040 firmware. That
-  difference alone is enough to make cross-ISA instruction counts incomparable, so compare
-  only within an ISA.
+* The TFLM/mcugrad instruction ratio is about three times as large on Xtensa as on ARMv6-M
+  (it was about twice as large before the kernel optimisation).
+* The kernel optimisation cut Xtensa counts by 43-44% (fused) but ARMv6-M counts by only 0.8%
+  (mnist_cnn) and 19.6% (cifar_mobilenet).
+* mcugrad now executes fewer instructions on LX7 than on ARMv6-M on three of the four models
+  (LX7/ARMv6-M: 0.82 mnist_cnn, 1.04 cifar_mobilenet, 0.75 / 0.85 nofuse; before the kernel
+  optimisation it was 1.46x fused, about 1.13x nofuse). The builds differ in ISA and also in
+  flags: the ESP-IDF app is `-O2` (`CONFIG_COMPILER_OPTIMIZATION_PERF`), the ARM build `-O3`
+  like the RP2040 firmware. That difference alone is enough to make cross-ISA instruction
+  counts incomparable, so compare only within an ISA.
 
-Wall time on this Mac (Apple silicon, 10 cores, default `--jobs 5`, runs in parallel): ARMv6-M
+Wall time of the original 12-run pass on this Mac (Apple silicon, 10 cores, default `--jobs 5`,
+runs in parallel; the mcugrad re-runs took 16-60 s on ARMv6-M and 63-81 s on Xtensa): ARMv6-M
 14-57 s per run (the 6-run batch about 1 min, plus about 2 min to compile the TFLM library
 once). Xtensa 77-158 s per run. The whole Xtensa pass, including six ESP-IDF builds from clean,
 took 15 min (09:34-09:49).
@@ -318,11 +339,14 @@ both ISAs. TFLite Micro's reference kernels produced the same vectors on both IS
 
 *Deterministic work comparison.* These are retired instructions per inference, same model,
 same images, same ISA. On ARMv6-M (exact counts from a TCG plugin, self-checked on a known
-loop), mcugrad executes 3.95 M (mnist_cnn) and 22.6 M (cifar_mobilenet) instructions, versus
-TFLM-reference's 9.95 M and 49.2 M: **2.52x and 2.17x fewer**. On Xtensa LX7 (CCOUNT under
+loop), mcugrad executes 3.92 M (mnist_cnn) and 18.2 M (cifar_mobilenet) instructions, versus
+TFLM-reference's 9.95 M and 49.2 M: **2.54x and 2.70x fewer**. On Xtensa LX7 (CCOUNT under
 `-icount shift=0`, calibrated at exactly 25 instructions per tick, includes about 0.02% FreeRTOS
-tick-ISR work) it is 5.75 M / 33.3 M vs 24.3 M / 142.6 M: **4.22x and 4.28x fewer**. Disabling
-operator fusion costs mcugrad 1.58x / 1.71x instructions on ARMv6-M and 1.25x / 1.30x on LX7.
+tick-ISR work) it is 3.22 M / 18.9 M vs 24.3 M / 142.6 M: **7.54x and 7.55x fewer**. Disabling
+operator fusion costs mcugrad 1.59x / 1.88x instructions on ARMv6-M and 1.44x / 1.53x on LX7.
+(Before mcugrad's int8 kernel optimisation, `5d1d995`, these were 3.95 M / 22.6 M on ARMv6-M,
+2.52x / 2.17x fewer than TFLM, and 5.75 M / 33.3 M on LX7, 4.22x / 4.28x fewer; the outputs
+are bit-identical before and after.)
 
 *Caveats that must accompany these numbers.*
 1. Instructions are not cycles and not latency. There is no flash wait-state, XIP-cache, bus or

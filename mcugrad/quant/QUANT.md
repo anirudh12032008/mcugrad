@@ -44,7 +44,7 @@ double-rounding path exactly, including the absence of a `shift > 30` clamp.
 | relu fusion | – | – | `act_min = y_zp`, `act_max = 127` (else `-128..127`); also applies to `add{has_relu}` (residual blocks) |
 | add | – | TFLite PrepareAdd | `twice_max=2*max(s1,s2)`, `x1_real=s1/twice_max`, `x2_real=s2/twice_max`, `out_real=twice_max/((1<<20)*s_out)`, each through `quantize_multiplier`; `left_shift=20` |
 | softmax | int8 | fixed output | `exp_lut[d]=round(exp(-d*x_scale)*2^16)`, `d in 0..255`; output scale `1/256`, zp `-128` |
-| pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` becomes the zp |
+| pool / pad / transpose / reshape / flatten | int8 | pass-through | output quant == input quant; `pad.value` v becomes `clamp(round(v/s)+zp)` on that grid (the zp for v = 0). An `avgpool2d{pad>0}` is first rewritten as `pad(0.0)` + `avgpool2d{pad=0}`, so int8 keeps fp32's count_include_pad while the kernel divides by the in-bounds count (TFLite) |
 | `affine` (unfused `bias_add` / `relu`) | – | per channel (last axis) | `(mult,shift)=quantize_multiplier(x_scale/y_scale)` replicated per channel; `bias_add`: `bias_q_c=round(b_c/y_scale)` (int32), `act_min=-128`; `relu`: `bias_q=0`, `act_min=y_zp`. `y = clamp(requant(x - x_zp, mult_c, shift_c) + bias_q_c + y_zp, act_min, act_max)` |
 
 Graph inputs are quantized from their calibration range like any activation.
@@ -80,7 +80,7 @@ With `ir.passes.fuse` removed the graph keeps bare `conv2d`/`matmul` followed by
 `relu` nodes. `quantize` handles all four:
 
 * a bare `conv2d`/`matmul` is quantized exactly like its fused form -- same weight/bias/requant
-  scheme, same `mg_conv2d_nhwc_s8`/`mg_fc_s8` kernel -- with a **zero int32 bias** const and
+  scheme, same conv/fc kernels (`mcugrad/codegen/CODEGEN.md`) -- with a **zero int32 bias** const and
   `act_min, act_max = -128, 127`. No new conv kernel exists or is needed.
 * `bias_add` and `relu` both become one new op, `affine` (kernel `mg_affine_s8`), per the table
   above. The channel axis is the tensor's last axis (NHWC channel, or the matmul output column);
@@ -97,7 +97,10 @@ from the fused one on the same images (`results/ABLATIONS.md`, `results/MILESTON
 `sim.run_int8` executes every node with the integer-only functions in `int8ops.py`
 (`conv2d_nhwc_s8`, `fc_s8`, `affine_s8`, `maxpool2d/avgpool2d_nhwc_s8`, `add_s8`, `softmax_s8`,
 `pad_s8`, `transpose_nchw_to_nhwc_s8`); reshape/flatten/other transposes are pure index shuffles.
-`int8ops` mirrors `mg_int8.h` line for line (SRDHM / RDBPOT / requant rounding documented there).
+`int8ops` mirrors `mg_int8.h` line for line (SRDHM / RDBPOT / requant rounding documented there),
+except that the C conv/fc kernels run on a codegen-time zero-point-folded bias (`int8ops.fold_bias`,
+an exact integer identity; `mcugrad/codegen/CODEGEN.md`) while `int8ops` keeps the unfolded
+reference formula; `load_c()` folds before calling C, so both take the same arguments.
 `run_int8(gq, inputs, ops=int8ops.load_c())` runs the identical node sequence through the C
 library via ctypes; `tests/test_quant.py` asserts the two outputs are byte-identical, and
 `tests/test_int8_kernels.py` asserts each kernel is identical on random inputs.

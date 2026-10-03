@@ -93,6 +93,72 @@ def test_conv2d(seed):
     args = (x, N, H, W, C_, w, O, KH, KW, bias, S, S, P, P, groups, x_zp, y_zp, mult, shift, amin, amax)
     a, b = py.conv2d_nhwc_s8(*args), C.conv2d_nhwc_s8(*args)
     assert bytes(a) == bytes(b)
+    assert bytes(a) == bytes(C.conv2d_nhwc_s8(*args, kernel="mg_conv2d_nhwc_s8"))
+
+
+GENERAL, PW, DW = "mg_conv2d_nhwc_s8", "mg_conv1x1_nhwc_s8", "mg_dwconv2d_nhwc_s8"
+# (N, H, W, C, O, KH, KW, SH, SW, PH, PW, groups, specialised kernel or None)
+CONV_EDGE = [
+    (1, 7, 5, 5, 3, 1, 1, 1, 1, 0, 0, 1, PW),       # 1x1, odd channel counts
+    (1, 7, 5, 13, 7, 1, 1, 2, 2, 0, 0, 1, PW),      # 1x1 stride 2 on odd H, W
+    (2, 3, 4, 3, 1, 1, 1, 2, 1, 0, 0, 1, PW),       # 1x1, batch 2, SH != SW, O = 1
+    (1, 5, 5, 7, 7, 3, 3, 1, 1, 1, 1, 7, DW),       # dw 3x3: every border padded
+    (1, 6, 7, 5, 5, 3, 3, 2, 2, 1, 1, 5, DW),       # dw 3x3 stride 2, odd W: right edge unpadded
+    (1, 3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 3, DW),       # dw 3x3 on 3x3: only the centre is interior
+    (1, 1, 1, 4, 4, 3, 3, 1, 1, 1, 1, 4, DW),       # dw 3x3 on 1x1: all 8 neighbours padded
+    (2, 6, 5, 3, 3, 5, 3, 1, 2, 2, 1, 3, DW),       # dw 5x3, batch 2, PH != PW, SH != SW
+    (1, 4, 4, 3, 3, 1, 1, 1, 1, 2, 2, 3, DW),       # dw 1x1 with pad 2: all-padding windows
+    (1, 6, 6, 3, 5, 3, 3, 1, 1, 1, 1, 1, None),     # the first cifar conv (C=3)
+    (1, 7, 6, 1, 4, 3, 3, 2, 2, 1, 1, 1, None),     # C=1 stride 2
+    (1, 5, 5, 6, 4, 3, 3, 1, 1, 1, 1, 2, None),     # grouped, not depthwise
+    (1, 4, 4, 4, 4, 3, 3, 1, 1, 1, 1, 2, None),     # groups 2 with C == O: grouped, not depthwise
+    (1, 4, 5, 2, 3, 1, 1, 1, 1, 1, 1, 1, None),     # 1x1 with padding -> general, all-pad ring
+    (1, 3, 3, 2, 2, 1, 3, 1, 1, 2, 3, 1, None),     # pad >= kernel: whole windows in padding
+    (1, 6, 6, 4, 4, 3, 3, 3, 3, 1, 1, 1, None),     # stride 3
+]
+
+
+@pytest.mark.parametrize("case", CONV_EDGE)
+@pytest.mark.parametrize("x_zp", [-128, 0, 127])
+def test_conv_specialised_paths(case, x_zp):
+    """Each specialised kernel (and the general one forced onto the same shape) against the Python
+    reference on padding at every border, strides, odd channel counts and full-range values."""
+    N, H, W, C_, O, KH, KW, SH, SW, PH, PW_, groups, spec = case
+    assert py.conv_kernel(KH, KW, PH, PW_, groups, C_, O) == (spec or GENERAL)
+    rng = random.Random(hash((case, x_zp)) & 0xFFFF)
+    x, w = rs8(rng, N * H * W * C_), rs8(rng, O * KH * KW * (C_ // groups))
+    x[0], w[0] = -128, -128
+    bias = array("i", [rng.randint(-(1 << 20), 1 << 20) for _ in range(O)])
+    y_zp = rng.choice(ZPS)
+    args = (x, N, H, W, C_, w, O, KH, KW, bias, SH, SW, PH, PW_, groups, x_zp, y_zp,
+            rmult(rng, O), rshift(rng, O), *act_range(rng, y_zp))
+    want = bytes(py.conv2d_nhwc_s8(*args))
+    assert bytes(C.conv2d_nhwc_s8(*args)) == want
+    assert bytes(C.conv2d_nhwc_s8(*args, kernel=GENERAL)) == want
+
+
+def test_conv_specialised_kernels_reject_other_shapes():
+    x, w, b = rs8(random.Random(0), 2 * 3 * 3 * 2), rs8(random.Random(1), 2 * 9 * 2), array("i", [0, 0])
+    m, s = array("i", [1 << 30] * 2), array("i", [0] * 2)
+    with pytest.raises(ValueError):
+        C.conv2d_nhwc_s8(x, 2, 3, 3, 2, w, 2, 3, 3, b, 1, 1, 1, 1, 1, 0, 0, m, s, -128, 127, kernel=PW)
+    with pytest.raises(ValueError):
+        C.conv2d_nhwc_s8(x, 2, 3, 3, 2, w, 2, 3, 3, b, 1, 1, 1, 1, 1, 0, 0, m, s, -128, 127, kernel=DW)
+
+
+def test_fold_bias_is_the_exact_zero_point_identity():
+    """sum (x - x_zp) * w + bias == sum x * w + fold_bias(...) for every row; overflow is refused."""
+    rng = random.Random(9)
+    for _ in range(200):
+        M, K, x_zp = rng.randint(1, 6), rng.randint(1, 300), rng.randint(-128, 127)
+        w, x = rs8(rng, M * K), rs8(rng, K)
+        bias = [rng.randint(-(1 << 24), 1 << 24) for _ in range(M)]
+        fb = py.fold_bias(w, bias, x_zp, M)
+        for m in range(M):
+            row = w[m * K:(m + 1) * K]
+            assert sum((a - x_zp) * b for a, b in zip(x, row)) + bias[m] == sum(a * b for a, b in zip(x, row)) + fb[m]
+    with pytest.raises(ValueError, match="overflow"):
+        py.fold_bias(array("b", [127] * 64), [py.INT32_MAX - 1000], -128, 1)
 
 
 @pytest.mark.parametrize("seed", range(6))

@@ -34,6 +34,12 @@ size_t bench_static_ram_bytes(void)
 
 size_t bench_flash_bytes(void)
 {
+#ifdef BENCH_SKIP_IMAGE_VERIFY
+    /* Espressif QEMU 9.2.2 (esp_develop_9.2.2_20260417) segfaults in esp_image_verify() after
+     * "[Digital Signature] Invalid padding" (results/notes/emulation.md); the QEMU runs set this
+     * and read the size from the ELF instead. Off by default: on a board nothing changes. */
+    return 0;
+#endif
     const esp_partition_t *part = esp_ota_get_running_partition();
     esp_image_metadata_t meta;
     esp_partition_pos_t pos;
@@ -51,9 +57,37 @@ size_t bench_stack_high_water_bytes(void)
     return (size_t)CONFIG_ESP_MAIN_TASK_STACK_SIZE - (size_t)uxTaskGetStackHighWaterMark(NULL);
 }
 
+#ifdef BENCH_EMU_CALIBRATE
+/* Emulator self-check, off by default (bench/run_emulated.py, results/notes/emulation.md):
+ * the CCOUNT delta over exactly 2*n instructions (addi + bnez per iteration), interrupts
+ * masked on this core, so the host can derive what one CCOUNT tick means under QEMU -icount. */
+static uint32_t spin_ccount(uint32_t n)
+{
+    uint32_t c0, c1;
+    UBaseType_t irq = portSET_INTERRUPT_MASK_FROM_ISR();
+    __asm__ volatile("rsr.ccount %0" : "=r"(c0));
+    __asm__ volatile("1: addi %0, %0, -1\n\tbnez %0, 1b\n" : "+r"(n));
+    __asm__ volatile("rsr.ccount %0" : "=r"(c1));
+    portCLEAR_INTERRUPT_MASK_FROM_ISR(irq);
+    return c1 - c0;
+}
+
+static void emu_calibrate(void)
+{
+    static volatile uint32_t n[3] = {1000000, 2000000, 4000000};
+    int i;
+    for (i = 0; i < 3; i++)
+        bench_print("EMU_CALIB_CCOUNT n=%lu insns=%lu ccount=%lu\n", (unsigned long)n[i],
+                    (unsigned long)(2u * n[i]), (unsigned long)spin_ccount(n[i]));
+}
+#endif
+
 void app_main(void)
 {
     vTaskDelay(pdMS_TO_TICKS(500));
+#ifdef BENCH_EMU_CALIBRATE
+    emu_calibrate();
+#endif
     bench_print("MCUGRAD_RESULT heap_free_bytes=%lu\n",
                 (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     mcugrad_bench_run();

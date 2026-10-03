@@ -96,6 +96,18 @@ void mcugrad_bench_run(void)
             s_cycles[i] = c1 - c0;                 /* mod 2^32 on purpose */
             s_us[i]     = (uint32_t)(t1 - t0);
             if (r == 0 && argmax8(s_out, MODEL_OUTPUT_BYTES) == (int)testset_labels[i]) correct++;
+#ifdef BENCH_DUMP_ARGMAX
+            /* per-image argmax + raw int8 logits (outside the timed region), the same line
+             * tflm_main.cc prints under TFLM_DUMP_ARGMAX: bench/run_emulated.py compares
+             * them image by image against the host build. Off by default. */
+            if (r == 0) {
+                int k;
+                bench_print("MCUGRAD_ARGMAX %d %d %d", i, argmax8(s_out, MODEL_OUTPUT_BYTES),
+                            (int)testset_labels[i]);
+                for (k = 0; k < MODEL_OUTPUT_BYTES; k++) bench_print(" %d", (int)s_out[k]);
+                bench_print("\n");
+            }
+#endif
         }
         if (r < BENCH_RUNS - 1) {                  /* last run's arrays stay unsorted for stats() */
             s_run_med_cycles[r] = sort_median(s_cycles, TESTSET_N);

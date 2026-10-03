@@ -221,7 +221,7 @@ of `const` test data. That fits **neither** board:
 
 The emitted set is therefore **400 images** (`--emit-n 400`, the default): 400*3072 + 400 =
 **1,229,200 bytes** of `const`, `testset.c` 6,265,024 B of source. Both boards now link and
-both images fit — RP2040 `flash_bytes` 1,325,640 of 2 MB, ESP32-S3 1,471,427 of 1,536,000
+both images fit — RP2040 `flash_bytes` 1,333,456 of 2 MB, ESP32-S3 1,473,239 of 1,536,000
 (`results/device.csv`, `results/sizes/{rp2040,esp32s3}_cifar_mobilenet.size`). 400 was the
 largest round figure that fits the tighter of the two (the ESP32-S3 partition), and the
 decision is the lead's, recorded here. Verification is unaffected: `--n 1000` images still go
@@ -295,6 +295,228 @@ the kernel *definitions* a model actually calls, so no fused model gained a byte
 `mg_affine_s8` code, and every measured number is unmoved: mismatches 0/0/0, int8 acc
 0.982 / 0.095 / 0.829, arena 7840 / 20480 / 20480, weight bytes 9200 / 40232 / 40232, and the
 committed `results/sizes/{rp2040,esp32s3}_*.size` files still describe these ELFs.
+
+## Kernel optimisation
+
+The int8 kernels in `mcugrad/codegen/kernels/mg_int8.{h,c}` were reference loops. They were
+rewritten for speed **without changing a single output bit**: same int32 accumulator value, same
+SRDHM/RDBPOT double-rounding requant (`mg_requant` untouched), same clamps. Base: git c7c66f7,
+Apple clang 21 on an Apple-silicon laptop that other jobs were sharing (load average 7-13 during
+the latency runs below; before/after runs were interleaved to cancel drift).
+
+**Host speedups say nothing reliable about Cortex-M0+ or Xtensa latency.** The laptop has wide
+out-of-order cores, caches, and a vectoriser; the RP2040 has none of those, and its weights are
+read through a 16 KB XIP cache. The on-device latency cells stay `PENDING DEVICE`. The `-Os`
+column (no vectorisation, scalar loops like an MCU build) is the least unrepresentative host
+proxy, and it is still only a proxy.
+The target-ISA evidence is section 6: retired-instruction counts of the real cross-compiled
+firmware under QEMU, before and after.
+
+### 1. Profile first (before the change)
+
+`python3 bench/profile_ops.py firmware/generated/<model> $TMPDIR/prof_<model> -O2 5`: an
+instrumented copy of `model.c` with a `clock_gettime` pair around every `op_*` call in
+`model_run`, all `testset.c` images x 5 runs, mean us per image per op. Raw output:
+`results/logs/host/kernel_opt/profile_final_{before,after}_{-O2,-Os}.txt`.
+
+`cifar_mobilenet`, `-O2`, before (total 1284 us/image):
+
+| op | shape | us | share |
+|---|---|---|---|
+| conv 3x3 | 32x32x3 -> 16 | 674.0 | 52.5% |
+| dw 3x3 s2 | 32x32x16 | 110.8 | 8.6% |
+| 6x conv 1x1 | 16x16x16->32 ... 4x4x128->128 | 293.6 | 22.9% |
+| 3x dw 3x3 s1 | 16x16x32, 8x8x64, 4x4x128 | 125.2 | 9.7% |
+| 2x dw 3x3 s2 | 16x16x32, 8x8x64 | 80.2 | 6.2% |
+| avgpool + fc | | 0.45 | 0.0% |
+
+`mnist_cnn`, `-O2`, before (214 us/image): conv 3x3 14x14x8->16 **63.2%**, conv 3x3 28x28x1->8
+**35.8%**, everything else (2 transposes, 2 maxpools, fc) 1.0%. In the `_nofuse` variants the
+`affine` (unfused bias_add / relu) ops are a further 14% (`mnist_cnn_nofuse`) and 18%
+(`cifar_mobilenet_nofuse`) of the time, on top of the same convs.
+
+So: conv is >99% of the fused models. The single worst op, cifar's first conv, has only 3 input
+channels, so the old kernel spent its time on per-tap bounds checks and index arithmetic around a
+3-iteration channel loop; the depthwise convs had the same overhead around a 1-iteration loop.
+
+### 2. What changed, per kernel
+
+| kernel | change |
+|---|---|
+| all conv / fc | **zero-point fold at codegen time**: `b_<i>[o] = bias[o] - x_zp * sum_k w[o][k]` (`int8ops.fold_bias`), so inner loops are `acc += x*w`. Exact integer identity; padded taps, which the reference skips, add back exactly `x_zp * w`. `fold_bias` refuses any layer where `\|b\| + K*128*128` could leave int32, which bounds every partial sum. The IR is unchanged (bias const, TFLite export, sim all as before). |
+| `mg_conv2d_nhwc_s8` (general) | in-bounds tap range computed once per output pixel, no per-tap checks; for `groups == 1` an interior pixel is `KH` contiguous row dot products of length `KW*C` (the NHWC input row and the OHWI weight row are both contiguous), two output channels per pass (`mg_dot2_s8`); border pixels / grouped convs one channel at a time with the padded-tap correction; no per-output `o / OG` division for `groups == 1`. |
+| `mg_conv1x1_nhwc_s8` (new) | `groups == 1`, 1x1, no pad, any stride: one dot over C per (pixel, 2 output channels); no `x_zp`, no bounds logic. |
+| `mg_dwconv2d_nhwc_s8` (new) | depthwise multiplier 1: channel-outer, so weights, bias, mult and shift load once per channel; interior pixels unchecked, 3x3 fully unrolled with the 9 weights in locals; border pixels per tap with `x_zp * w` for padding. |
+| `mg_fc_s8` | folded bias, one `mg_dot_s8`; `x_zp` argument dropped. |
+| output stage | `restrict` on every rewritten kernel's `y` (an `int8_t` store may otherwise alias the int32 bias/mult/shift arrays and force reloads); shared `mg_out_s8` = requant + y_zp + clamp. |
+| `mg_affine_s8`, pools, add, softmax, pad, transpose | unchanged. A channel-outer `mg_affine_s8` was tried; one `-O2` profile on the loaded host had it ~3x **slower** (18 -> 56 us on `mnist_cnn_nofuse`'s first affine), so it was reverted. |
+
+Kernel choice is one rule (`int8ops.conv_kernel`) used by both `codegen.emit` and
+`int8ops.load_c()`, so `sim.run_int8(..., ops=load_c())` exercises exactly the C that a model
+runs. The Python mirror keeps the unfolded reference formula on purpose: it is the spec the
+folded C is proven equal to. Plain C99 loops, no SIMD, no intrinsics, no attributes.
+
+### 3. Nothing moved
+
+* `tests/test_int8_kernels.py`: every C conv path against the unfolded Python reference on random
+  inputs and 16 edge-case shapes x 3 input zero points (-128, 0, 127): padding on every border,
+  3x3 on 1x1 and 3x3 inputs, pad >= kernel (windows entirely in padding), stride 2 and 3, SH != SW,
+  PH != PW, odd H/W, C = 1/3/5/7/13, odd O (the two-channel loop's tail), batch 2, grouped
+  non-depthwise, 1x1 with stride, depthwise 5x3; the general kernel is also forced onto every
+  1x1 and depthwise shape. `test_fold_bias_is_the_exact_zero_point_identity` checks the identity
+  on 200 random rows and that the overflow guard fires.
+* `python3 bench/bench_codegen.py` (all five models, `--fusion both`), regenerated in the worktree:
+  ```
+  model=mnist_cnn fusion=on n=1000 testset_n=1000 mismatches=0 int8_acc=0.982 arena=7840 lower_bound=7840 model_c_bytes=56048 weight_bytes=9200 n_ops=7
+  model=cifar_mobilenet_randinit fusion=on n=200 testset_n=200 mismatches=0 int8_acc=0.095 arena=20480 lower_bound=20480 model_c_bytes=225524 weight_bytes=40232 n_ops=15
+  model=cifar_mobilenet fusion=on n=1000 testset_n=400 mismatches=0 int8_acc=0.829 arena=20480 lower_bound=20480 model_c_bytes=215886 weight_bytes=40232 n_ops=15
+  model=mnist_cnn_nofuse fusion=off n=1000 testset_n=1000 mismatches=0 int8_acc=0.981 arena=12544 lower_bound=12544 model_c_bytes=59381 weight_bytes=9432 n_ops=12
+  model=cifar_mobilenet_nofuse fusion=off n=1000 testset_n=400 mismatches=0 int8_acc=0.827 arena=32768 lower_bound=32768 model_c_bytes=256641 weight_bytes=46672 n_ops=42
+  ```
+  `results/host_bitexact.csv` is byte-identical to before (five rows, mismatches 0). In
+  `results/codegen.csv` only `model_c_bytes` changed; `int8_acc`, `mismatches`, `arena`,
+  `weight_bytes`, `n_ops` are identical. In `firmware/generated/` only the five `model.c` files
+  changed (kernel code and the folded `b_<i>` values); `model.h`, `testset.[ch]` are
+  byte-identical, and the `w_`/`mult_`/`shift_` arrays are identical.
+* TFLM cross-check, `TFLM_ROOT=$TMPDIR/tflite-micro python3 bench/compare_tflm_host.py mnist_cnn cifar_mobilenet`:
+  ```
+  model=mnist_cnn n=1000 argmax_agree=1000/1000 identical_images=1000/1000 differing_elements=0/10000 max_abs_diff=0 mcugrad_correct=982 tflm_correct=982
+  model=cifar_mobilenet n=400 argmax_agree=400/400 identical_images=400/400 differing_elements=0/4000 max_abs_diff=0 mcugrad_correct=333 tflm_correct=333
+  ```
+* `bench/bench_scale_rounding.py` (which runs the simulator on the C kernels via
+  `int8ops.load_c()`) re-run for `--weights results/weights/{mnist-sgd-s0,cifar10-sgd-s0}.mcg
+  --randinit mnist_cnn:0 cifar_mobilenet:0 cifar_resnet_tiny:0 --fusion both`: all 10 re-measured
+  rows of `results/scale_rounding.csv` came out identical (the merge only reordered them; the file
+  was restored to the committed order).
+
+### 4. Host latency, before vs after
+
+`firmware/README.md` "Host sanity check" harness with the generated model (`host_main.c` +
+`bench_main.c`, `BENCH_RUNS=5`, the whole `testset.c` each run; `us_median` = median over the 5
+runs of each run's per-image median), exactly the MILESTONE_6 command above plus the `-O` flag
+shown. Each cell is the median of 3 interleaved harness runs (before, after, before, ...); raw:
+`results/logs/host/kernel_opt/latency_interleaved.txt`. `-O0` is the flag-less documented command.
+
+| model | `-O0` us before -> after | `-O2` us before -> after | `-Os` us before -> after |
+|---|---|---|---|
+| mnist_cnn | 1925 -> 1287 (1.50x) | 219 -> 116 (1.89x) | 380 -> 251 (1.51x) |
+| mnist_cnn_nofuse | 2386 -> 1765 (1.35x) | 253 -> 153 (1.65x) | 473 -> 344 (1.38x) |
+| cifar_mobilenet | 10969 -> 7657 (1.43x) | 1232 -> 519 (2.37x) | 2385 -> 1347 (1.77x) |
+| cifar_mobilenet_nofuse | 14186 -> 10949 (1.30x) | 1527 -> 777 (1.97x) | 3121 -> 2098 (1.49x) |
+| cifar_mobilenet_randinit | 11080 -> 7617 (1.45x) | 1230 -> 503 (2.45x) | 2191 -> 1317 (1.66x) |
+
+Harness accuracy is unchanged in every cell (0.9820 / 0.9810 / 0.8325 / 0.8300 / 0.0950 on the
+flash test sets).
+
+Per-op, `cifar_mobilenet` (us/image, profile totals are not the harness median):
+
+| op | `-O2` before -> after | `-Os` before -> after |
+|---|---|---|
+| conv 3x3 32x32x3->16 | 674.0 -> 155.1 | 602.9 -> 334.2 |
+| dw 3x3 s2 32x32x16 | 110.8 -> 37.7 | 97.1 -> 44.4 |
+| 6x conv 1x1 (sum) | 293.6 -> 183.2 | 1175.0 -> 730.1 |
+| 3x dw 3x3 s1 (sum) | 125.2 -> 136.8 | 325.9 -> 190.3 |
+| 2x dw 3x3 s2 16x16, 8x8 (sum) | 80.2 -> 29.8 | 69.1 -> 40.7 |
+
+Not everything got faster on the host at `-O2`: the stride-1 depthwise convs are ~9% **slower**
+(125 -> 137 us) and `mnist_cnn`'s C=1 first conv is ~7% slower (77 -> 82 us). The old
+pixel-outer loop let clang vectorise across channels there; the new channel-outer depthwise loop
+and the 3-long row dots do not vectorise. At `-Os`, where nothing is vectorised, both are faster
+(dw s1 326 -> 190 us; mnist conv1 120 -> 71 us). They were kept because a Cortex-M0+ has no
+vector unit, but that is a judgment, not a measurement: only a board can settle it.
+
+### 5. Code size and the compile-only proof
+
+`model.c` characters (`results/codegen.csv`) and cross-compiled sizes, compile-only, with
+`arm-none-eabi-gcc` 15.3.1 (`-mcpu=cortex-m0plus -mthumb`) and `xtensa-esp32s3-elf-gcc` 16.1.0,
+both `-std=c99 -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib -c model.c`
+(clean for all five, before and after). `text` is Berkeley `size` (code + `.rodata` weights);
+`code` is the `.text` section alone (`.text` + `.literal` on Xtensa); `.rodata` is identical
+before and after for every model.
+
+| model | model.c chars | arm `text` | arm `code` | xtensa `text` | xtensa `code` |
+|---|---|---|---|---|---|
+| mnist_cnn | 52425 -> 56048 | 10588 -> 10996 | 1116 -> 1524 | 10659 -> 11074 | 1187 -> 1602 |
+| mnist_cnn_nofuse | 55629 -> 59381 | 11612 -> 12040 | 1444 -> 1872 | 11692 -> 12160 | 1524 -> 1992 |
+| cifar_mobilenet | 207011 -> 215886 | 48472 -> 49204 | 1760 -> 2492 | 48587 -> 49486 | 1875 -> 2774 |
+| cifar_mobilenet_nofuse | 245038 -> 256641 | 69208 -> 69896 | 3176 -> 3864 | 69267 -> 70174 | 3235 -> 4142 |
+| cifar_mobilenet_randinit | 213847 -> 225524 | 48472 -> 49204 | 1760 -> 2492 | 48587 -> 49486 | 1875 -> 2774 |
+
+The price is +408 to +732 B of code on Cortex-M0+ (+415 to +907 B on Xtensa), from the two
+extra conv kernels and the two-channel / unrolled loops: +1.0% to +4.0% of each object's
+Berkeley `text` (the cifar models' weights dwarf their code, the mnist models' do not).
+`.data` is 0 and `.bss` is the arena (7840 / 12544 / 20480 / 32768 / 20480 B), unchanged.
+
+`nm -u` (undefined symbols): no libc, no libm, before or after. After:
+`__aeabi_llsl __aeabi_lmul` (+ `__aeabi_idiv` for the three cifar models) on Cortex-M0+,
+`__ashldi3` on Xtensa -- libgcc integer helpers for the 64-bit SRDHM multiply/shift and the shape
+divisions, as before (MILESTONE_7). The two mnist models no longer need `__aeabi_idiv`.
+`grep -E 'float|double|malloc|free|memcpy|memset|sqrt|exp\('` on `model.c` still hits only three
+comment lines.
+
+### 6. Target-ISA instruction counts (QEMU), before vs after
+
+This, not the host timing, is the evidence that applies to the MCUs. `bench/run_emulated.py`
+(`results/notes/emulation.md`) runs the cross-compiled firmware: ARMv6-M on QEMU's Cortex-M0
+model, `-O3` like the RP2040 Release build, with exact retired-instruction counts from a TCG
+plugin; and the real ESP-IDF v5.5.5 ESP32-S3 app on Espressif's `qemu-system-xtensa`, counted as
+25 x CCOUNT under `-icount shift=0` (+/-25, includes about 0.02% FreeRTOS tick-ISR work).
+Per-image `model_run()` median over the whole flash test set. "Before" is the committed
+`results/emulated.csv` from 918cdfd; "after" is the re-run on the new `model.c`. Every row, before
+and after, has `logits_identical_vs_host` = N/N.
+
+| ISA | model | instr before | instr after | before / after | TFLM-ref / mcugrad before -> after |
+|---|---|---|---|---|---|
+| ARMv6-M | mnist_cnn | 3,948,157 | 3,917,679 | 1.008x (-0.8%) | 2.52x -> 2.54x |
+| ARMv6-M | mnist_cnn_nofuse | 6,242,806 | 6,214,705 | 1.005x (-0.5%) | |
+| ARMv6-M | cifar_mobilenet | 22,649,513 | 18,213,356 | 1.244x (-19.6%) | 2.17x -> 2.70x |
+| ARMv6-M | cifar_mobilenet_nofuse | 38,695,018 | 34,154,677 | 1.133x (-11.7%) | |
+| Xtensa LX7 | mnist_cnn | 5,751,400 | 3,223,100 | 1.784x (-44.0%) | 4.22x -> 7.54x |
+| Xtensa LX7 | mnist_cnn_nofuse | 7,180,775 | 4,646,100 | 1.546x (-35.3%) | |
+| Xtensa LX7 | cifar_mobilenet | 33,324,800 | 18,889,200 | 1.764x (-43.3%) | 4.28x -> 7.55x |
+| Xtensa LX7 | cifar_mobilenet_nofuse | 43,401,850 | 28,941,150 | 1.500x (-33.3%) | |
+
+The TFLM-ref rows (9,951,694 / 49,151,339 on ARMv6-M, 24,290,625 / 142,616,525 on LX7) were not
+re-run for the table: they do not compile `model.c`, and an ARMv6-M re-run of both into a scratch
+directory reproduced them exactly. `cifar_mobilenet_randinit` is not in the emulator's model list.
+
+What this says, and what it does not:
+
+* On Xtensa LX7 the new kernels retire 35-44% fewer instructions on every model. On ARMv6-M the
+  gain is 12-20% on the cifar models and under 1% on `mnist_cnn` (both fusion settings). Why the
+  M0 build of `mnist_cnn` barely moved was not diagnosed here.
+* Instructions are not cycles. There is no flash wait-state, XIP-cache, bus or pipeline model,
+  and the new kernels change the load/branch/multiply mix, so the cycle ratio can differ from the
+  instruction ratio. The on-device latency cells stay `PENDING DEVICE`.
+* Stack high-water mark (same runs) grew on three rows: ARMv6-M `cifar_mobilenet` 560 -> 808 B and
+  `cifar_mobilenet_nofuse` 608 -> 1072 B, Xtensa `mnist_cnn` 1528 -> 1656 B.
+
+Firmware images, re-linked on both boards (`results/sizes/`, `results/device.csv`): flash grew
+by +160 / +240 / +7,816 / +5,000 / +7,808 B on RP2040 (`mnist_cnn`, `mnist_cnn_nofuse`,
+`cifar_mobilenet`, `cifar_mobilenet_nofuse`, `cifar_mobilenet_randinit`) and by +780 / +804 /
++1,812 / +1,780 / +1,812 B on ESP32-S3. The RP2040 cifar growth is larger than the `-Os`
+compile-only delta in section 5 because the firmware is the pico-sdk Release (`-O3`) link.
+`static_ram_bytes` is unchanged on all ten rows.
+
+### Reproduce
+
+```
+python3 bench/bench_codegen.py                         # regenerate + host bit-exact (~1 h here)
+python3 bench/run_emulated.py                          # section 6 (QEMU); make m7-firmware for sizes
+TFLM_ROOT=$TMPDIR/tflite-micro python3 bench/compare_tflm_host.py mnist_cnn cifar_mobilenet
+python3 bench/profile_ops.py firmware/generated/cifar_mobilenet $TMPDIR/prof -O2 5
+cd firmware/common && cc -std=c99 -O2 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=199309L \
+   -DBENCH_BOARD='"host"' -I. -I../generated/cifar_mobilenet host_main.c bench_main.c \
+   ../generated/cifar_mobilenet/model.c ../generated/cifar_mobilenet/testset.c -o $TMPDIR/b && $TMPDIR/b
+arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -std=c99 -Wall -Wextra -pedantic -Werror -Os \
+   -ffreestanding -nostdlib -c firmware/generated/cifar_mobilenet/model.c -o m.o \
+   && arm-none-eabi-size m.o && arm-none-eabi-size -A m.o && arm-none-eabi-nm -u m.o
+xtensa-esp32s3-elf-gcc -std=c99 -Wall -Wextra -pedantic -Werror -Os -ffreestanding -nostdlib \
+   -c firmware/generated/cifar_mobilenet/model.c -o x.o \
+   && xtensa-esp32s3-elf-size x.o && xtensa-esp32s3-elf-size -A x.o && xtensa-esp32s3-elf-nm -u x.o
+```
+The "before" numbers use the `model.c` files at c7c66f7 (`git show c7c66f7:firmware/generated/<model>/model.c`)
+with the same commands.
 
 ## Device (PENDING DEVICE)
 

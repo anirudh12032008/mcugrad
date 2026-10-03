@@ -13,6 +13,7 @@ from array import array
 from ..ir.nodes import Graph, Node, prod
 from ..planner import Buffer, Plan
 from ..planner import plan as plan_buffers
+from ..quant.int8ops import check_shift, conv_kernel, fold_bias
 
 _KDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kernels")
 ALIAS_OPS = ("reshape", "flatten")  # output shares the input buffer, no code emitted
@@ -129,6 +130,28 @@ def _kernel_sources() -> tuple[str, dict[str, str]]:
     return "\n".join(out) + "\n", funcs
 
 
+_HELPER = re.compile(r"(?:/\*[^\n]*\*/\n)?static inline [^\n]*?\b(mg_\w+)\(.*?\n}\n", re.S)
+
+
+def _used_helpers_only(hdr: str, code: str) -> str:
+    """Drop the header's ``static inline`` helpers that nothing in ``code`` calls (transitively).
+
+    clang's -Wunused-function fires on unused static functions defined in the .c file itself
+    (the header is pasted into model.c), so a model without the general conv kernel -- the only
+    user of mg_sum_s8 -- failed -Werror (results/notes/fuzz_codegen.md). Any model that uses
+    mg_conv2d_nhwc_s8 needs every helper, so its model.c is unchanged.
+    """
+    helpers = {m.group(1): m.group(0) for m in _HELPER.finditer(hdr)}
+    need: set[str] = set()
+    todo = [code]
+    while todo:
+        for name in re.findall(r"\bmg_\w+\b", todo.pop()):
+            if name in helpers and name not in need:
+                need.add(name)
+                todo.append(helpers[name])
+    return _HELPER.sub(lambda m: m.group(0) if m.group(1) in need else "", hdr)
+
+
 # ---------------------------------------------------------------- per-node emission
 def _nhwc(g: Graph, name: str) -> tuple[int, int, int, int]:
     s = g.values[name].shape
@@ -149,14 +172,23 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
         O, KH, KW, _ = w.shape
         sh, sw = a.get("stride", (1, 1))
         ph, pw = a.get("pad", (0, 0))
+        groups = a.get("groups", 1)
         decls += _c_array("int8_t", f"w_{i}", w.data)
-        decls += _c_array("int32_t", f"b_{i}", g.consts[n.inputs[2]].data)
+        # b_<i> is the zero-point-folded bias (int8ops.fold_bias; mg_int8.h "conv/fc")
+        decls += _c_array("int32_t", f"b_{i}", fold_bias(w.data, g.consts[n.inputs[2]].data, a["x_zp"], O))
         decls += _c_array("int32_t", f"mult_{i}", a["out_mult"])
         decls += _c_array("int32_t", f"shift_{i}", a["out_shift"])
-        call = (f"mg_conv2d_nhwc_s8({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, {KH}, {KW}, b_{i}, {ptr[y]}, "
-                f"{sh}, {sw}, {ph}, {pw}, {a.get('groups', 1)}, {a['x_zp']}, {a['y_zp']}, "
-                f"mult_{i}, shift_{i}, {amin}, {amax});")
-        return decls, call, "mg_conv2d_nhwc_s8"
+        rq = f"{a['y_zp']}, mult_{i}, shift_{i}, {amin}, {amax});"
+        k = conv_kernel(KH, KW, ph, pw, groups, C, O)
+        if k == "mg_conv1x1_nhwc_s8":
+            call = f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, b_{i}, {ptr[y]}, {sh}, {sw}, {rq}"
+        elif k == "mg_dwconv2d_nhwc_s8":
+            call = (f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {KH}, {KW}, b_{i}, {ptr[y]}, "
+                    f"{sh}, {sw}, {ph}, {pw}, {a['x_zp']}, {rq}")
+        else:
+            call = (f"{k}({ptr[x]}, {N}, {H}, {W}, {C}, w_{i}, {O}, {KH}, {KW}, b_{i}, {ptr[y]}, "
+                    f"{sh}, {sw}, {ph}, {pw}, {groups}, {a['x_zp']}, {rq}")
+        return decls, call, k
     if op in ("matmul", "matmul_fused"):
         N, K = g.values[x].shape
         w = g.consts[n.inputs[1]]
@@ -165,10 +197,10 @@ def _emit_node(g: Graph, i: int, n: Node, ptr: dict[str, str]) -> tuple[str, str
             raise ValueError(f"{y}: matmul K mismatch {K} vs {K2}")
         wt = [w.data[k * M + m] for m in range(M) for k in range(K)]  # [K,M] -> [M,K]
         decls += _c_array("int8_t", f"w_{i}", wt)
-        decls += _c_array("int32_t", f"b_{i}", g.consts[n.inputs[2]].data)
+        decls += _c_array("int32_t", f"b_{i}", fold_bias(wt, g.consts[n.inputs[2]].data, a["x_zp"], M))
         decls += _c_array("int32_t", f"mult_{i}", a["out_mult"])
         decls += _c_array("int32_t", f"shift_{i}", a["out_shift"])
-        call = (f"mg_fc_s8({ptr[x]}, {N}, {K}, w_{i}, {M}, b_{i}, {ptr[y]}, {a['x_zp']}, {a['y_zp']}, "
+        call = (f"mg_fc_s8({ptr[x]}, {N}, {K}, w_{i}, {M}, b_{i}, {ptr[y]}, {a['y_zp']}, "
                 f"mult_{i}, shift_{i}, {amin}, {amax});")
         return decls, call, "mg_fc_s8"
     if op == "affine":   # unfused bias_add / relu: per-channel requant on the last axis
@@ -239,6 +271,13 @@ def emit(graph_int8: Graph, plan_strategy: str = "hill_climb", alignment: int = 
     for i, n in enumerate(g.nodes):
         if n.op in ALIAS_OPS:
             continue
+        for k, v in n.attrs.items():  # every requant (mult, shift) the C will see; add's left_shift is fixed 20
+            if k.endswith("shift") and k != "left_shift":
+                for s in v if isinstance(v, (list, tuple, array)) else [v]:
+                    try:
+                        check_shift(s)
+                    except ValueError as e:
+                        raise ValueError(f"{n.outputs[0]} ({n.op}) {k}: {e}") from None
         decls, call, kname = _emit_node(g, i, n, ptr)
         if kname not in used:
             used.append(kname)
@@ -248,6 +287,7 @@ def emit(graph_int8: Graph, plan_strategy: str = "hill_climb", alignment: int = 
     for k in used:
         if k not in kfuncs:
             raise ValueError(f"kernel {k} not found in mg_int8.c")
+    hdr_src = _used_helpers_only(hdr_src, "".join(kfuncs[k] for k in used))
 
     in_zp, in_scale = _quant(g, g.inputs[0])
     out_zp, out_scale = _quant(g, g.outputs[0])
