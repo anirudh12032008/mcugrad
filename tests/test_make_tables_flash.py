@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from bench.make_tables import testset_bytes  # noqa: E402
+from bench import make_tables as mt  # noqa: E402
 
 
 def _rows(name):
@@ -26,7 +26,7 @@ def test_model_only_flash_matches_linkmap():
     for key, g in lm.items():
         r = dev.get(key)
         assert r is not None and r["flash_bytes"].isdigit(), key
-        ts = testset_bytes(key[2])
+        ts = mt.testset_bytes(key[2])
         assert ts == g["testset"], (key, ts, g["testset"])
         model_only = int(r["flash_bytes"]) - ts
         assert abs(model_only - (g["model"] + g["runtime"] + g["platform"])) <= 1024, key
