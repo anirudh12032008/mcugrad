@@ -45,6 +45,7 @@ from mcugrad.ir.passes import PIPELINE, fuse, optimize  # noqa: E402
 from mcugrad.ir.trace import trace  # noqa: E402
 from mcugrad.quant import collect_ranges, quantize, quantize_input, run_int8  # noqa: E402
 from mcugrad.quant.int8ops import conv_kernel  # noqa: E402
+from mcugrad.quant.quantize import PadValueOutOfRange  # noqa: E402
 from mcugrad.quant.sim import dequantize  # noqa: E402
 from mcugrad.tensor import Tensor  # noqa: E402
 
@@ -392,6 +393,8 @@ def run_case(seed: int, n_inputs: int = 8, workdir: str | None = None, case=None
         row["fp32_max_err_lsb"] = f"{max(errs):.2f}" if errs else ""
         row["fp32_argmax_agree"] = f"{agree}/{rows_total}" if rows_total else ""
         stage = "ok" if row["n_mismatched_logits"] == 0 else "mismatch"
+    except PadValueOutOfRange as e:  # documented refusal, not a bug: the model is unsupported
+        stage, row["error"] = "rejected", f"{type(e).__name__}: {e}"[:300]
     except Exception as e:  # noqa: BLE001 -- every failure is a fuzz finding, recorded not raised
         row["error"] = f"{type(e).__name__}: {e}".replace("\n", " ")[:300]
         if os.environ.get("FUZZ_TRACEBACK"):
