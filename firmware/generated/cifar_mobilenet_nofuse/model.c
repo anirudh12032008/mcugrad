@@ -63,33 +63,79 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* SRDHM via its closed form floor((a*b + 2^30) / 2^31), a == b == INT32_MIN excepted (above).
+ * Proof that it equals the truncating-nudge form: if ab >= 0 the numerator ab + 2^30 is >= 0, so
+ * truncation is floor. If ab < 0 then n = ab + 1 - 2^30 < 0 and trunc(n / 2^31) = ceil(n / 2^31)
+ * = floor((n + 2^31 - 1) / 2^31) = floor((ab + 2^30) / 2^31). floor(p / 2^31) is the arithmetic
+ * shift p >> 31 (assumed, as for int32 below), and the result fits int32 except at MIN*MIN.
+ *
+ * MG_SRDHM_SPLIT16 (default on ARMv6-M, which has no 32x32->64 multiply and would call
+ * __aeabi_lmul, a full 64x64 product): the same floor from four 16x16 products in 32-bit
+ * arithmetic. a = ah*2^16 + al, b = bh*2^16 + bl, al, bl in [0, 2^16), ah, bh in [-2^15, 2^15):
+ *   ab + 2^30 = ah*bh*2^32 + (ah*bl + al*bh)*2^16 + al*bl + 2^30
+ * Every product fits: al*bl <= (2^16-1)^2 < 2^32 (uint32), |ah*bl|, |al*bh| < 2^31,
+ * |ah*bh| <= 2^30 (int32). Accumulate it as hi*2^32 + lo with lo in [0, 2^32): each m*2^16
+ * term (m = ah*bl or al*bh) adds floor(m / 2^16) to hi and (m mod 2^16)*2^16 to lo, every lo
+ * addition carrying into hi. Then floor((ab + 2^30) / 2^31) = 2*hi + (lo >> 31). hi itself is
+ * floor((ab + 2^30) / 2^32), within int32 for every input, so no intermediate wraps beyond the
+ * final mod-2^32 combine, which is exact because the result fits int32.
+ * tests/test_int8_kernels.py builds this path on the host and checks it against the bigint
+ * reference on the same cases as the default path. */
 static inline int32_t mg_srdhm(int32_t a, int32_t b)
 {
-    int64_t ab;
-    int64_t nudge;
     if (a == INT32_MIN && b == INT32_MIN) {
         return INT32_MAX;
     }
-    ab = (int64_t)a * (int64_t)b;
-    nudge = ab >= 0 ? (int64_t)(1 << 30) : (int64_t)(1 - (1 << 30));
-    return (int32_t)((ab + nudge) / (int64_t)((uint64_t)1 << 31));
+#if defined(MG_SRDHM_SPLIT16) || (defined(__ARM_ARCH_6M__) && !defined(MG_SRDHM_NO_SPLIT16))
+    {
+        const uint32_t al = (uint32_t)a & 0xFFFFu, bl = (uint32_t)b & 0xFFFFu;
+        const int32_t ah = a >> 16, bh = b >> 16;
+        const int32_t m1 = ah * (int32_t)bl, m2 = (int32_t)al * bh;
+        uint32_t lo = al * bl, t;
+        uint32_t hi = (uint32_t)(ah * bh) + (uint32_t)(m1 >> 16) + (uint32_t)(m2 >> 16);
+        t = lo + (1u << 30);             hi += t < lo; lo = t;
+        t = lo + ((uint32_t)m1 << 16);   hi += t < lo; lo = t;
+        t = lo + ((uint32_t)m2 << 16);   hi += t < lo; lo = t;
+        return (int32_t)((hi << 1) | (lo >> 31));
+    }
+#else
+    return (int32_t)(((int64_t)a * (int64_t)b + ((int64_t)1 << 30)) >> 31);
+#endif
 }
 
-/* Arithmetic right shift assumed for negative int32 (true for gcc/clang/arm/xtensa). */
-static inline int32_t mg_rdbpot(int32_t x, int exponent)
+/* One output channel's requant parameters, everything that depends only on (mult, shift), so a
+ * kernel computes them once per channel instead of once per output (mg_requant is make + apply).
+ * ls = max(shift, 0), rs = max(-shift, 0), mask = 2^rs - 1 (<= INT32_MAX since rs <= 31),
+ * thr = mask >> 1, the RDBPOT threshold before its sign term. */
+typedef struct {
+    int32_t mult;
+    int ls, rs;
+    int32_t mask, thr;
+} mg_rq_t;
+
+static inline mg_rq_t mg_rq_make(int32_t mult, int32_t shift)
 {
-    int32_t mask = (int32_t)(((int64_t)1 << exponent) - 1);
-    int32_t rem = x & mask;
-    int32_t thr = (mask >> 1) + (x < 0 ? 1 : 0);
-    return (x >> exponent) + (rem > thr ? 1 : 0);
+    mg_rq_t q;
+    q.mult = mult;
+    q.ls = shift > 0 ? (int)shift : 0;
+    q.rs = shift > 0 ? 0 : (int)-shift;
+    q.mask = (int32_t)((1u << q.rs) - 1u);
+    q.thr = q.mask >> 1;
+    return q;
+}
+
+/* requant = RDBPOT(SRDHM(acc << ls, mult), rs); the RDBPOT line is the formula above with
+ * mask and (mask >> 1) taken from q. Arithmetic right shift assumed for negative int32 (true for
+ * gcc/clang/arm/xtensa). */
+static inline int32_t mg_rq_apply(int32_t acc, mg_rq_t q)
+{
+    const int32_t x = mg_srdhm((int32_t)((uint32_t)acc << q.ls), q.mult);
+    return (x >> q.rs) + ((x & q.mask) > q.thr + (x < 0 ? 1 : 0) ? 1 : 0);
 }
 
 static inline int32_t mg_requant(int32_t acc, int32_t mult, int shift)
 {
-    int ls = shift > 0 ? shift : 0;
-    int rs = shift > 0 ? 0 : -shift;
-    int32_t a = (int32_t)((uint32_t)acc << ls);
-    return mg_rdbpot(mg_srdhm(a, mult), rs);
+    return mg_rq_apply(acc, mg_rq_make(mult, shift));
 }
 
 static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
@@ -111,11 +157,11 @@ static inline void mg_dot2_s8(const int8_t *x, const int8_t *w0, const int8_t *w
                               int32_t *a0, int32_t *a1)
 {
     int32_t s0 = 0, s1 = 0;
-    int i;
-    for (i = 0; i < n; i++) {
-        const int32_t v = x[i];
-        s0 += v * (int32_t)w0[i];
-        s1 += v * (int32_t)w1[i];
+    const int8_t *const end = x + n;
+    for (; x != end; x++, w0++, w1++) {
+        const int32_t v = *x;
+        s0 += v * (int32_t)*w0;
+        s1 += v * (int32_t)*w1;
     }
     *a0 += s0;
     *a1 += s1;
@@ -128,12 +174,36 @@ static inline int8_t mg_out_s8(int32_t acc, int32_t mult, int32_t shift, int32_t
     return mg_clamp_s8(mg_requant(acc, mult, (int)shift) + y_zp, act_min, act_max);
 }
 
+/* The same output stage with the channel's requant parameters precomputed (mg_rq_make). */
+static inline int8_t mg_rq_out_s8(int32_t acc, mg_rq_t q, int32_t y_zp, int32_t act_min, int32_t act_max)
+{
+    return mg_clamp_s8(mg_rq_apply(acc, q) + y_zp, act_min, act_max);
+}
+
 static inline int32_t mg_sum_s8(const int8_t *a, int n)
 {
     int32_t s = 0;
     int i;
     for (i = 0; i < n; i++) s += a[i];
     return s;
+}
+
+/* Sum of one OHWI filter's weights over the taps outside rows [ky0, ky1) x columns [kx0, kx1):
+ * the padded taps of a border pixel, each of which reads x_zp ("conv/fc" above).
+ * Needs kx0 <= kx1 (callers pass all-zero ranges for a window entirely in padding). */
+static inline int32_t mg_padsum_s8(const int8_t *wo, int KH, int KW, int CG, int ky0, int ky1, int kx0, int kx1)
+{
+    const int KR = KW * CG;
+    int32_t pad = 0;
+    int ky;
+    for (ky = 0; ky < KH; ky++, wo += KR) {
+        if (ky < ky0 || ky >= ky1) {
+            pad += mg_sum_s8(wo, KR);
+        } else {
+            pad += mg_sum_s8(wo, kx0 * CG) + mg_sum_s8(wo + kx1 * CG, (KW - kx1) * CG);
+        }
+    }
+    return pad;
 }
 
 /* Non-inline export of mg_requant for host testing via ctypes. */
@@ -176,54 +246,72 @@ static void mg_conv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
     const size_t KO = (size_t)KH * KR;
     const size_t XR = (size_t)W * C;
     int n, oy, ox, o, ky, kx;
+    if (groups == 1) {
+        for (o = 0; o < O; o += 2) {
+            const int pair = o + 1 < O, o1 = pair ? o + 1 : o;   /* odd last channel: pairs with itself */
+            const int8_t *w0 = w + (size_t)o * KO, *w1 = w + (size_t)o1 * KO;
+            const mg_rq_t q0 = mg_rq_make(out_mult[o], out_shift[o]);
+            const mg_rq_t q1 = mg_rq_make(out_mult[o1], out_shift[o1]);
+            const int32_t b0 = bias[o], b1 = bias[o1];
+            int8_t *yp = y + o;
+            for (n = 0; n < N; n++) {
+                for (oy = 0; oy < OH; oy++) {
+                    const int iy = oy * SH - PH;
+                    const int ky0 = iy < 0 ? -iy : 0, ky1 = H - iy < KH ? H - iy : KH;
+                    for (ox = 0; ox < OW; ox++, yp += O) {
+                        const int ix = ox * SW - PW;
+                        const int kx0 = ix < 0 ? -ix : 0, kx1 = W - ix < KW ? W - ix : KW;
+                        int32_t a0 = b0, a1 = b1;
+                        if (ky0 == 0 && ky1 == KH && kx0 == 0 && kx1 == KW) {   /* interior */
+                            const int8_t *xr = x + (((size_t)n * H + (size_t)iy) * W + (size_t)ix) * C;
+                            for (ky = 0; ky < KH; ky++, xr += XR) {
+                                mg_dot2_s8(xr, w0 + ky * KR, w1 + ky * KR, KR, &a0, &a1);
+                            }
+                        } else if (ky1 > ky0 && kx1 > kx0) {   /* border */
+                            const int8_t *xr = x + (((size_t)n * H + (size_t)(iy + ky0)) * W
+                                                    + (size_t)(ix + kx0)) * C;
+                            const int off = kx0 * C, len = (kx1 - kx0) * C;
+                            for (ky = ky0; ky < ky1; ky++, xr += XR) {
+                                mg_dot2_s8(xr, w0 + ky * KR + off, w1 + ky * KR + off, len, &a0, &a1);
+                            }
+                            a0 += x_zp * mg_padsum_s8(w0, KH, KW, C, ky0, ky1, kx0, kx1);
+                            a1 += x_zp * mg_padsum_s8(w1, KH, KW, C, ky0, ky1, kx0, kx1);
+                        } else {   /* window entirely in padding: every tap padded */
+                            a0 += x_zp * mg_padsum_s8(w0, KH, KW, C, 0, 0, 0, 0);
+                            a1 += x_zp * mg_padsum_s8(w1, KH, KW, C, 0, 0, 0, 0);
+                        }
+                        yp[0] = mg_rq_out_s8(a0, q0, y_zp, act_min, act_max);
+                        if (pair) yp[1] = mg_rq_out_s8(a1, q1, y_zp, act_min, act_max);
+                    }
+                }
+            }
+        }
+        return;
+    }
     for (n = 0; n < N; n++) {
         for (oy = 0; oy < OH; oy++) {
             const int iy = oy * SH - PH;
+            int ky0 = iy < 0 ? -iy : 0, ky1 = H - iy < KH ? H - iy : KH;
             for (ox = 0; ox < OW; ox++) {
                 const int ix = ox * SW - PW;
-                int ky0 = iy < 0 ? -iy : 0, ky1 = H - iy < KH ? H - iy : KH;
                 int kx0 = ix < 0 ? -ix : 0, kx1 = W - ix < KW ? W - ix : KW;
-                const int8_t *xw = x;   /* first in-bounds tap of the window */
+                int ky0p = ky0, ky1p = ky1;
                 int8_t *yp = y + (((size_t)n * OH + oy) * OW + ox) * O;
-                if (ky1 <= ky0 || kx1 <= kx0) {
-                    ky0 = ky1 = kx0 = kx1 = 0;   /* window entirely in padding */
-                } else {
-                    xw = x + (((size_t)n * H + (size_t)(iy + ky0)) * W + (size_t)(ix + kx0)) * C;
+                if (ky1p <= ky0p || kx1 <= kx0) {
+                    ky0p = ky1p = kx0 = kx1 = 0;   /* window entirely in padding */
                 }
-                o = 0;
-                if (groups == 1 && ky0 == 0 && ky1 == KH && kx0 == 0 && kx1 == KW) {
-                    for (; o + 1 < O; o += 2) {  /* interior: no padded tap */
-                        const int8_t *w0 = w + (size_t)o * KO;
-                        int32_t a0 = bias[o], a1 = bias[o + 1];
-                        for (ky = 0; ky < KH; ky++) {
-                            mg_dot2_s8(xw + (size_t)ky * XR, w0 + ky * KR, w0 + KO + ky * KR, KR, &a0, &a1);
-                        }
-                        yp[o] = mg_out_s8(a0, out_mult[o], out_shift[o], y_zp, act_min, act_max);
-                        yp[o + 1] = mg_out_s8(a1, out_mult[o + 1], out_shift[o + 1], y_zp, act_min, act_max);
-                    }
-                }
-                for (; o < O; o++) {   /* border pixels, grouped convs, odd last channel */
-                    const int8_t *wr = w + (size_t)o * KO;
-                    const size_t xg = groups == 1 ? 0 : (size_t)(o / OG) * CG;
+                for (o = 0; o < O; o++) {
+                    const int8_t *wo = w + (size_t)o * KO;
+                    const size_t xg = (size_t)(o / OG) * CG;
                     int32_t acc = bias[o];
-                    int32_t pad = 0;    /* sum of w over padded taps */
-                    for (ky = 0; ky < KH; ky++, wr += KR) {
-                        const int8_t *xr;
-                        if (ky < ky0 || ky >= ky1) {
-                            pad += mg_sum_s8(wr, KR);
-                            continue;
-                        }
-                        pad += mg_sum_s8(wr, kx0 * CG) + mg_sum_s8(wr + kx1 * CG, (KW - kx1) * CG);
-                        xr = xw + (size_t)(ky - ky0) * XR + xg;
-                        if (groups == 1) {  /* a row's in-bounds taps are contiguous in x and w */
-                            acc += mg_dot_s8(xr, wr + kx0 * CG, (kx1 - kx0) * CG);
-                        } else {
-                            for (kx = kx0; kx < kx1; kx++) {
-                                acc += mg_dot_s8(xr + (size_t)(kx - kx0) * C, wr + kx * CG, CG);
-                            }
+                    for (ky = ky0p; ky < ky1p; ky++) {
+                        const int8_t *xr = x + (((size_t)n * H + (size_t)(iy + ky)) * W + (size_t)(ix + kx0)) * C + xg;
+                        for (kx = kx0; kx < kx1; kx++) {
+                            acc += mg_dot_s8(xr + (size_t)(kx - kx0) * C, wo + ky * KR + kx * CG, CG);
                         }
                     }
-                    yp[o] = mg_out_s8(acc + x_zp * pad, out_mult[o], out_shift[o], y_zp, act_min, act_max);
+                    acc += x_zp * mg_padsum_s8(wo, KH, KW, CG, ky0p, ky1p, kx0, kx1);
+                    yp[o] = mg_out_s8(acc, out_mult[o], out_shift[o], y_zp, act_min, act_max);
                 }
             }
         }
@@ -235,13 +323,13 @@ static void mg_affine_s8(const int8_t *x, int n, int C, const int32_t *bias, int
                   const int32_t *out_mult, const int32_t *out_shift,
                   int32_t act_min, int32_t act_max)
 {
-    int i;
-    int c = 0;
-    for (i = 0; i < n; i++) {
-        y[i] = mg_clamp_s8(mg_requant((int32_t)x[i] - x_zp, out_mult[c], (int)out_shift[c])
-                               + bias[c] + y_zp,
-                           act_min, act_max);
-        if (++c == C) c = 0;
+    int i, c;
+    for (c = 0; c < C; c++) {
+        const mg_rq_t q = mg_rq_make(out_mult[c], out_shift[c]);
+        const int32_t b = bias[c];
+        for (i = c; i < n; i += C) {
+            y[i] = mg_clamp_s8(mg_rq_apply((int32_t)x[i] - x_zp, q) + b + y_zp, act_min, act_max);
+        }
     }
 }
 
@@ -260,7 +348,8 @@ static void mg_dwconv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
     int n, c, oy, ox, ky, kx;
     for (c = 0; c < C; c++) {
         const int8_t *wc = w + (size_t)c * KH * KW;
-        const int32_t b = bias[c], mult = out_mult[c], shift = out_shift[c];
+        const int32_t b = bias[c];
+        const mg_rq_t q = mg_rq_make(out_mult[c], out_shift[c]);
         int32_t w0 = 0, w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0, w6 = 0, w7 = 0, w8 = 0;
         if (k33) {
             w0 = wc[0]; w1 = wc[1]; w2 = wc[2];
@@ -303,7 +392,7 @@ static void mg_dwconv2d_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
                             }
                         }
                     }
-                    yc[((size_t)oy * OW + ox) * C] = mg_out_s8(acc, mult, shift, y_zp, act_min, act_max);
+                    yc[((size_t)oy * OW + ox) * C] = mg_rq_out_s8(acc, q, y_zp, act_min, act_max);
                 }
             }
         }
@@ -318,23 +407,26 @@ static void mg_conv1x1_nhwc_s8(const int8_t *x, int N, int H, int W, int C,
 {
     const int OH = (H - 1) / SH + 1;
     const int OW = (W - 1) / SW + 1;
-    int n, oy, ox, o;
-    for (n = 0; n < N; n++) {
-        for (oy = 0; oy < OH; oy++) {
-            for (ox = 0; ox < OW; ox++) {
-                const int8_t *xp = x + (((size_t)n * H + (size_t)oy * SH) * W + (size_t)ox * SW) * C;
-                int8_t *yp = y + (((size_t)n * OH + oy) * OW + ox) * O;
-                for (o = 0; o + 1 < O; o += 2) {
-                    const int8_t *w0 = w + (size_t)o * C;
-                    int32_t a0 = bias[o], a1 = bias[o + 1];
-                    mg_dot2_s8(xp, w0, w0 + C, C, &a0, &a1);
-                    yp[o] = mg_out_s8(a0, out_mult[o], out_shift[o], y_zp, act_min, act_max);
-                    yp[o + 1] = mg_out_s8(a1, out_mult[o + 1], out_shift[o + 1], y_zp, act_min, act_max);
-                }
-                if (o < O) {
-                    yp[o] = mg_out_s8(bias[o] + mg_dot_s8(xp, w + (size_t)o * C, C), out_mult[o],
-                                      out_shift[o], y_zp, act_min, act_max);
-                }
+    const size_t XS = (size_t)SW * C;
+    int ox, o;
+    for (o = 0; o < O; o += 2) {
+        const int pair = o + 1 < O, o1 = pair ? o + 1 : o;   /* odd last channel: pairs with itself */
+        const int8_t *w0 = w + (size_t)o * C, *w1 = w + (size_t)o1 * C;
+        const mg_rq_t q0 = mg_rq_make(out_mult[o], out_shift[o]);
+        const mg_rq_t q1 = mg_rq_make(out_mult[o1], out_shift[o1]);
+        const int32_t b0 = bias[o], b1 = bias[o1];
+        int8_t *yp = y + o;
+        /* stride 1: the N*H*W input pixels are one contiguous run, one per output pixel */
+        const int rows = SH == 1 && SW == 1 ? 1 : N * OH;
+        const int cols = SH == 1 && SW == 1 ? N * OH * OW : OW;
+        int r;
+        for (r = 0; r < rows; r++) {
+            const int8_t *xp = x + (size_t)(r / OH * H + r % OH * SH) * W * C;
+            for (ox = 0; ox < cols; ox++, xp += XS, yp += O) {
+                int32_t a0 = b0, a1 = b1;
+                mg_dot2_s8(xp, w0, w1, C, &a0, &a1);
+                yp[0] = mg_rq_out_s8(a0, q0, y_zp, act_min, act_max);
+                if (pair) yp[1] = mg_rq_out_s8(a1, q1, y_zp, act_min, act_max);
             }
         }
     }
@@ -380,9 +472,17 @@ static void mg_fc_s8(const int8_t *x, int N, int K, const int8_t *w, int M,
     int n, m;
     for (n = 0; n < N; n++) {
         const int8_t *xn = x + (size_t)n * K;
-        for (m = 0; m < M; m++) {
-            y[(size_t)n * M + m] = mg_out_s8(bias[m] + mg_dot_s8(xn, w + (size_t)m * K, K), out_mult[m],
-                                             out_shift[m], y_zp, act_min, act_max);
+        int8_t *yn = y + (size_t)n * M;
+        for (m = 0; m + 1 < M; m += 2) {
+            const int8_t *w0 = w + (size_t)m * K;
+            int32_t a0 = bias[m], a1 = bias[m + 1];
+            mg_dot2_s8(xn, w0, w0 + K, K, &a0, &a1);
+            yn[m] = mg_out_s8(a0, out_mult[m], out_shift[m], y_zp, act_min, act_max);
+            yn[m + 1] = mg_out_s8(a1, out_mult[m + 1], out_shift[m + 1], y_zp, act_min, act_max);
+        }
+        if (m < M) {
+            yn[m] = mg_out_s8(bias[m] + mg_dot_s8(xn, w + (size_t)m * K, K), out_mult[m],
+                              out_shift[m], y_zp, act_min, act_max);
         }
     }
 }
