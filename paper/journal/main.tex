@@ -67,13 +67,19 @@ that deriving requantization multipliers from float64 instead of float32 scales 
 CIFAR-10 MobileNet it changes the int8 logits of \ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\
 of \ScaleRndCifarOneZeroSgdSZeroNImages\ test images and the predicted class of
 \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips, while leaving accuracy unchanged. With scales
-rounded to float32 first, the generated C agrees with TFLM on every logit of every image of
-both models. On the RP2040 the generated MNIST model needs \LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of
-model and runtime flash, attributed from the linker map, against
-\LinkmapRpTflmMnistCnnModelRuntimeKb\,KB for TFLM, and \StaticRamRpMnistCnn\,KB
-of static RAM against \StaticRamRpOnnxTwocMnistCnn\,KB for the onnx2c code generator. Under
-QEMU it retires \EmuRatioMin--\EmuRatioMax$\times$ fewer instructions per inference than TFLM
-with reference kernels, with logits bit-identical to the host build on both target ISAs.
+rounded to float32 first, the generated C agrees with TFLM's reference kernels on every logit
+of the \HostTflmNMnistCnn\ MNIST and \HostTflmNCifarMobilenet\ CIFAR-10 test images compiled
+into the firmware; residual addition and the ResNet-8 model are not yet covered by that check.
+The mechanism was also reported, for a CMSIS-NN kernel-test generator, shortly before this
+work; our contribution is its systematic characterization and the end-to-end evidence. On the
+RP2040 the generated MNIST model needs \LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of model and
+runtime flash, attributed from the linker map, against \LinkmapRpTflmMnistCnnModelRuntimeKb\,KB
+for TFLM and \LinkmapRpOnnxTwocMnistCnnModelRuntimeKb\,KB for the onnx2c code generator, and
+\StaticRamRpMnistCnn\,KB of static RAM against \StaticRamRpTflmMnistCnnTightArena\,KB for TFLM
+with a right-sized arena and \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c's float build. Under
+ARMv6-M emulation it retires \EmuArmRatioMnistCnn--\EmuArmRatioCifarMobilenet$\times$ fewer
+instructions per inference than TFLM with reference kernels (instruction counts, not latency),
+with logits bit-identical to the host build on both target ISAs.
 Every latency and on-device cell is pending a board and is marked as such.
 \end{abstract}
 
@@ -122,9 +128,12 @@ is told otherwise. mcugrad's first host comparison against TFLM agreed on every 
 class of a CIFAR-10 MobileNet and disagreed on a handful of int8 logits. Tracing every
 intermediate tensor in both runtimes located the cause in the multipliers, not in any kernel
 (Section~\ref{sec:scale}). The TFLite specification disclaims cross-implementation
-bit-exactness, and an open TensorFlow issue shows the symptom without naming the
-cause~\cite{tf104605}. We quantify it over every checkpoint we trained and over untrained
-controls, and we state the rule that removes it.
+bit-exactness, and a TensorFlow issue shows the symptom without naming the
+cause~\cite{tf104605}. A CMSIS-NN kernel-test generator recently hit and fixed the same
+multiplier mismatch~\cite{heliacoretester215}. We do not claim the rule as new; we
+characterize systematically, over every checkpoint we trained and over untrained controls,
+how often it changes multipliers, activations, logits and classes, and show its end-to-end
+effect in a compiler that adopts it.
 
 This article is the journal version of a conference paper. It keeps every claim of that paper
 and adds the material a seven-page format could not hold: the background needed to follow the
@@ -307,9 +316,16 @@ models here show no drop that would motivate more.
 
 On portability, Shin finds that int8 outputs agree exactly only between targets sharing an
 integer kernel~\cite{shin2026int8portable}, and Chen shows on GPU kernels that the scale
-representation decides cross-implementation bit-exactness~\cite{chen2026deterministic}.
-Neither measures the float64/float32 scale choice on MCU runtimes. We are not aware of a
-prior report naming that cause; an open TensorFlow issue shows the same last-bit symptom on a
+representation decides cross-implementation bit-exactness~\cite{chen2026deterministic}; Chen
+also localizes INT8 GPU kernel divergence to scale application and output
+rounding~\cite{chen2026integeralibi}. Neither measures the float64/float32 scale choice on MCU
+runtimes. The closest prior report is AmbiqAI's helia-core-tester: its CMSIS-NN kernel-test
+generator derived per-channel multipliers from float32 effective scales, which differ from
+those of TFLite's double-precision \texttt{QuantizeMultiplier} and shift outputs near rounding
+boundaries by one LSB; the fix computes them in float64~\cite{heliacoretester215}. That issue
+states the mechanism for a test generator. We measure its incidence and effect across trained
+and untrained models and through a deployed artifact, and state it as a requirement for
+cross-runtime bit-exactness. A TensorFlow issue shows the same last-bit symptom on a
 re-implementation of quantized \texttt{CONV\_2D}~\cite{tf104605}, and the TFLite specification
 disclaims bit-exactness across implementations~\cite{tflitequantspec}.
 
@@ -931,8 +947,11 @@ argmax on a test set is validated against a different program from the one the f
 Second, the fix is a rule, not a kernel change. A runtime or converter that must agree
 bit-for-bit with a \texttt{.tflite} consumer has to round every scale to float32 before
 deriving any multiplier, so that both sides evaluate \texttt{QuantizeMultiplier} on the same
-three doubles. After mcugrad adopted the rule, the host TFLM build agrees with the generated C
-on every logit of every image of both models (Section~\ref{sec:exporter}). Re-running every
+three doubles. After mcugrad adopted the rule, the host TFLM build (reference kernels) agrees
+with the generated C on every logit of the \HostTflmNMnistCnn\ MNIST and
+\HostTflmNCifarMobilenet\ CIFAR-10 images compiled into the firmware
+(Section~\ref{sec:exporter}); the residual \texttt{add} has no TFLM check yet, and the trained
+ResNet-8 has not been quantized. Re-running every
 bench after the fix changed emitted constants and no reported accuracy, arena or size
 (Section~\ref{sec:quantacc}); the result is now agreement by construction, not by measurement,
 and a test asserts the property on every quantized graph.
@@ -1145,12 +1164,13 @@ their momentum reset, as noted in Section~\ref{sec:setup}. The seed-0 \texttt{re
 twice the same way, reaches \TrainCifarOneZeroResnetSgdSZeroBestVal\% in fp32 (best of
 \TrainCifarOneZeroResnetSgdSZeroEpochs\ epochs at epoch \TrainCifarOneZeroResnetSgdSZeroBestEpoch;
 final training accuracy \TrainCifarOneZeroResnetSgdSZeroFinalTrainAcc\%;
-\TrainCifarOneZeroResnetSgdSZeroWallHours\,h). That is above the \MlperfTinyIcTargetPct\% top-1
-quality target that MLPerf Tiny's closed division sets for this
-task~\cite{banbury2021mlperftiny,mlperftinyrules}. The closed division fixes the reference
-model and forbids retraining, and this network is retrained in mcugrad with BatchNorm in
-place of convolution biases, so it is not a closed-division model; it is a single seed, and
-its int8 accuracy is not reported here. Every run keeps the checkpoint
+\TrainCifarOneZeroResnetSgdSZeroWallHours\,h). That is above the 85\% top-1 quality target
+that the MLPerf Tiny rules set for this task's closed division (a literature
+figure~\cite{banbury2021mlperftiny,mlperftinyrules}, not our measurement). The closed division
+fixes the reference model and forbids retraining, and this network is retrained in mcugrad
+with BatchNorm in place of convolution biases and selected on the test split from a single
+seed, so it is not a closed-division model and we make no MLPerf Tiny quality claim; its int8
+accuracy is not reported here. Every run keeps the checkpoint
 with the best accuracy on the test split, which also serves as the validation set; on every
 completed run, best and final-epoch accuracy differ by at most \TrainBestFinalMaxGap\,pp, so
 this selection does not inflate the reported numbers. The trainer is a Python autograd

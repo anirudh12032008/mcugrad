@@ -607,18 +607,6 @@ if __name__ == "__main__":
     fuzz_numbers(read("fuzz_codegen.csv"))
 
 
-# --- MLPerf Tiny quality target (append-only) -------------------------------------------
-
-def mlperf_target() -> None:
-    # External constant, not a measurement: MLPerf Tiny v1.x rules, image classification
-    # (ResNet-8 / CIFAR-10) closed-division quality target, top-1 % (MLPerfTiny_Rules.adoc).
-    _append_macros({"MlperfTinyIcTargetPct": "85"}, "MLPerf Tiny target")
-
-
-if __name__ == "__main__":
-    mlperf_target()
-
-
 # --- emulation calibration factor (append-only) ---------------------------------------------
 
 def emu_tick(e: list[dict[str, str]] | None) -> None:
@@ -632,3 +620,22 @@ def emu_tick(e: list[dict[str, str]] | None) -> None:
 
 if __name__ == "__main__":
     emu_tick(read("emulated.csv"))
+
+
+# --- host TFLM comparison scope (append-only) ------------------------------------------------
+
+def host_tflm_n() -> None:
+    """HostTflmN{Model}: images in each host TFLM run (results/logs/host/tflm_host_*.log), the
+    scope of the generated-C-vs-TFLM logit agreement."""
+    sys.path.insert(0, str(ROOT / "firmware"))
+    from parse_uart import parse as parse_log
+    m = {}
+    for f in sorted((RESULTS / "logs" / "host").glob("tflm_host_*.log")):
+        kv = parse_log(f.read_text(errors="replace"))
+        m[f"HostTflmN{camel(kv['model'])}"] = num(kv["n_images"], "int")
+    if m:
+        _append_macros(m, "host TFLM scope")
+
+
+if __name__ == "__main__":
+    host_tflm_n()
