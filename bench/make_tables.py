@@ -583,3 +583,25 @@ def linkmap(rows: list[dict[str, str]] | None) -> None:
 if __name__ == "__main__":
     linkmap(read("sizes/linkmap.csv"))
 
+
+# --- random-model fuzzing of the compiler (append-only) ------------------------------------
+
+def fuzz_numbers(rows: list[dict[str, str]] | None) -> None:
+    """results/fuzz_codegen.csv (one row per seed) -> Fuzz* macros."""
+    if not rows:
+        return
+    agree = [tuple(map(int, r["fp32_argmax_agree"].split("/"))) for r in rows if r["fp32_argmax_agree"]]
+    _append_macros({
+        "FuzzModels": num(str(len(rows)), "int"),
+        "FuzzOk": num(str(sum(r["stage"] == "ok" for r in rows)), "int"),
+        "FuzzCompileOk": num(str(sum(r["compile_ok"] == "1" for r in rows)), "int"),
+        "FuzzInputs": num(str(sum(int(r["n_inputs"]) for r in rows)), "int"),
+        "FuzzBytes": num(str(sum(int(r["n_logits"]) for r in rows)), "int"),
+        "FuzzBytesDiff": num(str(sum(int(r["n_mismatched_logits"]) for r in rows)), "int"),
+        "FuzzFpArgmaxAgree": num(str(sum(a for a, _ in agree)), "int"),
+        "FuzzFpArgmaxN": num(str(sum(b for _, b in agree)), "int"),
+    }, "fuzz")
+
+
+if __name__ == "__main__":
+    fuzz_numbers(read("fuzz_codegen.csv"))

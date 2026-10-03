@@ -322,7 +322,8 @@ this paper follows by attributing flash to model, runtime and platform from the 
 performance~\cite{hoefler2015scientific} inform the harness protocol. Differential compiler
 testing treats a numerical mismatch between two implementations of one graph as a
 bug~\cite{liu2023nnsmith,liu2022tzer,lin2023deepdiffer}; mcugrad's TFLM comparison is a
-two-implementation instance of that reading, far from fuzzing scale.
+two-implementation instance of that reading on the shipped models, and its random-model fuzzer
+(Section~\ref{sec:fuzz}) applies it to generated graphs within the supported operator set.
 
 \subsection{Seed variance and statistical reporting}
 Bouthillier et al.\ show that seed and data-order variance is often larger than the
@@ -1261,6 +1262,43 @@ compiled for the host, all report \CodegenCifarMobilenetIntAcc\%. Against TFLM t
 also complete (Section~\ref{sec:exporter}), so on the host the chain simulator = generated C =
 TFLM holds to the byte for both trained models.
 
+\subsection{Random-model differential fuzzing}\label{sec:fuzz}
+The shipped models exercise only the operator configurations they happen to contain, so the
+compiler is also fuzzed with random models (\texttt{bench/fuzz\_codegen.py}). A seeded
+generator builds a random but valid model from what the compiler declares supported: an input
+authored in either layout, with batch, channels and spatial size drawn at random; a body of
+convolutions (square and non-square kernels, strides, asymmetric padding, grouped and
+depthwise, optional bias, rescaled weights, all-zero output channels) with optional BatchNorm
+and ReLU, max and average pooling, identity and projection residual blocks, zero and non-zero
+spatial pads, standalone ReLUs, layout-switching transposes and 4-D reshapes; and a head of
+flatten and linear layers, optionally after a global average pool and before a softmax, or a
+4-D output. Fusion is on or off, weights per-channel or per-tensor, and the calibration set is
+a few random inputs. Each model goes through exactly the shipped pipeline (trace, passes,
+calibration, quantization, emission) and is compiled with \texttt{-std=c99 -Wall -Wextra
+-pedantic -Werror}. A case fails if any stage raises, if \texttt{model.c} mentions
+\texttt{malloc}, a float type or \texttt{math.h}, if the optimized fp32 IR departs from the
+eager model, or if any output byte of \texttt{model\_run} differs from the simulator, on
+uniform random int8 inputs and the quantized calibration inputs.
+
+Over \FuzzModels\ seeded models, all \FuzzOk\ passed: \FuzzCompileOk\ compiled warning-free,
+and \FuzzBytesDiff\ of \FuzzBytes\ output bytes over \FuzzInputs\ inputs differed from the
+simulator. A report-only check against the fp32 IR on calibration inputs agrees on
+\FuzzFpArgmaxAgree\ of \FuzzFpArgmaxN\ argmaxes; it measures quantization rounding on random
+weights, not accuracy.\src{results/fuzz\_codegen.csv, results/notes/fuzz\_codegen.md} The
+emitted C never disagreed with the simulator, so no kernel or planner bug surfaced; the
+findings were upstream and are fixed, each with a minimized regression test in the suite.
+Tracing inferred a bias's axis by searching the input shape for the bias length, so a square
+matmul added its bias along the batch and a single-channel convolution bias blocked BatchNorm
+folding. The layout pass treated user transposes and reshapes as layout-unknown and
+transposed their outputs a second time. Clang's \texttt{-Wunused-function} rejected models
+that pasted helper functions their kernels never call. Quantization overwrote every pad
+value with the zero point, padding with zero regardless of the requested value, which the
+report-only fp32 check exposed. The same check led to lowering a padded average pool to an
+exact pad followed by an unpadded pool, because the fp32 operator counts padded zeros in its
+divisor while the int8 kernel, like TFLite's, does not. The generator covers only supported
+operators, and the oracle is the simulator, so a bug shared by the simulator and the C kernels
+would not show; the fp32 check is the only guard against that.
+
 \subsection{Footprint}\label{sec:footprint}
 \begin{table}[t]
 \centering\caption{Flash excluding the embedded test set (so still including SDK, C library
@@ -1548,8 +1586,9 @@ run were resumed once with their momentum reset.
 \emph{Definition of bit-exactness.} Bit-exactness is defined against mcugrad's own simulator,
 with TFLM's reference kernels as the only external integer oracle, on two trained models and
 the operators they contain; the residual \texttt{add} and the softmax have no external oracle.
-This is a two-implementation differential test on hand-built models, far from NNSmith-style
-fuzzing over random graphs~\cite{liu2023nnsmith}. The scale-precision study covers three
+The random-model fuzzer of Section~\ref{sec:fuzz} widens the operator configurations covered
+but is narrower than NNSmith~\cite{liu2023nnsmith}: it draws only operators the compiler
+supports, runs no sanitizer or cross-compiler, and compares against the same simulator. The scale-precision study covers three
 architectures, one calibration method and one requantization scheme.
 
 \emph{Statistics.} Accuracy comparisons are single-seed on a single test set, with binomial

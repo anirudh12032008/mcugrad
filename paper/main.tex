@@ -348,6 +348,19 @@ matches the simulator on every emitted image of every model, fused and unfused
 \BitexactCifarMobilenetMismatch\ in \BitexactCifarMobilenetN\ CIFAR-10 images), so the table's
 accuracy is the C artifact's accuracy on the host.
 
+\textbf{Random-model fuzzing.}\label{sec:fuzz} To test the compiler beyond the shipped models,
+a seeded generator builds random valid CNNs from the supported operators (convolutions with
+mixed kernel shapes, strides, padding and groups; BatchNorm; pooling; residual blocks; pads;
+layout-switching transposes and reshapes; linear heads), with fusion on or off and per-channel
+or per-tensor weights, and takes each through the shipped pipeline to C built with
+\texttt{-Werror} (\texttt{results/notes/fuzz\_codegen.md}). All \FuzzModels\ models compiled
+cleanly, and \FuzzBytesDiff\ of \FuzzBytes\ output bytes over \FuzzInputs\ inputs differed from
+the simulator. The campaign found no kernel or planner bug, but it found and we fixed bugs
+upstream of them: a bias axis inferred from tensor sizes during tracing, a layout pass that
+transposed user transposes and reshapes a second time, unused helpers that broke clang
+\texttt{-Werror} builds, and quantization that replaced non-zero pad values with the zero
+point. Weights and data are random, so this tests the compiler, not accuracy.
+
 \subsection{Footprint}\label{sec:footprint}
 \begin{table}[t]
 \centering\caption{Flash excluding the embedded test set (so still including SDK, C library and
@@ -465,8 +478,10 @@ calibration~\cite{migacz2017tensorrt,wu2020integer,banner2019post,nagel2019dfq,
 nagel2020adaround}. The planner keeps the topological order and operator semantics, so it
 cannot go below LOAD~\cite{ahn2020ordering,liberis2019reordering,lin2021mcunetv2}.
 Bit-exactness is defined against mcugrad's simulator, with TFLM as the only external integer
-oracle. This is a two-implementation differential test, far from NNSmith-style
-fuzzing~\cite{liu2023nnsmith}. The scale-precision study covers three architectures and one
+oracle. The random-model fuzzer (Sec.~\ref{sec:fuzz}) is narrower than
+NNSmith~\cite{liu2023nnsmith}: it draws only operators the compiler supports, runs no sanitizer
+or cross-compiler, and compares against the same simulator, so a bug shared by the simulator
+and the C kernels would escape it. The scale-precision study covers three architectures and one
 requantization scheme. Flash is attributed from linker maps whose groups sum to each ELF total,
 but merged string pools make TFLM's runtime group a lower bound (Sec.~\ref{sec:footprint}).
 On the RP2040, build configuration rather than chip-to-chip variation is reported to dominate
