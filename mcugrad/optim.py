@@ -14,7 +14,7 @@ from typing import Any
 from mcugrad import _kernels as K
 from mcugrad.ops.conv import use_c
 
-USE_C = True  # SGD.step in C: same f64 expressions, rounded to f32 at the same points
+USE_C = True  # SGD/Adam.step in C: same f64 expressions, rounded to f32 at the same points
 
 
 class _Optimizer:
@@ -91,6 +91,18 @@ class Adam(_Optimizer):
         bc2 = 1 - b2**self.t
         step_size = self.lr / bc1
         sq_bc2 = math.sqrt(bc2)
+        if use_c(USE_C) and all(_f32(p.data) and (p.grad is None or _f32(p.grad.data))
+                                 for p in self.params):
+            for p in self.params:
+                if p.grad is None:
+                    continue
+                k, n = id(p), len(p.data)
+                if k not in self.m:
+                    self.m[k] = array.array("f", bytes(4 * n))
+                    self.v[k] = array.array("f", bytes(4 * n))
+                K.adam(p.data, p.grad.data, self.m[k], self.v[k], n, step_size, b1, b2,
+                       self.eps, sq_bc2, self.weight_decay)
+            return
         for p, g in self._grads():
             k = id(p)
             if k not in self.m:

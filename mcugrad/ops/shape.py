@@ -29,6 +29,18 @@ def transpose(a, perm, layout=None):
     if sorted(perm) != list(range(a.ndim)):
         raise ValueError(f"bad perm {perm} for ndim {a.ndim}")
     out_shape = tuple(a.shape[p] for p in perm)
+    if perm == (1, 0):  # 2-D: copy whole columns with strided slices instead of per element
+        R, C = a.shape
+        y = T.new(R * C)
+        for j in range(C):
+            y[j * R:(j + 1) * R] = a.data[j::C]
+
+        def backward2(g):
+            dx = T.new(R * C)
+            for j in range(C):
+                dx[j::C] = g[j * R:(j + 1) * R]
+            return (dx,)
+        return T.result(y, out_shape, (a,), backward2, layout or "NCHW")
     in_st = T.strides(a.shape)
     imap = index_map(out_shape, [in_st[p] for p in perm])
     y = T.array.array(T.DTYPE, [a.data[i] for i in imap])

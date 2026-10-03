@@ -39,6 +39,7 @@ _SIGS = {
     "mg_bn_bwd_f32": "fffffFFFXD" + "i" * 7,
     "mg_relu_f32": "fFi", "mg_relu_bwd_f32": "ffFi", "mg_add_f32": "ffFi",
     "mg_sgd_f32": "FfFiDDDii",
+    "mg_adam_f32": "FfFFiDDDDDD",
 }
 _CTYPE = {
     "f": ctypes.POINTER(ctypes.c_float), "F": ctypes.POINTER(ctypes.c_float),
