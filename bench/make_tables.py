@@ -544,3 +544,42 @@ def emulated_numbers(e: list[dict[str, str]] | None) -> None:
 
 if __name__ == "__main__":
     main_extra()
+
+
+# --- linker-map flash attribution (append-only; the functions above are untouched) ----------
+
+def _append_macros(m: dict[str, str], what: str) -> None:
+    digits = str.maketrans({d: w for d, w in zip("0123456789", "Zero One Two Three Four Five Six Seven Eight Nine".split())})
+    with (TABLES / "numbers.tex").open("a") as f:
+        f.write("".join(f"\\newcommand{{\\{k.translate(digits)}}}{{{v}}}\n" for k, v in sorted(m.items())))
+    print(f"appended {len(m)} {what} macros")
+
+
+def linkmap(rows: list[dict[str, str]] | None) -> None:
+    """results/sizes/linkmap.csv -> Linkmap{Rp,Esp}{Runtime}{Model}{Model,Runtime,Platform,Testset}
+    (bytes) and ...ModelRuntimeKb, plus paper/tables/linkmap.tex (KB; randinit rows omitted)."""
+    board = {"rp2040": "Rp", "esp32s3": "Esp"}
+    builds: dict[tuple[str, str, str], dict[str, int]] = {}
+    for r in rows or []:
+        builds.setdefault((r["target"], r["runtime"], r["model"]), {})[r["group"]] = int(r["flash_bytes"])
+    m: dict[str, str] = {}
+    table = []
+    for (tgt, rt, model), g in builds.items():
+        k = f"Linkmap{board[tgt]}{camel(rt)}{camel(model)}"
+        for grp in ("model", "runtime", "platform", "testset"):
+            m[f"{k}{camel(grp)}"] = num(str(g[grp]), "int")
+        m[f"{k}ModelRuntimeKb"] = num(str(g["model"] + g["runtime"]), "kb")
+        if not model.endswith("_randinit"):
+            table.append([tex(tgt), tex(rt), tex(model)] +
+                         [num(str(g[x]), "kb") for x in ("model", "runtime", "platform", "testset")] +
+                         [num(str(g["model"] + g["runtime"]), "kb")])
+    table.sort(key=lambda r: (r[0], r[2], r[1]))
+    write("linkmap", "lllrrrrr",
+          ["Board", "Runtime", "Model", "Model", "Runtime", "Platform", "Test set", "M+R"], table)
+    if m:
+        _append_macros(m, "linker-map")
+
+
+if __name__ == "__main__":
+    linkmap(read("sizes/linkmap.csv"))
+

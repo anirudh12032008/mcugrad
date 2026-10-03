@@ -52,7 +52,8 @@ multipliers across the trained models studied. On a CIFAR-10 MobileNet it change
 logits of \ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\ of \ScaleRndCifarOneZeroSgdSZeroNImages\
 test images and the predicted class of \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips. With scales rounded
 to float32 first, the generated C agrees with TFLM on every logit. On the RP2040 the generated MNIST model needs
-\FlashModelOnlyRpMnistCnn\,KB of flash against \FlashModelOnlyRpTflmMnistCnn\,KB for TFLM, and
+\LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of model and runtime flash (from the linker map)
+against \LinkmapRpTflmMnistCnnModelRuntimeKb\,KB for TFLM, and
 \StaticRamRpMnistCnn\,KB of RAM against \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c. Under
 emulation it retires \EmuRatioMin--\EmuRatioMax$\times$ fewer instructions per inference than
 TFLM with reference kernels, with logits bit-identical to the host build.
@@ -215,9 +216,11 @@ hash.
 no hardware divide, SIMD or DWT counter) built with pico-sdk~\cite{picosdk} and
 \texttt{arm-none-eabi-gcc} at \texttt{-O3}; ESP32-S3 (Xtensa LX7, 512\,KB SRAM) built with
 ESP-IDF~\cite{espidf} v5.5.5. Flash and static RAM come from each toolchain's \texttt{size -A}
-of the linked ELF, captured under \texttt{results/sizes/}. We report \emph{model-only flash},
-the ELF total minus the embedded test set, which is identical across
-runtimes~\cite{banbury2021micronets}. The firmware harness (\texttt{firmware/common/
+of the linked ELF, captured under \texttt{results/sizes/}. The GNU \texttt{ld} map of each link
+attributes every flash byte to the \emph{model} (weights, requantization tables), the
+\emph{runtime} (kernels, interpreter), the \emph{platform} (SDK, C library, harness) or the
+embedded \emph{test set}, which is identical across runtimes~\cite{banbury2021micronets}; the
+groups sum to the ELF total to the byte. Runtimes are compared on model plus runtime. The firmware harness (\texttt{firmware/common/
 bench\_main.c}) times \texttt{model\_run} under MLPerf Tiny's median-of-runs
 protocol~\cite{banbury2021mlperftiny,mlperftinyrules,hoefler2015scientific} and checks
 on-device accuracy against labels compiled into flash. No board was available, so every latency
@@ -347,36 +350,54 @@ accuracy is the C artifact's accuracy on the host.
 
 \subsection{Footprint}\label{sec:footprint}
 \begin{table}[t]
-\centering\caption{Model-only flash (ELF total minus the embedded test set), static RAM
-(.data + .bss, including the arena) and planned arena, in KB, from the linked ELFs. TFLM's
-arena is the shipped capacity.}
+\centering\caption{Flash excluding the embedded test set (so still including SDK, C library and
+harness), static RAM (.data + .bss, including the arena) and planned arena, in KB, from the
+linked ELFs. TFLM's arena is the shipped capacity.}
 \label{tab:device}
 \fittable{\input{tables/device}}
 \end{table}
-All images in Table~\ref{tab:device} link. On the RP2040, the generated \texttt{mnist\_cnn}
-needs \FlashModelOnlyRpMnistCnn\,KB of model-only flash against \FlashModelOnlyRpTflmMnistCnn\,KB
-for TFLM, and \texttt{cifar\_mobilenet} \FlashModelOnlyRpCifarMobilenet\ against
-\FlashModelOnlyRpTflmCifarMobilenet\,KB. The difference is code: \texttt{.text} is
-\TextRpMnistCnn\,KB for the straight-line C against \TextRpTflmMnistCnn\,KB for the interpreter
-plus its kernels. This matches the interpreter overhead reported on larger
+\begin{table}[t]
+\centering\caption{Flash by linker-map attribution (KB): model constants, runtime code
+(kernels, interpreter), platform (SDK, C library, harness) and test set; M+R is model plus
+runtime. Groups sum to the ELF total.}
+\label{tab:linkmap}
+\fittable{\input{tables/linkmap}}
+\end{table}
+All images in Table~\ref{tab:device} link, and Table~\ref{tab:linkmap} splits each one's flash
+by the linker map. On the RP2040, the generated \texttt{mnist\_cnn} needs
+\LinkmapRpMcugradMnistCnnModelRuntimeKb\,KB of model plus runtime flash against
+\LinkmapRpTflmMnistCnnModelRuntimeKb\,KB for TFLM, and \texttt{cifar\_mobilenet}
+\LinkmapRpMcugradCifarMobilenetModelRuntimeKb\ against
+\LinkmapRpTflmCifarMobilenetModelRuntimeKb\,KB. The model constants are of similar size
+(\LinkmapRpMcugradMnistCnnModel\ against \LinkmapRpTflmMnistCnnModel\,B for \texttt{mnist\_cnn});
+the difference is runtime code, \LinkmapRpMcugradMnistCnnRuntime\,B of straight-line C against
+\LinkmapRpTflmMnistCnnRuntime\,B for the interpreter plus its kernels. This matches the
+interpreter overhead reported on larger
 cores~\cite{lin2020mcunet,hymel2022edgeimpulse,vankempen2023mlonmcu,carnelos2024microflow}; we
-know of no published figure for a Cortex-M0+. Static RAM is \StaticRamRpMnistCnn\ against
+know of no published figure for a Cortex-M0+. For \texttt{mnist\_cnn} the platform
+(\LinkmapRpMcugradMnistCnnPlatform\,B under mcugrad's harness) outweighs model and runtime
+together, which is why flash net of the test set alone (Table~\ref{tab:device}) overstates the cost of a model.
+Static RAM is \StaticRamRpMnistCnn\ against
 \StaticRamRpTflmMnistCnn\,KB with TFLM's over-provisioned arena, and \StaticRamRpTflmMnistCnnTightArena\,KB
 for TFLM tightened to its host-measured \HostTflmArenaMnistCnn\,B arena. That arena (against
 mcugrad's \ArenaMnistCnn\,B) also holds per-tensor metadata, so it is not a planner comparison.
-The ESP32-S3 rows show the same ordering with larger absolute figures on both sides.
+The ESP32-S3 rows show the same ordering (\LinkmapEspMcugradMnistCnnModelRuntimeKb\ against
+\LinkmapEspTflmMnistCnnModelRuntimeKb\,KB of model plus runtime for \texttt{mnist\_cnn}) above a
+larger ESP-IDF platform.
 
 With reference kernels instead of CMSIS-NN, TFLM on the RP2040 needs
-\FlashModelOnlyRpTflmRefMnistCnn\ and \FlashModelOnlyRpTflmRefCifarMobilenet\,KB, so the
-vendor kernels account for only part of the gap and the interpreter for the rest; static RAM is
-unchanged. The code-generator baseline is closer. onnx2c cannot compile this graph with integer
+\LinkmapRpTflmRefMnistCnnModelRuntimeKb\ and \LinkmapRpTflmRefCifarMobilenetModelRuntimeKb\,KB
+of model plus runtime, so the vendor kernels account for only part of the gap and the
+interpreter for the rest; static RAM is unchanged. TFLM's runtime figures are lower bounds:
+\texttt{ld} merges string sections across objects, and on some links the pool that holds TFLM's
+error messages is charged to the platform. The code-generator baseline is closer. onnx2c cannot compile this graph with integer
 operators, because its \texttt{QLinearConv} rejects per-channel weight scales and its
 \texttt{ConvInteger} rejects depthwise convolution. We therefore export the same int8 weights,
 biases, scales and zero points in ONNX's quantize--dequantize form, which onnx2c compiles
 to float32 convolutions over weights dequantized into RAM at run time, linking \texttt{libm}
-(\texttt{results/notes/onnx2c\_baseline.md}). Its model-only flash is
-\FlashModelOnlyRpOnnxTwocMnistCnn\ and \FlashModelOnlyRpOnnxTwocCifarMobilenet\,KB on the
-RP2040, close to mcugrad's, but its static RAM is \StaticRamRpOnnxTwocMnistCnn\ and
+(\texttt{results/notes/onnx2c\_baseline.md}). Its model plus runtime flash is
+\LinkmapRpOnnxTwocMnistCnnModelRuntimeKb\ and \LinkmapRpOnnxTwocCifarMobilenetModelRuntimeKb\,KB
+on the RP2040, close to mcugrad's, but its static RAM is \StaticRamRpOnnxTwocMnistCnn\ and
 \StaticRamRpOnnxTwocCifarMobilenet\,KB, above even TFLM's. Because it requantizes in float, its
 logits do not match the integer program bit for bit, and on \texttt{cifar\_mobilenet} its argmax
 differs from the generated C on a few of the 400 emitted images. That is the same portability
@@ -386,7 +407,7 @@ not in flash.
 
 \begin{table}[t]
 \centering\caption{Fusion and planner ablations from emitted binaries: planned arena and
-model-only flash (KB) of the linked images. Latency is pending a board.}
+flash excluding the test set (KB) of the linked images. Latency is pending a board.}
 \label{tab:ablations}
 \fittable{\input{tables/ablations}}
 \end{table}
@@ -446,7 +467,8 @@ cannot go below LOAD~\cite{ahn2020ordering,liberis2019reordering,lin2021mcunetv2
 Bit-exactness is defined against mcugrad's simulator, with TFLM as the only external integer
 oracle. This is a two-implementation differential test, far from NNSmith-style
 fuzzing~\cite{liu2023nnsmith}. The scale-precision study covers three architectures and one
-requantization scheme. Model-only flash is derived by subtraction rather than from a linker map.
+requantization scheme. Flash is attributed from linker maps whose groups sum to each ELF total,
+but merged string pools make TFLM's runtime group a lower bound (Sec.~\ref{sec:footprint}).
 On the RP2040, build configuration rather than chip-to-chip variation is reported to dominate
 latency~\cite{chhetri2026rp2040}, and the only published int8 reference point for TFLM there is
 a vendor figure (588\,ms for 96$\times$96 person detection on both cores with
