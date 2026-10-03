@@ -568,7 +568,13 @@ void mg_bn_stats_f32(const float *x, float *mean, float *var, double *work,
     }
     memset(acc, 0, sizeof(pysum_t) * (size_t)C);
     /* Python's d ** 2 is libm pow(d, 2.0), which on macOS differs from d*d for ~0.1% of
-     * inputs; the volatile exponent stops the compiler rewriting pow(d, 2.0) as d*d. */
+     * inputs; the volatile exponent stops the compiler rewriting pow(d, 2.0) as d*d.
+     * Kept deliberately (2026-10): over 2e6 random d in [-3, 3], 0.13% differ, always by 1 ulp
+     * and only where d*d's rounding error is >= 0.49 ulp, i.e. pow is near- but not correctly
+     * rounded. A guard "use d*d when fma(d,d,-d*d) is small, else pow" is only exact under an
+     * undocumented bound on Apple's pow error (needs < 1 - threshold ulp), so it is not
+     * provable; and a provably-safe-looking threshold (0.25 ulp) still calls pow for half the
+     * elements. No exactly-equivalent cheaper formulation, so pow stays. */
     volatile double two_v = 2.0;
     double two = two_v;
     BN_FOR(i, c, double d = (double)x[i] - mu[c]; pysum_add(&acc[c], pow(d, two), neumaier);)
@@ -656,6 +662,21 @@ void mg_sgd_f32(float *p, const float *g, float *buf, int n, double lr, double m
             gi = nesterov ? gi + momentum * (double)buf[i] : (double)buf[i];
         }
         p[i] = (float)((double)p[i] - lr * gi);
+    }
+}
+
+/* optim.Adam.step for one parameter, the Python expressions in the same order:
+ * m = b1*m + (1-b1)*g;  v = b2*v + (1-b2)*g*g  (stored to f32 first, as m[:] / v[:] are);
+ * p -= step_size*m / (sqrt(v)/sq_bc2 + eps). */
+void mg_adam_f32(float *p, const float *g, float *m, float *v, int n, double step_size,
+                 double b1, double b2, double eps, double sq_bc2, double wd)
+{
+    for (int i = 0; i < n; i++) {
+        double gi = (double)g[i];
+        if (wd != 0.0) gi = gi + wd * (double)p[i];
+        m[i] = (float)(b1 * (double)m[i] + (1 - b1) * gi);
+        v[i] = (float)(b2 * (double)v[i] + (1 - b2) * gi * gi);
+        p[i] = (float)((double)p[i] - step_size * (double)m[i] / (sqrt((double)v[i]) / sq_bc2 + eps));
     }
 }
 

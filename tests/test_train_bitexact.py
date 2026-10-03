@@ -63,14 +63,15 @@ def test_conv_kernels_match_previous_kernel_bits(case):
     assert conv_digest(case) == CONV_DIGESTS[case]
 
 
-def _train_bytes(build, layout, shape, use_c: bool, steps=2) -> bytes:
+def _train_bytes(build, layout, shape, use_c: bool, steps=2, opt="sgd") -> bytes:
     mods = (norm, elementwise, optim)
     for m in mods:
         m.USE_C = use_c
     try:
         mcugrad.seed(0)
         model = build(layout=layout)
-        opt = optim.SGD(model.parameters(), lr=0.05, momentum=0.9, weight_decay=5e-4)
+        opt = (optim.Adam(model.parameters(), lr=1e-3, weight_decay=5e-4) if opt == "adam"
+               else optim.SGD(model.parameters(), lr=0.05, momentum=0.9, weight_decay=5e-4))
         rng = random.Random(1)
         out = bytearray()
         for _ in range(steps):
@@ -111,6 +112,47 @@ def _prod(s):
 def test_training_steps_bit_identical_to_python_paths(name, layout, shape):
     build = models.MODELS[name][1]
     assert _train_bytes(build, layout, shape, True) == _train_bytes(build, layout, shape, False)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="C BN mirrors 3.12+ compensated sum()")
+@pytest.mark.parametrize("name,layout,shape", [
+    ("mnist", "NCHW", (4, 1, 28, 28)),
+    ("cifar10", "NHWC", (2, 32, 32, 3)),
+])
+def test_adam_training_steps_bit_identical_to_python_paths(name, layout, shape):
+    build = models.MODELS[name][1]
+    c = _train_bytes(build, layout, shape, True, steps=3, opt="adam")
+    assert c == _train_bytes(build, layout, shape, False, steps=3, opt="adam")
+
+
+@pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
+def test_bn_stats_c_matches_python_where_pow_differs_from_mul(layout):
+    """var uses Python's (x-mu)**2 = libm pow(d, 2.0), not d*d; this input has d values where
+    the two differ, so a d*d kernel would fail here."""
+    rng = random.Random(7)
+    N, C, H, W = 4, 3, 32, 32  # ~0.1% of d have pow(d, 2) != d*d on macOS libm
+    x = array.array("f", [rng.gauss(0.3, 2.0) for _ in range(N * C * H * W)])
+    c = norm.batchnorm2d_stats(x, N, C, H, W, layout)
+    norm.USE_C = False
+    try:
+        py = norm.batchnorm2d_stats(x, N, C, H, W, layout)
+    finally:
+        norm.USE_C = True
+    assert [a.tobytes() for a in c] == [a.tobytes() for a in py]
+    mu = [sum(x[i] for i in pos) / (N * H * W) for pos in norm._positions(N, C, H, W, layout)]
+    sq = [(x[i] - mu[k]) for k, pos in enumerate(norm._positions(N, C, H, W, layout)) for i in pos]
+    if not any(d ** 2 != d * d for d in sq):
+        pytest.skip("libm pow(d, 2) == d*d for every d here: nothing to distinguish")
+
+
+def test_transpose2d_fast_path_matches_index_map():
+    random.seed(5)
+    a = Tensor.rand((7, 5), requires_grad=True)
+    y = ops.transpose(a, (1, 0))
+    assert list(y.data) == [a.data[i * 5 + j] for j in range(5) for i in range(7)]
+    g = array.array("f", [random.uniform(-1, 1) for _ in range(35)])
+    y.backward(g)
+    assert list(a.grad.data) == [g[j * 7 + i] for i in range(7) for j in range(5)]
 
 
 @pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
