@@ -97,7 +97,7 @@ comment. Source comments are invisible when rendered; read the raw file.
   <!-- macro:EmuArmRatioMnistCnn -->3.64x / <!-- macro:EmuArmRatioCifarMobilenet -->3.05x the instructions of
   mcugrad's C per image on ARMv6-M (`mnist_cnn` / `cifar_mobilenet`), and
   <!-- macro:EmuXtRatioMnistCnn -->8.41x / <!-- macro:EmuXtRatioCifarMobilenet -->7.49x on Xtensa LX7, so the
-  range over the two ISAs is <!-- macro:EmuRatioMin -->3.0x to <!-- macro:EmuRatioMax -->8.4x. The Xtensa end
+  range over the two ISAs is <!-- macro:EmuRatioMin -->3.1x to <!-- macro:EmuRatioMax -->8.4x. The Xtensa end
   compares an `-O2` ESP-IDF image with the `-O3` ARM image and is not an ISA-neutral figure
   (`results/notes/emulation.md`). The mcugrad counts drop after the closed-form int8 requantization and
   pair-outer conv loops (bit-identical logits, commit `5f51cf3`). All logits identical to the host in all

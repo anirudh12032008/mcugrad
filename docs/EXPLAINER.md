@@ -1262,7 +1262,7 @@ requantization path, including the libgcc helpers on Cortex-M0, is exact on both
 | mnist_cnn nofuse | <!-- macro:EmuArmMcugradMnistCnnNofuseMInstr -->4.0 | | <!-- macro:EmuArmNofuseRatioMnistCnn -->1.48x vs fused | <!-- macro:EmuXtMcugradMnistCnnNofuseMInstr -->3.6 | | <!-- macro:EmuXtNofuseRatioMnistCnn -->1.26x vs fused |
 | cifar_mobilenet nofuse | <!-- macro:EmuArmMcugradCifarMobilenetNofuseMInstr -->24.5 | | <!-- macro:EmuArmNofuseRatioCifarMobilenet -->1.52x vs fused | <!-- macro:EmuXtMcugradCifarMobilenetNofuseMInstr -->24.3 | | <!-- macro:EmuXtNofuseRatioCifarMobilenet -->1.28x vs fused |
 
-`\EmuRatioMin` = <!-- macro:EmuRatioMin -->3.0, `\EmuRatioMax` = <!-- macro:EmuRatioMax -->8.4, `\EmuRuns` = <!-- macro:EmuRuns -->12. The low end is ARMv6-M, the
+`\EmuRatioMin` = <!-- macro:EmuRatioMin -->3.1, `\EmuRatioMax` = <!-- macro:EmuRatioMax -->8.4, `\EmuRuns` = <!-- macro:EmuRuns -->12. The low end is ARMv6-M, the
 high end Xtensa; the Xtensa ratios are the ones to caveat, because that image is the ESP-IDF `-O2` build
 and the paper does not explain why the ratio is larger there (`results/notes/emulation.md`, caveat 4).
 Stack high-water: ARM 560 B mcugrad `mnist_cnn` and 604 B `cifar_mobilenet` (568 B cifar nofuse) vs 1,128 B
@@ -1402,7 +1402,7 @@ Every latency, cycle-count, on-device accuracy, stack and clock cell is PENDING 
 RP2040 or ESP32-S3 was attached to the measurement host. What *is* measured without a board: cross-
 compiled, linked ELFs and their section sizes on both boards for four runtimes (`results/sizes/`),
 host bit-exactness, host TFLM agreement, and QEMU runs that prove target-ISA correctness and give
-deterministic instruction counts (<!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x fewer than TFLM-reference; ARMv6-M <!-- macro:EmuArmRatioCifarMobilenet -->3.05-<!-- macro:EmuArmRatioMnistCnn -->3.64x, Xtensa end caveated as `-O2` vs `-O3`). The paper states the gap in
+deterministic instruction counts (<!-- macro:EmuRatioMin -->3.1-<!-- macro:EmuRatioMax -->8.4x fewer than TFLM-reference; ARMv6-M <!-- macro:EmuArmRatioCifarMobilenet -->3.05-<!-- macro:EmuArmRatioMnistCnn -->3.64x, Xtensa end caveated as `-O2` vs `-O3`). The paper states the gap in
 the abstract, setup, results and limitations, frames the footprint and bit-exactness as the results,
 and calls latency "the next measurement". The harness, parsers and flashing procedure exist and are
 documented (`MILESTONE_7.md`, `MILESTONE_8.md`); Section 7.5.
@@ -1937,7 +1937,7 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | QEMU ARMv6-M instructions (M) | mcugrad <!-- macro:EmuArmMcugradMnistCnnMInstr -->2.7 / <!-- macro:EmuArmMcugradCifarMobilenetMInstr -->16.1; TFLM-ref 10.0 / 49.2; ratios <!-- macro:EmuArmRatioMnistCnn -->3.64x / <!-- macro:EmuArmRatioCifarMobilenet -->3.05x | `\EmuArm*` | no |
 | QEMU Xtensa instructions (M) | mcugrad <!-- macro:EmuXtMcugradMnistCnnMInstr -->2.9 / <!-- macro:EmuXtMcugradCifarMobilenetMInstr -->19.0; TFLM-ref 24.3 / 142.6; ratios <!-- macro:EmuXtRatioMnistCnn -->8.41x / <!-- macro:EmuXtRatioCifarMobilenet -->7.49x (`-O2` vs `-O3`, caveat) | `\EmuXt*` | no |
 | QEMU fusion-off cost | <!-- macro:EmuArmNofuseRatioMnistCnn -->1.48x / <!-- macro:EmuArmNofuseRatioCifarMobilenet -->1.52x (ARM), <!-- macro:EmuXtNofuseRatioMnistCnn -->1.26x / <!-- macro:EmuXtNofuseRatioCifarMobilenet -->1.28x (Xtensa) | `\Emu*NofuseRatio*` | no |
-| QEMU range / runs / correctness | <!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x fewer (ARM 3.05-3.64x; Xtensa end caveated); <!-- macro:EmuRuns -->12 runs; every image byte-identical to host | `\EmuRatioMin`, `\EmuRatioMax`, `\EmuRuns`, `\Emu*Identical` | no |
+| QEMU range / runs / correctness | <!-- macro:EmuRatioMin -->3.1-<!-- macro:EmuRatioMax -->8.4x fewer (ARM 3.05-3.64x; Xtensa end caveated); <!-- macro:EmuRuns -->12 runs; every image byte-identical to host | `\EmuRatioMin`, `\EmuRatioMax`, `\EmuRuns`, `\Emu*Identical` | no |
 | Xtensa CCOUNT calibration | 25 instructions per tick; ~0.02% ISR | `results/notes/emulation.md` | no |
 | libgcc helpers | `__aeabi_lmul`, `__aeabi_llsl`, `__aeabi_idiv` (ARM); `__ashldi3` (Xtensa); zero libc/libm | `MILESTONE_7.md` | yes |
 | Test suite | 1,070 passed, 7 skipped; 1 failure (`test_train_resume.py::test_resume_from_best_checkpoint`) from a missing MNIST download in a fresh worktree, not a code defect | `make test` on this branch, 2026-10-04 | no |
