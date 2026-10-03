@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the cross-compiled benchmark firmware under QEMU: target-ISA correctness + instruction counts.
 
-    python3 bench/run_emulated.py [--isa armv6m xtensa] [--models mnist_cnn ...] [--jobs N]
+    python3 bench/run_emulated.py [--isa armv6m xtensa] [--models mnist_cnn ...] [--runtime mcugrad tflm] [--jobs N]
 
 For each (ISA, runtime, model) this builds the benchmark firmware for the real target ISA, runs it
 under QEMU with BENCH_RUNS=1 and a per-image dump (MCUGRAD_ARGMAX <i> <pred> <label> <logits>),
@@ -55,6 +55,7 @@ COLUMNS = ["isa", "emulator", "machine", "cpu", "runtime", "kernels", "model", "
            "instr_mean", "instr_min", "instr_max", "instr_unit", "stack_bytes", "qemu_version",
            "toolchain", "log"]
 KEY = ("isa", "runtime", "model")
+RUNTIMES = {"mcugrad", "tflm"}   # --runtime
 
 RESULT = re.compile(r"MCUGRAD_RESULT\s+(\w+)=(\S+)")
 ARGMAX = re.compile(r"^MCUGRAD_ARGMAX (\d+) (-?\d+) (-?\d+)((?: -?\d+)+)\s*$", re.M)
@@ -365,6 +366,7 @@ def armv6m(models: set[str] | None, jobs: int, hosts: dict) -> list[dict[str, st
     # 2. build everything (sequential cross-compiles, TFLM lib in parallel), 3. run in parallel
     targets = [("mcugrad", m) for m in MCUGRAD_MODELS if not models or m in models]
     targets += [("tflm", m) for m in TFLM_MODELS if not models or m in models]
+    targets = [t for t in targets if t[0] in RUNTIMES]
     lib = build_tflm_lib_arm(jobs) if any(r == "tflm" for r, _ in targets) else None
     elfs = {(r, m): build_mcugrad_arm(m) if r == "mcugrad" else build_tflm_arm(m, lib)
             for r, m in targets}
@@ -442,6 +444,7 @@ def xtensa(models: set[str] | None, jobs: int, hosts: dict) -> list[dict[str, st
     tc = out([gcc, "--version"]).split("\n")[0].replace(",", ";")
     targets = [("mcugrad", m) for m in MCUGRAD_MODELS if not models or m in models]
     targets += [("tflm", m) for m in TFLM_MODELS if not models or m in models]
+    targets = [t for t in targets if t[0] in RUNTIMES]
     bdirs = {k: build_esp(*k, env) for k in targets}
     rows = []
     with cf.ThreadPoolExecutor(jobs) as ex:
@@ -473,8 +476,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--isa", nargs="+", choices=["armv6m", "xtensa"], default=["armv6m", "xtensa"])
     ap.add_argument("--models", nargs="+", help="subset of models (default: all)")
+    ap.add_argument("--runtime", nargs="+", choices=["mcugrad", "tflm"], default=["mcugrad", "tflm"],
+                    help="re-run only these runtimes; the other rows of the CSV are kept (merge by key)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     a = ap.parse_args()
+    RUNTIMES.intersection_update(a.runtime)
     models = set(a.models) if a.models else None
     needed = [m for m in MCUGRAD_MODELS if not models or m in models]
     hosts = {m: host_dump(m) for m in needed}

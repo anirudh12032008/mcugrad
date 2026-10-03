@@ -1,4 +1,4 @@
-# qemu-system-arm 11.1.1 -M microbit -global nrf51-soc.flash-size=0x200000 -global nrf51-soc.sram-size=0x42000 plugin insn_count; arm-none-eabi-gcc (Arm GNU Toolchain 15.3.Rel1 (Build arm-15.149)) 15.3.1 20260627; wall 59.6 s
+# qemu-system-arm 11.1.1 -M microbit -global nrf51-soc.flash-size=0x200000 -global nrf51-soc.sram-size=0x42000 plugin insn_count; arm-none-eabi-gcc (Arm GNU Toolchain 15.3.Rel1 (Build arm-15.149)) 15.3.1 20260627; wall 11.2 s
 MCUGRAD_BEGIN
 MCUGRAD_RESULT board=qemu-armv6m
 MCUGRAD_RESULT model=cifar_mobilenet_nofuse
@@ -408,18 +408,18 @@ MCUGRAD_RESULT runs=1
 MCUGRAD_RESULT n_images=400
 MCUGRAD_RESULT correct=332
 MCUGRAD_RESULT accuracy=0.8300
-MCUGRAD_RESULT cycles_min=34148683
-MCUGRAD_RESULT cycles_mean=34154703
-MCUGRAD_RESULT cycles_max=34160595
-MCUGRAD_RESULT cycles_run_medians=34154677
-MCUGRAD_RESULT cycles_median=34154677
+MCUGRAD_RESULT cycles_min=24444580
+MCUGRAD_RESULT cycles_mean=24450580
+MCUGRAD_RESULT cycles_max=24456422
+MCUGRAD_RESULT cycles_run_medians=24450624
+MCUGRAD_RESULT cycles_median=24450624
 MCUGRAD_RESULT us_min=0
 MCUGRAD_RESULT us_mean=0
 MCUGRAD_RESULT us_max=0
 MCUGRAD_RESULT us_run_medians=0
 MCUGRAD_RESULT us_median=0
 MCUGRAD_RESULT arena_bytes=32768
-MCUGRAD_RESULT stack_high_water_bytes=1072
+MCUGRAD_RESULT stack_high_water_bytes=568
 MCUGRAD_RESULT static_ram_bytes=36356
-MCUGRAD_RESULT flash_bytes=1323496
+MCUGRAD_RESULT flash_bytes=1323416
 MCUGRAD_DONE

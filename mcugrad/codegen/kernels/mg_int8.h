@@ -59,33 +59,79 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* SRDHM via its closed form floor((a*b + 2^30) / 2^31), a == b == INT32_MIN excepted (above).
+ * Proof that it equals the truncating-nudge form: if ab >= 0 the numerator ab + 2^30 is >= 0, so
+ * truncation is floor. If ab < 0 then n = ab + 1 - 2^30 < 0 and trunc(n / 2^31) = ceil(n / 2^31)
+ * = floor((n + 2^31 - 1) / 2^31) = floor((ab + 2^30) / 2^31). floor(p / 2^31) is the arithmetic
+ * shift p >> 31 (assumed, as for int32 below), and the result fits int32 except at MIN*MIN.
+ *
+ * MG_SRDHM_SPLIT16 (default on ARMv6-M, which has no 32x32->64 multiply and would call
+ * __aeabi_lmul, a full 64x64 product): the same floor from four 16x16 products in 32-bit
+ * arithmetic. a = ah*2^16 + al, b = bh*2^16 + bl, al, bl in [0, 2^16), ah, bh in [-2^15, 2^15):
+ *   ab + 2^30 = ah*bh*2^32 + (ah*bl + al*bh)*2^16 + al*bl + 2^30
+ * Every product fits: al*bl <= (2^16-1)^2 < 2^32 (uint32), |ah*bl|, |al*bh| < 2^31,
+ * |ah*bh| <= 2^30 (int32). Accumulate it as hi*2^32 + lo with lo in [0, 2^32): each m*2^16
+ * term (m = ah*bl or al*bh) adds floor(m / 2^16) to hi and (m mod 2^16)*2^16 to lo, every lo
+ * addition carrying into hi. Then floor((ab + 2^30) / 2^31) = 2*hi + (lo >> 31). hi itself is
+ * floor((ab + 2^30) / 2^32), within int32 for every input, so no intermediate wraps beyond the
+ * final mod-2^32 combine, which is exact because the result fits int32.
+ * tests/test_int8_kernels.py builds this path on the host and checks it against the bigint
+ * reference on the same cases as the default path. */
 static inline int32_t mg_srdhm(int32_t a, int32_t b)
 {
-    int64_t ab;
-    int64_t nudge;
     if (a == INT32_MIN && b == INT32_MIN) {
         return INT32_MAX;
     }
-    ab = (int64_t)a * (int64_t)b;
-    nudge = ab >= 0 ? (int64_t)(1 << 30) : (int64_t)(1 - (1 << 30));
-    return (int32_t)((ab + nudge) / (int64_t)((uint64_t)1 << 31));
+#if defined(MG_SRDHM_SPLIT16) || (defined(__ARM_ARCH_6M__) && !defined(MG_SRDHM_NO_SPLIT16))
+    {
+        const uint32_t al = (uint32_t)a & 0xFFFFu, bl = (uint32_t)b & 0xFFFFu;
+        const int32_t ah = a >> 16, bh = b >> 16;
+        const int32_t m1 = ah * (int32_t)bl, m2 = (int32_t)al * bh;
+        uint32_t lo = al * bl, t;
+        uint32_t hi = (uint32_t)(ah * bh) + (uint32_t)(m1 >> 16) + (uint32_t)(m2 >> 16);
+        t = lo + (1u << 30);             hi += t < lo; lo = t;
+        t = lo + ((uint32_t)m1 << 16);   hi += t < lo; lo = t;
+        t = lo + ((uint32_t)m2 << 16);   hi += t < lo; lo = t;
+        return (int32_t)((hi << 1) | (lo >> 31));
+    }
+#else
+    return (int32_t)(((int64_t)a * (int64_t)b + ((int64_t)1 << 30)) >> 31);
+#endif
 }
 
-/* Arithmetic right shift assumed for negative int32 (true for gcc/clang/arm/xtensa). */
-static inline int32_t mg_rdbpot(int32_t x, int exponent)
+/* One output channel's requant parameters, everything that depends only on (mult, shift), so a
+ * kernel computes them once per channel instead of once per output (mg_requant is make + apply).
+ * ls = max(shift, 0), rs = max(-shift, 0), mask = 2^rs - 1 (<= INT32_MAX since rs <= 31),
+ * thr = mask >> 1, the RDBPOT threshold before its sign term. */
+typedef struct {
+    int32_t mult;
+    int ls, rs;
+    int32_t mask, thr;
+} mg_rq_t;
+
+static inline mg_rq_t mg_rq_make(int32_t mult, int32_t shift)
 {
-    int32_t mask = (int32_t)(((int64_t)1 << exponent) - 1);
-    int32_t rem = x & mask;
-    int32_t thr = (mask >> 1) + (x < 0 ? 1 : 0);
-    return (x >> exponent) + (rem > thr ? 1 : 0);
+    mg_rq_t q;
+    q.mult = mult;
+    q.ls = shift > 0 ? (int)shift : 0;
+    q.rs = shift > 0 ? 0 : (int)-shift;
+    q.mask = (int32_t)((1u << q.rs) - 1u);
+    q.thr = q.mask >> 1;
+    return q;
+}
+
+/* requant = RDBPOT(SRDHM(acc << ls, mult), rs); the RDBPOT line is the formula above with
+ * mask and (mask >> 1) taken from q. Arithmetic right shift assumed for negative int32 (true for
+ * gcc/clang/arm/xtensa). */
+static inline int32_t mg_rq_apply(int32_t acc, mg_rq_t q)
+{
+    const int32_t x = mg_srdhm((int32_t)((uint32_t)acc << q.ls), q.mult);
+    return (x >> q.rs) + ((x & q.mask) > q.thr + (x < 0 ? 1 : 0) ? 1 : 0);
 }
 
 static inline int32_t mg_requant(int32_t acc, int32_t mult, int shift)
 {
-    int ls = shift > 0 ? shift : 0;
-    int rs = shift > 0 ? 0 : -shift;
-    int32_t a = (int32_t)((uint32_t)acc << ls);
-    return mg_rdbpot(mg_srdhm(a, mult), rs);
+    return mg_rq_apply(acc, mg_rq_make(mult, shift));
 }
 
 static inline int8_t mg_clamp_s8(int32_t v, int32_t lo, int32_t hi)
@@ -107,11 +153,11 @@ static inline void mg_dot2_s8(const int8_t *x, const int8_t *w0, const int8_t *w
                               int32_t *a0, int32_t *a1)
 {
     int32_t s0 = 0, s1 = 0;
-    int i;
-    for (i = 0; i < n; i++) {
-        const int32_t v = x[i];
-        s0 += v * (int32_t)w0[i];
-        s1 += v * (int32_t)w1[i];
+    const int8_t *const end = x + n;
+    for (; x != end; x++, w0++, w1++) {
+        const int32_t v = *x;
+        s0 += v * (int32_t)*w0;
+        s1 += v * (int32_t)*w1;
     }
     *a0 += s0;
     *a1 += s1;
@@ -124,12 +170,36 @@ static inline int8_t mg_out_s8(int32_t acc, int32_t mult, int32_t shift, int32_t
     return mg_clamp_s8(mg_requant(acc, mult, (int)shift) + y_zp, act_min, act_max);
 }
 
+/* The same output stage with the channel's requant parameters precomputed (mg_rq_make). */
+static inline int8_t mg_rq_out_s8(int32_t acc, mg_rq_t q, int32_t y_zp, int32_t act_min, int32_t act_max)
+{
+    return mg_clamp_s8(mg_rq_apply(acc, q) + y_zp, act_min, act_max);
+}
+
 static inline int32_t mg_sum_s8(const int8_t *a, int n)
 {
     int32_t s = 0;
     int i;
     for (i = 0; i < n; i++) s += a[i];
     return s;
+}
+
+/* Sum of one OHWI filter's weights over the taps outside rows [ky0, ky1) x columns [kx0, kx1):
+ * the padded taps of a border pixel, each of which reads x_zp ("conv/fc" above).
+ * Needs kx0 <= kx1 (callers pass all-zero ranges for a window entirely in padding). */
+static inline int32_t mg_padsum_s8(const int8_t *wo, int KH, int KW, int CG, int ky0, int ky1, int kx0, int kx1)
+{
+    const int KR = KW * CG;
+    int32_t pad = 0;
+    int ky;
+    for (ky = 0; ky < KH; ky++, wo += KR) {
+        if (ky < ky0 || ky >= ky1) {
+            pad += mg_sum_s8(wo, KR);
+        } else {
+            pad += mg_sum_s8(wo, kx0 * CG) + mg_sum_s8(wo + kx1 * CG, (KW - kx1) * CG);
+        }
+    }
+    return pad;
 }
 
 /* Non-inline export of mg_requant for host testing via ctypes. */

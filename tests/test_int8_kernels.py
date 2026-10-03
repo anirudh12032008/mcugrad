@@ -1,5 +1,9 @@
 """Byte-for-byte equivalence of the C int8 kernels (via ctypes) and the Python simulator."""
+import ctypes
+import os
 import random
+import shutil
+import subprocess
 from array import array
 from fractions import Fraction
 
@@ -43,7 +47,7 @@ def requant_exact(acc, mult, shift):
     return round_half_away(Fraction(hi, 1 << rs))
 
 
-def test_requant_matches_exact_bigint_reference_and_c():
+def requant_cases():
     rng = random.Random(1)
     cases = [(a, m, s) for a in (py.INT32_MIN, py.INT32_MAX, -1, 0, 1, 1 << 30, -(1 << 30))
              for m in (py.INT32_MIN, py.INT32_MAX, 1 << 30, 1) for s in (-31, -3, 0, 2)]
@@ -52,10 +56,33 @@ def test_requant_matches_exact_bigint_reference_and_c():
     # half-way ties for both rounding stages
     cases += [(k * (1 << 24), 1 << 30, -8) for k in range(-40, 40)]
     cases += [(k, 1 << 30, 0) for k in range(-40, 40)]
-    for acc, mult, shift in cases:
+    # 16-bit limb boundaries of the MG_SRDHM_SPLIT16 path (carries out of every partial product)
+    limbs = [0, 1, 0x7FFF, 0x8000, 0xFFFF, 0x10000, 0x7FFF0000, 0x7FFFFFFF]
+    limbs += [-v for v in limbs[1:]] + [py.INT32_MIN, -0x10000 + 1]
+    cases += [(a, m, s) for a in limbs for m in limbs for s in (-1, 0)]
+    return cases
+
+
+def test_requant_matches_exact_bigint_reference_and_c():
+    for acc, mult, shift in requant_cases():
         want = requant_exact(acc, mult, shift)
         assert py.requant(acc, mult, shift) == want, (acc, mult, shift)
         assert C.requant(acc, mult, shift) == want, (acc, mult, shift)
+
+
+def test_requant_split16_path_matches_exact_reference(tmp_path):
+    """The 32-bit-only SRDHM (MG_SRDHM_SPLIT16, the ARMv6-M default) built on the host."""
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("no host C compiler")
+    lib = tmp_path / "libsplit.so"
+    subprocess.run([cc, "-O2", "-std=c99", "-fPIC", "-shared", "-Wall", "-Wextra", "-pedantic",
+                    "-Werror", "-DMG_SRDHM_SPLIT16", "-o", str(lib),
+                    os.path.join(py._KERNEL_DIR, "mg_int8.c")], check=True)
+    f = ctypes.CDLL(str(lib)).mg_requant_s32
+    f.restype, f.argtypes = ctypes.c_int32, [ctypes.c_int32, ctypes.c_int32, ctypes.c_int]
+    for acc, mult, shift in requant_cases():
+        assert f(acc, mult, shift) == requant_exact(acc, mult, shift), (acc, mult, shift)
 
 
 def test_quantize_multiplier():
