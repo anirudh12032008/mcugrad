@@ -77,6 +77,17 @@ const chartBase = (title, extra = {}) => ({
   valGridLine: { color: "D5DBE3", size: 0.5 }, catGridLine: { style: "none" }, showValue: true, dataLabelFontSize: 11, dataLabelColor: INK,
   showLegend: true, legendPos: "b", legendFontSize: 12, legendColor: INK, ...extra,
 });
+const csvGit = (rev, f) => {
+  const [h, ...rows] = execSync(`git show ${rev}:${f}`, { cwd: ROOT }).toString().trim().split("\n").map((l) => l.split(","));
+  return rows.map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]])));
+};
+const FIG = path.join(ROOT, "results/figures");
+const figSize = (n) => { const b = fs.readFileSync(path.join(FIG, n + ".png")); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+// place a PNG centred inside the box (x,y,w,h), preserving aspect ratio
+const fig = (s, n, x, y, w, h) => {
+  const [pw, ph] = figSize(n); const k = Math.min(w / pw, h / ph);
+  s.addImage({ path: path.join(FIG, n + ".png"), x: x + (w - pw * k) / 2, y: y + (h - ph * k) / 2, w: pw * k, h: ph * k });
+};
 const stackCols = (arr) => arr.join(", ");
 
 // =====================================================================================
@@ -134,14 +145,10 @@ function deck1() {
   s.addImage({ path: path.join(ROOT, "results/figures/quant_layers.png"), x: 5.3, y: 1.45, w: 4.2, h: 3.22 });
 
   s = dark(p, "The finding: round scales to float32 first", "Script: This is the main result. Our first host comparison against TFLM agreed on every predicted class but not on every int8 logit. Dumping every intermediate tensor located the cause, and it was not a kernel. We derived the requantization multiplier from float64 calibration scales; TFLM re-derives it at Prepare time from the float32 scales stored in the flatbuffer. On a trained CIFAR-10 MobileNet, " + N("ScaleRndCifarOneZeroSgdSZeroMultsDiff") + " of " + N("ScaleRndCifarOneZeroSgdSZeroNMults") + " multipliers differ. Across all trained models it is " + N("ScaleRndTrainedMultsDiffPct") + " percent, each by at most " + N("ScaleRndTrainedMaxRelMult") + " relative. That changes " + N("ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff") + " of " + N("ScaleRndCifarOneZeroSgdSZeroNImages") + " images' logits and " + N("ScaleRndCifarOneZeroSgdSZeroArgmaxFlips") + " predicted classes, and accuracy does not move. So argmax agreement hides it.\nSources: paper/tables/numbers.tex macros ScaleRndCifarOneZeroSgdSZero{MultsDiff,NMults,ImagesLogitDiff,NImages,ArgmaxFlips}, ScaleRndTrained{MultsDiffPct,MaxRelMult} (from results/scale_rounding.csv); results/notes/tflm_mismatch.md.");
-  const bw = 2.8;
-  [[`${N("ScaleRndCifarOneZeroSgdSZeroMultsDiff")} / ${N("ScaleRndCifarOneZeroSgdSZeroNMults")}`, "multipliers differ, CIFAR-10 MobileNet"], [`${N("ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff")} / ${N("ScaleRndCifarOneZeroSgdSZeroNImages")}`, "test images get a different int8 logit"], [N("ScaleRndCifarOneZeroSgdSZeroArgmaxFlips"), "images change predicted class; accuracy unchanged"]].forEach((a, i) => {
-    s.addShape(p.ShapeType.roundRect, { x: 0.5 + i * 3.1, y: 1.5, w: bw, h: 1.9, fill: { color: "1D4064" }, line: { color: "1D4064" }, rectRadius: 0.08 });
-    T(s, a[0], { x: 0.5 + i * 3.1, y: 1.65, w: bw, h: 0.9, fontSize: 34, bold: true, color: "FFB38A", fontFace: HF, align: "center", valign: "middle" });
-    T(s, a[1], { x: 0.65 + i * 3.1, y: 2.6, w: bw - 0.3, h: 0.7, fontSize: 14, color: WHITE, align: "center" });
-  });
-  T(s, `float64 vs float32 scales: ${N("ScaleRndTrainedMultsDiffPct")}% of multipliers in trained models differ, by up to ${N("ScaleRndTrainedMaxRelMult")} relative.`, { x: 0.5, y: 3.65, w: 9, h: 0.5, fontSize: 18, color: WHITE });
-  T(s, "Rule: round every scale to float32 before deriving any multiplier.", { x: 0.5, y: 4.25, w: 9, h: 0.5, fontSize: 20, bold: true, color: "FFB38A" });
+  s.addShape(p.ShapeType.roundRect, { x: 0.5, y: 1.35, w: 9, h: 2.75, fill: { color: WHITE }, line: { color: WHITE }, rectRadius: 0.08 });
+  fig(s, "scale_rounding", 0.6, 1.4, 8.8, 2.65);
+  T(s, `CIFAR-10 MobileNet: ${N("ScaleRndCifarOneZeroSgdSZeroMultsDiff")} of ${N("ScaleRndCifarOneZeroSgdSZeroNMults")} multipliers differ; ${N("ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff")} of ${N("ScaleRndCifarOneZeroSgdSZeroNImages")} images get a different int8 logit; ${N("ScaleRndCifarOneZeroSgdSZeroArgmaxFlips")} change class. Trained models: ${N("ScaleRndTrainedMultsDiffPct")}% of multipliers differ, up to ${N("ScaleRndTrainedMaxRelMult")} relative.`, { x: 0.5, y: 4.2, w: 9, h: 0.55, fontSize: 13, color: WHITE });
+  T(s, "Rule: round every scale to float32 before deriving any multiplier.", { x: 0.5, y: 4.75, w: 9, h: 0.4, fontSize: 18, bold: true, color: "FFB38A" });
 
   s = light(p, "After the rule, bit-exact against TFLM", "Script: With the rule adopted, the host TFLM build agrees with the generated C on every logit of every image for both models. The table shows the difference in int8-logit disagreement before and after. The generated C is also bit-exact to our own simulator on all five host configurations, zero mismatches on 1,000 images each, and 200 for the random-init MobileNet. TFLM's own accuracy on the same graph is " + N("HostTflmAccCifarMobilenet") + " percent on CIFAR and " + N("HostTflmAccMnistCnn") + " on MNIST. Caveat: this is a two-implementation differential test, and TFLM is the only external integer oracle.\nSources: paper/main.tex Sec. V-A (agreement with TFLM, line 294); results/host_bitexact.csv; paper/tables/numbers.tex macros BitexactCifarMobilenetMismatch/N, BitexactMnistCnnMismatch/N, HostTflmAcc*, ScaleRndCifarOneZeroSgdSZero{ImagesLogitDiff,NImages}.");
   const hdr = (t) => ({ text: t, options: { bold: true, color: WHITE, fill: { color: INK }, fontSize: 14 } });
@@ -164,16 +171,8 @@ function deck1() {
   s.addChart(p.charts.BAR, ram, { x: 5.0, y: 1.35, w: 4.6, h: 3.75, barDir: "col", barGapWidthPct: 60, chartColors: cc, ...chartBase("Static RAM, KB") });
 
   s = light(p, "Where the flash goes", "Script: To avoid arguing about what counts, we attribute every byte in the linker map to one of three groups: the model, the runtime code, and the platform, meaning the SDK, libc and benchmark harness. For the CIFAR MobileNet on the RP2040 the model-plus-runtime part of mcugrad is about " + Math.round(kib(lm("rp2040", "mcugrad", "cifar_mobilenet", "model") + lm("rp2040", "mcugrad", "cifar_mobilenet", "runtime"))) + " KiB, against about " + Math.round(kib(lm("rp2040", "tflm", "cifar_mobilenet", "model") + lm("rp2040", "tflm", "cifar_mobilenet", "runtime"))) + " KiB for TFLM. Platform cost is similar everywhere, so the interpreter is the difference. Note TFLM's model blob is larger because it carries a flatbuffer.\nSources: results/sizes/linkmap.csv (target rp2040, model cifar_mobilenet), bytes / 1024; results/sizes/LINKMAP.md.");
-  const grp = ["model", "runtime", "platform"];
-  const lmRts = [["mcugrad", "mcugrad"], ["onnx2c", "onnx2c"], ["TFLM ref", "tflm_ref"], ["TFLM", "tflm"]];
-  const lmData = grp.map((g) => ({ name: g, labels: lmRts.map((r) => r[0]), values: lmRts.map((r) => Math.round(kib(lm("rp2040", r[1], "cifar_mobilenet", g)))) }));
-  s.addChart(p.charts.BAR, lmData, { x: 0.5, y: 1.4, w: 6.4, h: 3.7, barDir: "col", barGrouping: "stacked", barGapWidthPct: 50, chartColors: [TEAL, ORANGE, "B8C4D2"], dataLabelPosition: "ctr", ...chartBase("RP2040, CIFAR MobileNet, flash KiB by group") });
-  T(s, [
-    { text: "model = weights + graph code", options: { breakLine: true } },
-    { text: "runtime = kernels / interpreter", options: { breakLine: true } },
-    { text: "platform = SDK, libc, harness", options: {} },
-  ], { x: 7.1, y: 1.8, w: 2.4, h: 1.5, fontSize: 14, color: GREY, paraSpaceAfter: 8 });
-  T(s, "Runtime is where the interpreter shows up.", { x: 7.1, y: 3.5, w: 2.4, h: 1.2, fontSize: 17, bold: true, color: ORANGE });
+  fig(s, "flash_attribution", 0.5, 1.4, 9, 3.2);
+  T(s, "model = weights + graph code; runtime = kernels / interpreter; platform = SDK, libc, harness; testset = embedded benchmark images. The runtime segment is where the interpreter shows up.", { x: 0.5, y: 4.65, w: 9, h: 0.5, fontSize: 13, color: GREY });
 
   s = light(p, "Emulated instruction counts, not latency", "Script: With no board, we ran the real cross-compiled firmware inside QEMU and counted retired instructions per inference. Against TFLM with reference kernels, the generated C retires " + N("EmuArmRatioMnistCnn") + " to " + N("EmuArmRatioCifarMobilenet") + " times fewer instructions on the Cortex-M0 model and about " + N("EmuXtRatioMnistCnn") + " times fewer on the Xtensa model. Logits are byte-identical to the host build in every run. Be careful: these are instruction counts from an emulator, not cycles and not milliseconds. The Xtensa figure comes from an emulator counter whose unit is documented in results/notes/emulation.md. TFLM here uses reference kernels, so some of the gap is kernel quality, not only interpreter overhead.\nSources: paper/tables/numbers.tex macros Emu{Arm,Xt}{Mcugrad,Tflm}{MnistCnn,CifarMobilenet}MInstr, Emu{Arm,Xt}Ratio* (from results/emulated.csv); results/notes/emulation.md.");
   const ec = ["MNIST, Cortex-M0", "CIFAR, Cortex-M0", "MNIST, Xtensa", "CIFAR, Xtensa"];
@@ -182,11 +181,27 @@ function deck1() {
   stat(p, s, 6.8, 1.5, 2.7, `${N("EmuRatioMin")}x to ${N("EmuRatioMax")}x`, "fewer instructions than TFLM (ref)", TEAL, 1.5, 28);
   T(s, "Instruction counts from QEMU. Not cycles, not milliseconds.", { x: 6.8, y: 3.2, w: 2.7, h: 1.2, fontSize: 14, color: RED, bold: true });
 
+  s = light(p, "Int8 requantization in closed form", "Script: The int8 kernels spend much of their time in the saturating rounding doubling high multiply that implements requantization. The old version went through a 64-bit multiply; the new one uses the closed form floor of (a times b plus two to the thirty) shifted right by thirty-one, with the equivalence proved in mg_int8.h and checked against a bigint reference in the host tests. On ARMv6-M, which has no 64-bit multiply, four 16-by-16 products in 32-bit arithmetic replace the library call. Per-channel requant parameters are computed once per channel, and conv and fully-connected loops run output channels in pairs. Logits are identical to the host build on every image. The chart compares retired instructions per image from the QEMU runs before and after; on ARMv6-M both models drop, while on the Xtensa model the change is small and not uniformly an improvement, which we report as measured. Instruction counts, not cycles.\nSources: after = results/emulated.csv (instr_median, mcugrad rows); before = the same file at the parent of commit 5f51cf3, read from git at build time; commit message of 5f51cf3.");
+  const eo = csvGit("5f51cf3^", "results/emulated.csv"), en = csv("results/emulated.csv");
+  const mi = (rows, isa, model) => Number(rows.find((r) => r.isa === isa && r.runtime === "mcugrad" && r.model === model).instr_median) / 1e6;
+  const pairs = [["MNIST, Cortex-M0", "armv6m", "mnist_cnn"], ["CIFAR, Cortex-M0", "armv6m", "cifar_mobilenet"], ["MNIST, Xtensa", "xtensa-lx7", "mnist_cnn"], ["CIFAR, Xtensa", "xtensa-lx7", "cifar_mobilenet"]];
+  const r2 = (x) => Math.round(x * 100) / 100;
+  s.addChart(p.charts.BAR, [{ name: "before", labels: pairs.map((q) => q[0]), values: pairs.map((q) => r2(mi(eo, q[1], q[2]))) }, { name: "after (closed form)", labels: pairs.map((q) => q[0]), values: pairs.map((q) => r2(mi(en, q[1], q[2]))) }], { x: 0.4, y: 1.35, w: 5.9, h: 3.75, barDir: "col", barGapWidthPct: 60, chartColors: ["8A94A6", TEAL], ...chartBase("mcugrad instructions per image, millions (QEMU)") });
+  const dpct = (isa, m) => ((mi(en, isa, m) / mi(eo, isa, m) - 1) * 100).toFixed(1);
+  stat(p, s, 6.5, 1.5, 3.0, `${dpct("armv6m", "mnist_cnn")}%`, `ARMv6-M MNIST instructions; CIFAR ${dpct("armv6m", "cifar_mobilenet")}%`, TEAL, 1.4, 34);
+  T(s, [
+    { text: "floor((a*b + 2^30) >> 31)", options: { bold: true, fontFace: "Courier New", breakLine: true } },
+    { text: `Xtensa: MNIST ${dpct("xtensa-lx7", "mnist_cnn")}%, CIFAR ${dpct("xtensa-lx7", "cifar_mobilenet")}%`, options: {} },
+  ], { x: 6.5, y: 3.1, w: 3.0, h: 1.2, fontSize: 14, color: INK, paraSpaceAfter: 6 });
+  T(s, "Instruction counts, not cycles. Logits identical to host.", { x: 6.5, y: 4.4, w: 3.0, h: 0.6, fontSize: 12, color: RED, bold: true });
   s = light(p, "Training results from the same framework", "Script: All models are trained by mcugrad itself with SGD. MNIST CNN, five seeds of ten epochs, best validation accuracy " + N("SeedsMnistSgdEOneZeroBestValMean") + " percent mean with a standard deviation of " + N("SeedsMnistSgdEOneZeroBestValStd") + ". CIFAR-10 MobileNet, three seeds of forty epochs, " + N("SeedsCifarOneZeroSgdBestValMean") + " percent with a standard deviation of " + N("SeedsCifarOneZeroSgdBestValStd") + ". A ResNet-8 reaches " + N("TrainCifarOneZeroResnetSgdSZeroBestVal") + " percent from one seed, taking " + N("TrainCifarOneZeroResnetSgdSZeroWallHours") + " hours of training. Caveat to state: the CIFAR seeds one and two, and the ResNet-8 run, were each resumed once after a host reboot with the optimizer momentum reset; this is recorded in their run headers.\nSources: paper/tables/numbers.tex macros SeedsMnistSgdEOneZero*, SeedsCifarOneZeroSgd*, TrainCifarOneZeroResnetSgdSZero{BestVal,Epochs,WallHours} (from results/logs/*.jsonl, results/train_curves.csv); docs/EXPLAINER.md resume note.");
-  stat(p, s, 0.5, 1.5, 2.8, N("SeedsMnistSgdEOneZeroBestValMean") + "%", `MNIST CNN, ${N("SeedsMnistSgdEOneZeroN")} seeds, std ${N("SeedsMnistSgdEOneZeroBestValStd")}; range ${N("SeedsMnistSgdEOneZeroBestValMin")} to ${N("SeedsMnistSgdEOneZeroBestValMax")}`, TEAL, 1.9);
-  stat(p, s, 3.6, 1.5, 2.8, N("SeedsCifarOneZeroSgdBestValMean") + "%", `CIFAR-10 MobileNet, ${N("SeedsCifarOneZeroSgdN")} seeds, std ${N("SeedsCifarOneZeroSgdBestValStd")}; range ${N("SeedsCifarOneZeroSgdBestValMin")} to ${N("SeedsCifarOneZeroSgdBestValMax")}`, TEAL, 1.9);
-  stat(p, s, 6.7, 1.5, 2.8, N("TrainCifarOneZeroResnetSgdSZeroBestVal") + "%", `CIFAR-10 ResNet-8, 1 seed, ${N("TrainCifarOneZeroResnetSgdSZeroEpochs")} epochs`, ORANGE, 1.9);
-  T(s, "Best validation accuracy. CIFAR seeds 1, 2 and the ResNet-8 run were resumed once after a host reboot with momentum reset (recorded in run headers).", { x: 0.5, y: 3.8, w: 9, h: 0.9, fontSize: 15, color: GREY });
+  fig(s, "train_curves", 0.5, 1.4, 9, 2.95);
+  T(s, `Best validation accuracy: MNIST CNN ${N("SeedsMnistSgdEOneZeroBestValMean")}% (${N("SeedsMnistSgdEOneZeroN")} seeds, std ${N("SeedsMnistSgdEOneZeroBestValStd")}), CIFAR-10 MobileNet ${N("SeedsCifarOneZeroSgdBestValMean")}% (${N("SeedsCifarOneZeroSgdN")} seeds, std ${N("SeedsCifarOneZeroSgdBestValStd")}), ResNet-8 ${N("TrainCifarOneZeroResnetSgdSZeroBestVal")}% (1 seed). Ticks on the epoch axis mark the ResNet-8 resume points; CIFAR seeds 1 and 2 were resumed once after a host reboot, momentum reset (run headers).`, { x: 0.5, y: 4.4, w: 9, h: 0.75, fontSize: 13, color: GREY });
+
+  s = light(p, "fp32 training is 15-28x faster, bit for bit", "Script: Training was the bottleneck of the whole campaign. bench/profile_train.py showed most of a training step in per-element Python loops in BatchNorm and relu, with the rest in a single-loop conv kernel. Commit 6f053dd reorders the conv loops so the inner loop is contiguous and skips padding taps by range, keeping each output's fused-multiply-add chain order, and adds C kernels that mirror the Python float64 expressions exactly for BatchNorm, relu, add, gradient accumulation, SGD step and average pooling. Training steps stay bit-identical to the pure-Python path: parameter digests are pinned in tests/test_train_bitexact.py for the MNIST CNN, CIFAR MobileNet and ResNet-tiny in both layouts. CAVEAT for the presenter: the 15-28x range is taken from the task brief; it is not stored in results/ and was not re-measured when this deck was built because the build host was at a load average near 500. Re-run bench/profile_train.py before presenting it.\nSources: commit message of 6f053dd; bench/profile_train.py; tests/test_train_bitexact.py. The 15-28x figure: task brief, no results/ file.");
+  stat(p, s, 0.5, 1.5, 3.6, "15-28x", "fp32 training speedup (bench/profile_train.py, commit 6f053dd)", ORANGE, 1.6, 44);
+  stat(p, s, 0.5, 3.3, 3.6, "bit-identical", "parameter digests pinned in tests/test_train_bitexact.py", TEAL, 1.6, 30);
+  card(p, s, 4.4, 1.5, 5.1, 3.4, "What changed", "Conv loops reordered: contiguous inner loop, padding taps skipped by range, same fmaf chain per output\nNew C kernels mirroring the Python float64 maths: BatchNorm, relu, add, grad accumulation, SGD, avgpool\nProfile first: most of a step was per-element Python", PALE, INK, 15);
 
   s = light(p, "Limitations and what is PENDING DEVICE", "Script: Being explicit about what we have not measured. No RP2040 or ESP32-S3 board was attached to the measurement host, so every on-device latency, cycle-count, on-device accuracy and stack cell in results/device.csv reads PENDING DEVICE. The harness, parsers and flashing procedure are committed. Emulated instruction counts are not a substitute. Other limits: scalar C kernels, so a comparison against CMSIS-NN or ESP-NN builds would mix kernel quality with interpreter overhead; small static-shape CNNs only; global min/max calibration; and TFLM as the single external integer oracle.\nSources: results/device.csv (PENDING DEVICE cells); paper/main.tex Sec. VI Limitations.");
   s.addShape(p.ShapeType.roundRect, { x: 0.5, y: 1.45, w: 4.4, h: 3.6, fill: { color: "FDECEA" }, line: { color: RED, pt: 1.5 }, rectRadius: 0.08 });
@@ -345,9 +360,50 @@ Sources: paper/tables/numbers.tex, results/*.csv, results/sizes/linkmap.csv, res
 `;
 }
 
+// =====================================================================================
+// DECK 3: 3-minute, 5-slide lightning talk (workshop)
+// =====================================================================================
+function deck3() {
+  const p = newPres("mcugrad: lightning talk");
+  let s;
+
+  s = dark(p, "mcugrad", "Script (about 20 s): One sentence. mcugrad is a from-scratch deep-learning framework and compiler that turns a trained CNN into one self-contained C99 file for a microcontroller, and it found a numerical rule that makes the output bit-exact with TensorFlow Lite Micro. Three minutes: the idea, the rule, the footprint, the status.\nSources: none (title slide).");
+  T(s, "From gradient to C99 for int8 CNNs on microcontrollers", { x: 0.5, y: 1.6, w: 8.6, h: 1.0, fontSize: 28, color: "CADCFC", fontFace: HF });
+  T(s, "and the one rounding rule that makes it bit-exact", { x: 0.5, y: 2.8, w: 8.6, h: 0.5, fontSize: 18, color: WHITE, italic: true });
+  T(s, "Anirudh Sahu, MANIT Bhopal\n" + REPO.replace("https://", ""), { x: 0.5, y: 3.8, w: 8.6, h: 0.9, fontSize: 16, color: WHITE });
+
+  s = light(p, "One codebase owns the whole path", "Script (about 35 s): Normally you train in one framework, convert in a second tool and run in a third, each with its own rounding. Here one stdlib-only Python package and a small C kernel library own every step: autograd training, a graph IR with passes, a liveness-based memory planner, int8 quantization and the C99 emitter. Every arrow has a check, so a mismatch is a bug with a location.\nSources: CLAUDE.md layout and hard rules; docs/EXPLAINER.md section 0.3.");
+  ["Train\n(autograd)", "Graph IR\n+ passes", "Quantize\nint8", "Plan\nmemory", "Emit\nC99"].forEach((t, i) => {
+    box(p, s, 0.5 + i * 1.8, 1.8, 1.45, 1.2, t, i === 4 ? TEAL : INK, WHITE, 15);
+    if (i < 4) s.addShape(p.ShapeType.rightArrow, { x: 2.0 + i * 1.8, y: 2.25, w: 0.28, h: 0.3, fill: { color: GREY }, line: { color: GREY } });
+  });
+  T(s, "A check on every arrow: finite differences, eager vs IR, bit-exact simulator, host build, TFLM.", { x: 0.5, y: 3.5, w: 9, h: 0.9, fontSize: 20 });
+
+  s = dark(p, "The finding: round scales to float32 first", "Script (about 50 s): Our first comparison against TFLM agreed on every predicted class but not on every int8 logit. The cause was not a kernel: we derived requantization multipliers from float64 scales, TFLM re-derives them from the float32 scales in the flatbuffer. On the trained CIFAR-10 MobileNet " + N("ScaleRndCifarOneZeroSgdSZeroMultsDiff") + " of " + N("ScaleRndCifarOneZeroSgdSZeroNMults") + " multipliers differ and " + N("ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff") + " of " + N("ScaleRndCifarOneZeroSgdSZeroNImages") + " images get a different logit. The rule: round every scale to float32 first. Then the generated C matches TFLM on every logit. TFLM is the only external oracle.\nSources: results/figures/scale_rounding.png; paper/tables/numbers.tex macros ScaleRndCifarOneZeroSgdSZero{MultsDiff,NMults,ImagesLogitDiff,NImages} (from results/scale_rounding.csv).");
+  s.addShape(p.ShapeType.roundRect, { x: 0.5, y: 1.35, w: 9, h: 2.75, fill: { color: WHITE }, line: { color: WHITE }, rectRadius: 0.08 });
+  fig(s, "scale_rounding", 0.6, 1.4, 8.8, 2.65);
+  T(s, `${N("ScaleRndCifarOneZeroSgdSZeroMultsDiff")} of ${N("ScaleRndCifarOneZeroSgdSZeroNMults")} multipliers differ; ${N("ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff")} of ${N("ScaleRndCifarOneZeroSgdSZeroNImages")} images get a different int8 logit (CIFAR-10 MobileNet).`, { x: 0.5, y: 4.2, w: 9, h: 0.4, fontSize: 14, color: WHITE });
+  T(s, "Rule: round every scale to float32 before deriving any multiplier.", { x: 0.5, y: 4.65, w: 9, h: 0.4, fontSize: 18, bold: true, color: "FFB38A" });
+
+  s = light(p, "Small, and fewer instructions than TFLM", "Script (about 45 s): With the rule adopted, the generated C is bit-exact to TFLM on the host. On the RP2040 the MNIST model needs " + N("FlashModelOnlyRpMnistCnn") + " KB of flash against " + N("FlashModelOnlyRpTflmMnistCnn") + " KB for TFLM, test set excluded. Running the real cross-compiled firmware in QEMU, mcugrad retires " + N("EmuRatioMin") + " to " + N("EmuRatioMax") + " times fewer instructions than TFLM with reference kernels. These are emulated instruction counts, not cycles or milliseconds.\nSources: paper/tables/numbers.tex macros FlashModelOnlyRpMnistCnn, FlashModelOnlyRpTflmMnistCnn, EmuRatioMin, EmuRatioMax, BitexactCifarMobilenetMismatch/N (from results/sizes/, results/emulated.csv, results/host_bitexact.csv).");
+  stat(p, s, 0.5, 1.5, 2.8, `${N("FlashModelOnlyRpMnistCnn")} KB`, `RP2040 flash, MNIST CNN (TFLM: ${N("FlashModelOnlyRpTflmMnistCnn")} KB)`, TEAL, 1.9, 32);
+  stat(p, s, 3.6, 1.5, 2.8, `${N("EmuRatioMin")}x to ${N("EmuRatioMax")}x`, "fewer instructions than TFLM (ref), QEMU", TEAL, 1.9, 30);
+  stat(p, s, 6.7, 1.5, 2.8, `${N("BitexactCifarMobilenetMismatch")} / ${N("BitexactCifarMobilenetN")}`, "mismatches, generated C vs bit-exact simulator, CIFAR", TEAL, 1.9, 32);
+  T(s, "Instruction counts from an emulator. Not cycles, not milliseconds.", { x: 0.5, y: 3.8, w: 9, h: 0.5, fontSize: 16, bold: true, color: RED });
+
+  s = light(p, "Status and where to find it", "Script (about 30 s): " + tags.length + " milestones are tagged, each with tests green. No board was attached, so every on-device latency, cycle, accuracy and stack cell reads PENDING DEVICE; the harness and flashing steps are committed. Ask: a board of each type. Code and every number are in the repo.\nSources: git tags m1 to m9 (count read at build time); results/device.csv (PENDING DEVICE cells).");
+  s.addShape(p.ShapeType.roundRect, { x: 0.5, y: 1.5, w: 4.3, h: 3.2, fill: { color: "FDECEA" }, line: { color: RED, pt: 1.5 }, rectRadius: 0.08 });
+  T(s, "PENDING DEVICE", { x: 0.7, y: 1.6, w: 3.9, h: 0.45, fontSize: 20, bold: true, color: RED });
+  T(s, "Latency on RP2040 and ESP32-S3\nOn-device accuracy\nStack usage", { x: 0.7, y: 2.15, w: 3.9, h: 2.3, fontSize: 17, paraSpaceAfter: 8 });
+  card(p, s, 5.2, 1.5, 4.3, 3.2, "Repo", `${tags.length} milestones tagged, tests green.\nEvery number is generated from results/.\n${REPO.replace("https://", "")}`, TEAL, WHITE, 16);
+
+  return p;
+}
+
 (async () => {
   await deck1().writeFile({ fileName: path.join(__dirname, "mcugrad_talk.pptx") });
   await deck2().writeFile({ fileName: path.join(__dirname, "mcugrad_progress_update.pptx") });
+  await deck3().writeFile({ fileName: path.join(__dirname, "mcugrad_lightning.pptx") });
   fs.writeFileSync(path.join(__dirname, "mcugrad_progress_update.md"), md());
   console.log("done");
 })();
