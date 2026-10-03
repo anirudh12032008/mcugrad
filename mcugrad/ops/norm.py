@@ -1,9 +1,20 @@
 """BatchNorm2d over (N, H, W) per channel, layouts NCHW / NHWC."""
 from __future__ import annotations
 
+import array
 import math
+import sys
 
+from mcugrad import _kernels as K
 from mcugrad import tensor as T
+from mcugrad.ops.conv import use_c
+
+USE_C = True  # C kernels compute the same f64 expressions, so results are bit-identical
+_NEUMAIER = int(sys.version_info >= (3, 12))  # sum() over floats is compensated from 3.12
+
+
+def _work(n):
+    return array.array("d", bytes(8 * n))
 
 
 def bn_strides(N, C, H, W, layout):
@@ -26,6 +37,10 @@ def batchnorm2d_stats(x, N, C, H, W, layout):
     """Per-channel (mean, biased variance)."""
     m = N * H * W
     mean, var = T.new(C), T.new(C)
+    if use_c(USE_C):
+        bn_strides(N, C, H, W, layout)  # validates layout
+        K.bn_stats(x, mean, var, _work(3 * C), N, C, H, W, int(layout == "NHWC"), _NEUMAIER)
+        return mean, var
     for c, pos in enumerate(_positions(N, C, H, W, layout)):
         mu = sum(x[i] for i in pos) / m
         mean[c] = mu
@@ -35,6 +50,10 @@ def batchnorm2d_stats(x, N, C, H, W, layout):
 
 def batchnorm2d_forward(x, gamma, beta, mean, var, eps, N, C, H, W, layout):
     y = T.new(N * C * H * W)
+    if use_c(USE_C):
+        bn_strides(N, C, H, W, layout)
+        K.bn_fwd(x, gamma, beta, mean, var, y, _work(2 * C), eps, N, C, H, W, int(layout == "NHWC"))
+        return y
     for c, pos in enumerate(_positions(N, C, H, W, layout)):
         s = gamma[c] / math.sqrt(var[c] + eps)
         b = beta[c] - mean[c] * s
@@ -47,6 +66,11 @@ def batchnorm2d_backward(dy, x, gamma, mean, var, eps, N, C, H, W, layout, train
     """Returns (dx, dgamma, dbeta). In training mode mean/var depend on x."""
     m = N * H * W
     dx, dgamma, dbeta = T.new(N * C * H * W), T.new(C), T.new(C)
+    if use_c(USE_C):
+        bn_strides(N, C, H, W, layout)
+        K.bn_bwd(dy, x, gamma, mean, var, dx, dgamma, dbeta, _work(6 * C), eps,
+                 N, C, H, W, int(layout == "NHWC"), int(bool(training)), _NEUMAIER)
+        return dx, dgamma, dbeta
     for c, pos in enumerate(_positions(N, C, H, W, layout)):
         rstd = 1.0 / math.sqrt(var[c] + eps)
         xhat = [(x[i] - mean[c]) * rstd for i in pos]

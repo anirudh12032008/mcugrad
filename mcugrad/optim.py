@@ -11,6 +11,11 @@ import math
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from mcugrad import _kernels as K
+from mcugrad.ops.conv import use_c
+
+USE_C = True  # SGD.step in C: same f64 expressions, rounded to f32 at the same points
+
 
 class _Optimizer:
     def __init__(self, params: Iterable[Any], lr: float, weight_decay: float) -> None:
@@ -42,6 +47,19 @@ class SGD(_Optimizer):
 
     def step(self) -> None:
         self.t += 1
+        if use_c(USE_C) and all(_f32(p.data) and (p.grad is None or _f32(p.grad.data))
+                                 for p in self.params):
+            for p in self.params:
+                if p.grad is None:
+                    continue
+                k, n = id(p), len(p.data)
+                first = self.momentum and k not in self.buf
+                if first:
+                    self.buf[k] = array.array("f", bytes(4 * n))
+                buf = self.buf[k] if self.momentum else p.data  # buf unused without momentum
+                K.sgd(p.data, p.grad.data, buf, n, self.lr, self.momentum, self.weight_decay,
+                      int(self.nesterov), int(bool(first)))
+            return
         for p, g in self._grads():
             if self.momentum:
                 k = id(p)
@@ -53,6 +71,10 @@ class SGD(_Optimizer):
                 b = self.buf[k]
                 g = [gi + self.momentum * bi for gi, bi in zip(g, b)] if self.nesterov else list(b)
             p.data[:] = array.array("f", [di - self.lr * gi for di, gi in zip(p.data, g)])
+
+
+def _f32(a) -> bool:
+    return isinstance(a, array.array) and a.typecode == "f"
 
 
 class Adam(_Optimizer):

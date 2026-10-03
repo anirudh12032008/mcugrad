@@ -18,7 +18,8 @@ _HERE = Path(__file__).resolve().parent
 _LIB = _HERE / ("libmcugrad.dylib" if sys.platform == "darwin" else "libmcugrad.so")
 _lib: ctypes.CDLL | None = None
 
-# symbol -> arg codes. f: const float*, F: float* (out), C: const int*, I: int* (out), i: int
+# symbol -> arg codes. f: const float*, F: float* (out), C: const int*, I: int* (out), i: int,
+# X: double* scratch, D: double
 _CONV = "ffF" + "i" * 12
 _CONV_FUSED = "fffF" + "i" * 13  # x, w, bias, y, dims..., groups, relu
 _POOL = "fF" + "i" * 10
@@ -32,19 +33,28 @@ _SIGS = {
     "mg_maxpool2d_bwd_f32": "fCF" + "i" * 2,
     "mg_avgpool2d_nchw_f32": _POOL, "mg_avgpool2d_nchw_bwd_f32": _POOL,
     "mg_avgpool2d_nhwc_f32": _POOL, "mg_avgpool2d_nhwc_bwd_f32": _POOL,
+    "mg_avgpool2d_nchw_f64acc_f32": _POOL, "mg_avgpool2d_nhwc_f64acc_f32": _POOL,
+    "mg_bn_stats_f32": "fFFX" + "i" * 6,
+    "mg_bn_fwd_f32": "fffffFXD" + "i" * 5,
+    "mg_bn_bwd_f32": "fffffFFFXD" + "i" * 7,
+    "mg_relu_f32": "fFi", "mg_relu_bwd_f32": "ffFi", "mg_add_f32": "ffFi",
+    "mg_sgd_f32": "FfFiDDDii",
 }
 _CTYPE = {
     "f": ctypes.POINTER(ctypes.c_float), "F": ctypes.POINTER(ctypes.c_float),
     "C": ctypes.POINTER(ctypes.c_int), "I": ctypes.POINTER(ctypes.c_int),
-    "i": ctypes.c_int,
+    "i": ctypes.c_int, "X": ctypes.POINTER(ctypes.c_double), "D": ctypes.c_double,
 }
 
 
+_PTR = {"f": ("f", ctypes.c_float), "F": ("f", ctypes.c_float), "C": ("i", ctypes.c_int),
+        "I": ("i", ctypes.c_int), "X": ("d", ctypes.c_double)}
+
+
 def _buf(arr: array.array, code: str):
-    want = "f" if code in "fF" else "i"
+    want, ct = _PTR[code]
     if not isinstance(arr, array.array) or arr.typecode != want:
         raise TypeError(f"expected array.array('{want}'), got {type(arr).__name__}")
-    ct = ctypes.c_float if want == "f" else ctypes.c_int
     return (ct * len(arr)).from_buffer(arr)
 
 
@@ -79,7 +89,8 @@ def _wrap(name: str, codes: str):
         if len(args) != len(codes):
             raise TypeError(f"{name} takes {len(codes)} args, got {len(args)}")
         lib = load()
-        cargs = [_buf(a, c) if c in "fFCI" else int(a) for a, c in zip(args, codes)]
+        cargs = [_buf(a, c) if c in _PTR else float(a) if c == "D" else int(a)
+                 for a, c in zip(args, codes)]
         getattr(lib, name)(*cargs)
     call.__name__ = name[3:-4]
     call.__doc__ = f"{name}({' '.join(codes)})"
