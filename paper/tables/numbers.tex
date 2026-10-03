@@ -82,7 +82,9 @@
 \newcommand{\SeedsMnistSgdEOneZeroBestValStd}{0.36}
 \newcommand{\SeedsMnistSgdEOneZeroN}{5}
 \newcommand{\SeedsMnistSgdN}{3}
-\newcommand{\TrainBestFinalMaxGap}{0.06}
+\newcommand{\TrainBestFinalMaxGap}{0.11}
+\newcommand{\TrainCifarOneZeroResnetSgdSZeroBestVal}{86.11}
+\newcommand{\TrainCifarOneZeroResnetSgdSZeroEpochs}{40}
 \newcommand{\TrainCifarOneZeroSgdSZeroBestVal}{83.34}
 \newcommand{\TrainCifarOneZeroSgdSZeroEpochs}{40}
 \newcommand{\TrainCifarOneZeroSgdSOneBestVal}{84.41}
@@ -105,9 +107,9 @@
 \newcommand{\TrainMnistSgdSOneEpochs}{5}
 \newcommand{\TrainMnistSgdSTwoBestVal}{98.77}
 \newcommand{\TrainMnistSgdSTwoEpochs}{5}
-\newcommand{\FlashModelOnlyRpCifarMobilenet}{94}
-\newcommand{\FlashModelOnlyRpCifarMobilenetNofuse}{118}
-\newcommand{\FlashModelOnlyRpCifarMobilenetRandinit}{94}
+\newcommand{\FlashModelOnlyRpCifarMobilenet}{102}
+\newcommand{\FlashModelOnlyRpCifarMobilenetNofuse}{123}
+\newcommand{\FlashModelOnlyRpCifarMobilenetRandinit}{102}
 \newcommand{\FlashModelOnlyRpMnistCnn}{52}
 \newcommand{\FlashModelOnlyRpMnistCnnNofuse}{54}
 \newcommand{\FlashModelOnlyRpOnnxTwocCifarMobilenet}{103}
@@ -116,9 +118,9 @@
 \newcommand{\FlashModelOnlyRpTflmMnistCnn}{172}
 \newcommand{\FlashModelOnlyRpTflmRefCifarMobilenet}{187}
 \newcommand{\FlashModelOnlyRpTflmRefMnistCnn}{149}
-\newcommand{\FlashRpCifarMobilenet}{1,295}
-\newcommand{\FlashRpCifarMobilenetNofuse}{1,319}
-\newcommand{\FlashRpCifarMobilenetRandinit}{694}
+\newcommand{\FlashRpCifarMobilenet}{1,302}
+\newcommand{\FlashRpCifarMobilenetNofuse}{1,323}
+\newcommand{\FlashRpCifarMobilenetRandinit}{702}
 \newcommand{\FlashRpMnistCnn}{818}
 \newcommand{\FlashRpMnistCnnNofuse}{820}
 \newcommand{\FlashRpOnnxTwocCifarMobilenet}{1,304}
@@ -234,6 +236,9 @@
 \newcommand{\TestsetFlashRpTflmRefMnistCnn}{767}
 \newcommand{\TextRpMnistCnn}{36}
 \newcommand{\TextRpTflmMnistCnn}{136}
+\newcommand{\TrainCifarOneZeroResnetSgdSZeroBestEpoch}{38}
+\newcommand{\TrainCifarOneZeroResnetSgdSZeroFinalTrainAcc}{88.05}
+\newcommand{\TrainCifarOneZeroResnetSgdSZeroWallHours}{101.7}
 \newcommand{\TrainCifarOneZeroSgdSZeroBestEpoch}{40}
 \newcommand{\TrainCifarOneZeroSgdSZeroFinalTrainAcc}{84.47}
 \newcommand{\TrainCifarOneZeroSgdSZeroWallHours}{42.3}
@@ -546,36 +551,36 @@
 \newcommand{\ScaleRndTrainedWeightsDiff}{0}
 \newcommand{\ScaleRndTrainedZpDiff}{0}
 \newcommand{\EmuArmMcugradCifarMobilenetIdentical}{400 of 400}
-\newcommand{\EmuArmMcugradCifarMobilenetMInstr}{22.6}
+\newcommand{\EmuArmMcugradCifarMobilenetMInstr}{18.2}
 \newcommand{\EmuArmMcugradCifarMobilenetNofuseIdentical}{400 of 400}
-\newcommand{\EmuArmMcugradCifarMobilenetNofuseMInstr}{38.7}
+\newcommand{\EmuArmMcugradCifarMobilenetNofuseMInstr}{34.2}
 \newcommand{\EmuArmMcugradMnistCnnIdentical}{1000 of 1000}
 \newcommand{\EmuArmMcugradMnistCnnMInstr}{3.9}
 \newcommand{\EmuArmMcugradMnistCnnNofuseIdentical}{1000 of 1000}
 \newcommand{\EmuArmMcugradMnistCnnNofuseMInstr}{6.2}
-\newcommand{\EmuArmNofuseRatioCifarMobilenet}{1.71}
-\newcommand{\EmuArmNofuseRatioMnistCnn}{1.58}
-\newcommand{\EmuArmRatioCifarMobilenet}{2.17}
-\newcommand{\EmuArmRatioMnistCnn}{2.52}
+\newcommand{\EmuArmNofuseRatioCifarMobilenet}{1.88}
+\newcommand{\EmuArmNofuseRatioMnistCnn}{1.59}
+\newcommand{\EmuArmRatioCifarMobilenet}{2.70}
+\newcommand{\EmuArmRatioMnistCnn}{2.54}
 \newcommand{\EmuArmTflmCifarMobilenetIdentical}{400 of 400}
 \newcommand{\EmuArmTflmCifarMobilenetMInstr}{49.2}
 \newcommand{\EmuArmTflmMnistCnnIdentical}{1000 of 1000}
 \newcommand{\EmuArmTflmMnistCnnMInstr}{10.0}
-\newcommand{\EmuRatioMax}{4.3}
-\newcommand{\EmuRatioMin}{2.2}
+\newcommand{\EmuRatioMax}{7.5}
+\newcommand{\EmuRatioMin}{2.5}
 \newcommand{\EmuRuns}{12}
 \newcommand{\EmuXtMcugradCifarMobilenetIdentical}{400 of 400}
-\newcommand{\EmuXtMcugradCifarMobilenetMInstr}{33.3}
+\newcommand{\EmuXtMcugradCifarMobilenetMInstr}{18.9}
 \newcommand{\EmuXtMcugradCifarMobilenetNofuseIdentical}{400 of 400}
-\newcommand{\EmuXtMcugradCifarMobilenetNofuseMInstr}{43.4}
+\newcommand{\EmuXtMcugradCifarMobilenetNofuseMInstr}{28.9}
 \newcommand{\EmuXtMcugradMnistCnnIdentical}{1000 of 1000}
-\newcommand{\EmuXtMcugradMnistCnnMInstr}{5.8}
+\newcommand{\EmuXtMcugradMnistCnnMInstr}{3.2}
 \newcommand{\EmuXtMcugradMnistCnnNofuseIdentical}{1000 of 1000}
-\newcommand{\EmuXtMcugradMnistCnnNofuseMInstr}{7.2}
-\newcommand{\EmuXtNofuseRatioCifarMobilenet}{1.30}
-\newcommand{\EmuXtNofuseRatioMnistCnn}{1.25}
-\newcommand{\EmuXtRatioCifarMobilenet}{4.28}
-\newcommand{\EmuXtRatioMnistCnn}{4.22}
+\newcommand{\EmuXtMcugradMnistCnnNofuseMInstr}{4.6}
+\newcommand{\EmuXtNofuseRatioCifarMobilenet}{1.53}
+\newcommand{\EmuXtNofuseRatioMnistCnn}{1.44}
+\newcommand{\EmuXtRatioCifarMobilenet}{7.55}
+\newcommand{\EmuXtRatioMnistCnn}{7.54}
 \newcommand{\EmuXtTflmCifarMobilenetIdentical}{400 of 400}
 \newcommand{\EmuXtTflmCifarMobilenetMInstr}{142.6}
 \newcommand{\EmuXtTflmMnistCnnIdentical}{1000 of 1000}
