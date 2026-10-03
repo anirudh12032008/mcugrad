@@ -1,11 +1,25 @@
-.PHONY: test kernels m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
+.PHONY: test kernels lint help m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
         m7-firmware m8-tflm emu fuzz
+
+help:
+	@echo "mcugrad targets: test kernels lint m2-mnist m5-quant m5-quant-cifar m6-codegen m7-firmware m8-tflm emu fuzz ablations"
+	@echo "Run 'make <target>' to invoke. See Makefile for details."
 
 test:
 	python3 -m pytest -q
 
 kernels:
 	$(MAKE) -C mcugrad/_kernels
+
+lint:
+	@for cmd in ruff 'python3 -m ruff' 'uvx ruff==0.16.8' 'pipx run ruff==0.16.8'; do \
+	  if eval "command -v $$(echo $$cmd | awk '{print $$1}') >/dev/null 2>&1" || eval "$$cmd --version >/dev/null 2>&1"; then \
+	    eval "$$cmd check ."; \
+	    exit $$?; \
+	  fi; \
+	done; \
+	echo "lint: ruff not found. Install via: pip install ruff==0.16.8 or pipx install ruff==0.16.8" >&2; \
+	exit 1
 
 m2-mnist:
 	python3 bench/train.py --dataset mnist --epochs 5

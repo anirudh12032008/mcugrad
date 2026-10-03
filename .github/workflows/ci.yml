@@ -7,6 +7,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,10 +28,11 @@ jobs:
         # third-party (checked via grep over tests/*.py imports).
         run: pip install pytest numpy flatbuffers
       - name: Run tests
-        run: python -m pytest -q
+        run: python3 -m pytest -q
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v6
@@ -45,6 +47,7 @@ jobs:
 
   cross-compile:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install arm-none-eabi-gcc
@@ -53,3 +56,5 @@ jobs:
           sudo apt-get install -y gcc-arm-none-eabi build-essential
       - name: Compile-only proof (cross + host) for every generated model.c
         run: bash bench/check_generated_c.sh
+      # xtensa cross-compile test (both toolchains) runs locally via `make m7-firmware`.
+      # CI tests arm-none-eabi-gcc only; xtensa requires Espressif toolchain setup.
