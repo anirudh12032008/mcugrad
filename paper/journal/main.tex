@@ -1436,12 +1436,12 @@ it does have carry Cortex-M3 and later cores, which execute ARMv7-M instructions
 \texttt{udiv} that a Cortex-M0+ would fault on; a one-off probe confirmed that an MPS2 machine
 runs \texttt{udiv} silently while the Cortex-M0 machine hard-faults. The ARMv6-M build
 therefore ran on QEMU's Cortex-M0 CPU model (the nRF51 \texttt{microbit} machine) with flash
-and SRAM set to the Pico's 2\,MB and 264\,KB, so that anything that does not fit the Pico does
+and SRAM set to the Pico's sizes, so that anything that does not fit the Pico does
 not fit here either. A small bare-metal port supplies the vector table, startup, a HardFault
 handler that prints the faulting PC and exits non-zero, semihosting output, and TFLM's
 \texttt{DebugLog}; the model, benchmark loop and test set are the same sources and flags as
 the RP2040 firmware (\texttt{-mcpu=cortex-m0plus -mthumb -O3}), with newlib-nano and libgcc in
-place of pico-sdk's hardware-divider, 64-bit and ROM wrappers. The Xtensa build ran as the
+place of pico-sdk's hardware-divider, wide-multiply and ROM wrappers. The Xtensa build ran as the
 real ESP-IDF application, bootloader, partition table and FreeRTOS included, on Espressif's
 \texttt{esp32s3} machine under \texttt{idf.py qemu}.
 
@@ -1450,29 +1450,30 @@ models, both trained models) every image produced int8 logits byte-identical to 
 \EmuArmMcugradMnistCnnIdentical\ for \texttt{mnist\_cnn} and
 \EmuArmMcugradCifarMobilenetIdentical\ for \texttt{cifar\_mobilenet} on ARMv6-M, the same on
 Xtensa, likewise for both unfused variants, and likewise for TFLM with reference kernels. The
-64-bit requantization path, including the libgcc helpers it needs on the Cortex-M0, is
+wide-integer requantization path, including the libgcc helpers it needs on the Cortex-M0, is
 therefore exact on both targets, and the host bit-exactness chain extends to the target
 instruction sets.
 
 \emph{Instruction counting.} Emulation also gives a deterministic work count. On ARMv6-M the
 first plan, SysTick under \texttt{-icount}, cannot give one tick per instruction because the
-peripheral timers run at a fixed clock; instead a 100-line TCG plugin against the installed
-\texttt{qemu-plugin.h} adds an inline per-instruction counter and writes its low 32 bits into
+peripheral timers run at a fixed clock; instead a short TCG plugin against the installed
+\texttt{qemu-plugin.h} adds an inline per-instruction counter and writes its low word into
 \texttt{r0} when the guest executes the return of a marker function, which the harness's
 \texttt{bench\_cycles()} calls, so the unmodified \texttt{c1 - c0} of the benchmark loop is an
 exact count of retired guest instructions. Before any model runs, the runner checks the
 counter on a loop of exactly $2n$ instructions and aborts unless the result is exact; it is,
-repeatably, with a constant six-instruction overhead of the timed region itself that is
-included in every count.\src{results/notes/emulation.md} On Xtensa, Espressif's QEMU has no
+repeatably, with a small constant overhead of the timed region itself that is included in
+every count.\src{results/notes/emulation.md} On Xtensa, Espressif's QEMU has no
 plugin interface, so the counter is the application's own \texttt{CCOUNT} under
-\texttt{-icount shift=0}, where the virtual clock advances 1\,ns per instruction. What
+\texttt{-icount}, where the virtual clock advances by one nanosecond per instruction. What
 \texttt{CCOUNT} means there was measured rather than assumed: calibration loops with
-interrupts masked read one tick per 25 instructions, so the reported counts are
-$25 \times$ the \texttt{CCOUNT} delta and are quantized to $\pm 25$; the runner re-derives the
+interrupts masked read one tick per \EmuXtInstrPerTick\ instructions, so the reported counts
+are \EmuXtInstrPerTick\ times the \texttt{CCOUNT} delta and are quantized to one tick; the
+runner re-derives the
 factor from every log and refuses a run whose calibration does not match within a tick. The
 virtual clock also counts the second core, which wakes for its FreeRTOS tick, so each Xtensa
-count includes about 0.02\% of interrupt-service work that belongs to the system and not the
-model, and counts move by tens to a few hundred instructions between reruns depending on where
+count includes a small share of interrupt-service work that belongs to the system and not the
+model (quantified in \texttt{results/notes/emulation.md}), and counts move by tens to a few hundred instructions between reruns depending on where
 that tick lands. ARM runs are single-core, bare-metal and exactly repeatable.
 
 \emph{Counts.} Per inference, mcugrad retires \EmuArmMcugradMnistCnnMInstr\,M and
@@ -1481,25 +1482,27 @@ that tick lands. ARM runs are single-core, bare-metal and exactly repeatable.
 kernels (\EmuArmRatioMnistCnn$\times$ and \EmuArmRatioCifarMobilenet$\times$ fewer). On Xtensa
 the counts are \EmuXtMcugradMnistCnnMInstr\ and \EmuXtMcugradCifarMobilenetMInstr\,M against
 \EmuXtTflmMnistCnnMInstr\ and \EmuXtTflmCifarMobilenetMInstr\,M (\EmuXtRatioMnistCnn$\times$ and
-\EmuXtRatioCifarMobilenet$\times$). The ratio is larger on Xtensa than on ARMv6-M, and we have
-not yet explained why. Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
+\EmuXtRatioCifarMobilenet$\times$), the upper end of the \EmuRatioMin--\EmuRatioMax$\times$
+range. The ratio is larger on Xtensa than on ARMv6-M, and we have not yet explained why; since
+the two builds also differ in optimization level (below), the ARMv6-M ratios are the ones we
+rely on. Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
 \EmuArmNofuseRatioCifarMobilenet$\times$ the instructions on ARMv6-M
 (\EmuArmMcugradMnistCnnNofuseMInstr\ and \EmuArmMcugradCifarMobilenetNofuseMInstr\,M) and
 \EmuXtNofuseRatioMnistCnn$\times$ and \EmuXtNofuseRatioCifarMobilenet$\times$ on Xtensa: the
 unfused graph re-reads and re-writes every activation once per surviving node and pays a
 requantization per node. The spread between the minimum and maximum per-image count within a
 run is real data dependence, from saturation and ReLU branches and from the early exits of the
-libgcc 64-bit helpers.
+libgcc wide-integer helpers.
 
 \emph{What the counts are not.} They are instruction counts, not latency. QEMU models no flash
 wait states, no XIP cache, no bus contention and no pipeline, so cycles per instruction can
 differ between the two runtimes: a runtime heavier in loads or taken branches has a larger
-factor on a Cortex-M0+, whose loads and taken branches cost two cycles against one for most
-ALU instructions. Counts are not comparable across ISAs, because the Xtensa application is
+factor on a Cortex-M0+, whose loads and taken branches cost more cycles than most ALU
+instructions. Counts are not comparable across ISAs, because the Xtensa application is
 built at \texttt{-O2} and the ARM image at \texttt{-O3}, and because the ISAs differ. The
 Cortex-M0 model is also not an RP2040: it links libgcc instead of pico-sdk's hardware-divider
-and ROM wrappers, so mcugrad's 64-bit requantization and every division count their software
-instructions. The comparison is against TFLM's portable kernels only, so it isolates
+and ROM wrappers, so mcugrad's wide-integer requantization and every division count their
+software instructions. The comparison is against TFLM's portable kernels only, so it isolates
 interpreter and kernel-structure overhead from vendor SIMD; CMSIS-NN and ESP-NN latency still
 needs a board.
 

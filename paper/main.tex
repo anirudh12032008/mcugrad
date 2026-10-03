@@ -447,20 +447,23 @@ Pico's memory sizes; that model faults on any ARMv7-M instruction. The Xtensa bu
 real ESP-IDF application on Espressif's \texttt{esp32s3} machine. In all \EmuRuns\ runs every image
 produced int8 logits byte-identical to the host build: \EmuArmMcugradMnistCnnIdentical\ for
 \texttt{mnist\_cnn} and \EmuArmMcugradCifarMobilenetIdentical\ for \texttt{cifar\_mobilenet} on
-both ISAs, fused and unfused, and likewise for TFLM with reference kernels. The 64-bit
+both ISAs, fused and unfused, and likewise for TFLM with reference kernels. The wide-integer
 requantization path, including the \texttt{libgcc} helpers it needs on the Cortex-M0, is
 therefore exact on both targets.
 
 Emulation also gives a deterministic work count. On ARMv6-M we count exactly retired
 instructions with a TCG plugin checked on a known loop. On Xtensa we use the cycle counter under
-\texttt{-icount}, calibrated at 25 instructions per tick, which includes about 0.02\% of timer
-interrupt work. Per inference, mcugrad retires \EmuArmMcugradMnistCnnMInstr\,M and
+\texttt{-icount}, calibrated at \EmuXtInstrPerTick\ instructions per tick, which also counts a
+small share of timer-interrupt work. Per inference, mcugrad retires \EmuArmMcugradMnistCnnMInstr\,M and
 \EmuArmMcugradCifarMobilenetMInstr\,M instructions on ARMv6-M against \EmuArmTflmMnistCnnMInstr\,M
 and \EmuArmTflmCifarMobilenetMInstr\,M for TFLM with reference kernels
-(\EmuArmRatioMnistCnn$\times$ and \EmuArmRatioCifarMobilenet$\times$ fewer). On Xtensa the
+(\EmuArmRatioMnistCnn$\times$ and \EmuArmRatioCifarMobilenet$\times$ fewer, the lower end of the
+\EmuRatioMin--\EmuRatioMax$\times$ range). On Xtensa the
 counts are \EmuXtMcugradMnistCnnMInstr\ and \EmuXtMcugradCifarMobilenetMInstr\,M against
 \EmuXtTflmMnistCnnMInstr\ and \EmuXtTflmCifarMobilenetMInstr\,M (\EmuXtRatioMnistCnn$\times$ and
-\EmuXtRatioCifarMobilenet$\times$); we have not yet explained why the Xtensa ratio is larger.
+\EmuXtRatioCifarMobilenet$\times$, the upper end); we have not yet explained why the Xtensa
+ratio is larger, and the two builds differ in optimization level (below), so we do not
+generalize from it.
 Turning fusion off costs mcugrad \EmuArmNofuseRatioMnistCnn$\times$ and
 \EmuArmNofuseRatioCifarMobilenet$\times$ the instructions on ARMv6-M, and
 \EmuXtNofuseRatioMnistCnn$\times$ and \EmuXtNofuseRatioCifarMobilenet$\times$ on Xtensa.

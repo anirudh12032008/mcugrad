@@ -617,3 +617,18 @@ def mlperf_target() -> None:
 
 if __name__ == "__main__":
     mlperf_target()
+
+
+# --- emulation calibration factor (append-only) ---------------------------------------------
+
+def emu_tick(e: list[dict[str, str]] | None) -> None:
+    """EmuXtInstrPerTick: the Xtensa CCOUNT calibration factor, parsed from emulated.csv's
+    instr_unit (`insn=25xCCOUNT@icount0`); refuses to emit if the runs disagree."""
+    import re
+    f = {m.group(1) for r in e or [] if (m := re.match(r"insn=(\d+)xCCOUNT", r["instr_unit"]))}
+    if len(f) == 1:
+        _append_macros({"EmuXtInstrPerTick": f.pop()}, "emulation calibration")
+
+
+if __name__ == "__main__":
+    emu_tick(read("emulated.csv"))
