@@ -130,6 +130,10 @@ class Tensor:
             self.grad = Tensor(array.array(DTYPE, g), self.shape, layout=self.layout)
         else:
             d = self.grad.data
+            if _ops.conv.use_c(_ops.elementwise.USE_C) and isinstance(g, array.array) \
+                    and g.typecode == "f" and len(g) == len(d):
+                _kernels.add(d, g, d, len(d))  # f32 add == f64 add rounded: same bits
+                return
             for i in range(len(d)):
                 d[i] += g[i]
 
@@ -204,4 +208,5 @@ def as_tensor(x) -> Tensor:
     return x if isinstance(x, Tensor) else Tensor(x)
 
 
+from mcugrad import _kernels  # noqa: E402
 from mcugrad import ops as _ops  # noqa: E402  (circular: ops needs Tensor defined first)

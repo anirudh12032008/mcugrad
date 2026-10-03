@@ -5,7 +5,11 @@ import builtins
 import itertools
 import math
 
+from mcugrad import _kernels as K
 from mcugrad import tensor as T
+from mcugrad.ops.conv import use_c
+
+USE_C = True  # f32 C add/relu round exactly like the f64 Python loops: bit-identical
 
 
 # ---- index-map helpers (shared by shape.py) ---------------------------------
@@ -68,6 +72,15 @@ def _arr(vals):
 
 
 def add(a, b):
+    a, b = T.as_tensor(a), T.as_tensor(b)
+    if a.shape == b.shape and use_c(USE_C):  # no broadcast: one C pass, same bits
+        n = a.numel()
+        y = T.new(n)
+        K.add(a.data, b.data, y, n)
+
+        def backward(g):
+            return g, g
+        return T.result(y, a.shape, (a, b), backward, a.layout if a.ndim == 4 else b.layout)
     return _binary(a, b, lambda x, y: _arr([p + q for p, q in zip(x, y)]),
                    lambda g, x, y, o: (g, g))
 
@@ -110,6 +123,16 @@ def log(a):
 
 
 def relu(a):
+    if use_c(USE_C):
+        n = a.numel()
+        y = T.new(n)
+        K.relu(a.data, y, n)
+
+        def backward(g):
+            dx = T.new(n)
+            K.relu_bwd(g, a.data, dx, n)
+            return (dx,)
+        return T.result(y, a.shape, (a,), backward, a.layout)
     return _unary(a, lambda x: x if x > 0 else 0.0, lambda x, o: 1.0 if x > 0 else 0.0)
 
 

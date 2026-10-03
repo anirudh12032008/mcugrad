@@ -66,10 +66,10 @@ def avgpool2d_forward(x, N, C, H, W, KH, KW, SH, SW, PH, PW, layout):
     OH, OW = out_hw(H, W, KH, KW, SH, SW, PH, PW)
     (xn, xc, xh, xw), (yn, yc, yh, yw) = pool_strides(N, C, H, W, OH, OW, layout)
     y = T.new(N * C * OH * OW)
-    # ponytail: forward stays in Python on purpose. The C kernel sums in f32 and multiplies by
-    # an f32 1/(KH*KW), which drifts >4 ULP from the f64-accumulating IR interpreter
-    # (tests/test_trace.py). Cheap op (one global pool per net); dispatch once kernels.c
-    # accumulates in double.
+    if use_c(USE_C):  # f64 accumulator like the loop below (and the IR interpreter): same bits
+        getattr(K, f"avgpool2d_{layout.lower()}_f64acc")(x, y, *c_dims(N, C, H, W, layout),
+                                                         KH, KW, SH, SW, PH, PW)
+        return y
     inv = 1.0 / (KH * KW)
     for n in range(N):
         for c in range(C):
