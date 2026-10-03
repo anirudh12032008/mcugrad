@@ -11,7 +11,7 @@ repeat them; where a question here touches one, it points there and adds what ch
 the source beside it. "(derived)" marks arithmetic on such numbers. If EXPLAINER and
 `numbers.tex` disagree, `numbers.tex` wins. Volatile numbers below carry an invisible
 `<!-- macro:NAME -->VALUE` annotation and `python3 bench/check_doc_numbers.py` (`make check-docs`, run by
-`make lint`) fails on drift. Today the QEMU range is <!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4x
+`make lint`) fails on drift. Today the QEMU range is <!-- macro:EmuRatioMin -->3.1-<!-- macro:EmuRatioMax -->8.4x
 (`\EmuRatioMin`, `\EmuRatioMax`; the Xtensa end is `-O2` vs `-O3` and caveated) and the best-minus-final
 bound is <!-- macro:TrainBestFinalMaxGap -->0.11 pp (`\TrainBestFinalMaxGap`). Paper line numbers are not cited here
 because the paper keeps being revised; section names are.
@@ -267,7 +267,7 @@ The abstract quotes the ARMv6-M range only: `\EmuArmRatioMnistCnn`=<!-- macro:Em
 `\EmuArmRatioCifarMobilenet`=<!-- macro:EmuArmRatioCifarMobilenet -->3.05 fewer instructions than TFLM-ref. The Xtensa
 <!-- macro:EmuXtRatioMnistCnn -->8.41/<!-- macro:EmuXtRatioCifarMobilenet -->7.49 is unexplained (paper: "we have not yet explained why"), compares an
 `-O2` ESP-IDF image with the `-O3` ARM one (`results/notes/emulation.md`), and moved a lot across kernel
-rewrites. `\EmuRatioMin`-`\EmuRatioMax` (<!-- macro:EmuRatioMin -->3.0-<!-- macro:EmuRatioMax -->8.4) spans both ISAs. Lead with ARMv6-M and keep
+rewrites. `\EmuRatioMin`-`\EmuRatioMax` (<!-- macro:EmuRatioMin -->3.1-<!-- macro:EmuRatioMax -->8.4) spans both ISAs. Lead with ARMv6-M and keep
 Xtensa in the body, caveated.
 
 **C7. Why didn't you compare instruction counts against CMSIS-NN?**
