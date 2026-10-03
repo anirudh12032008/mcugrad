@@ -8,26 +8,44 @@ IR, quantizes it to int8, and emits **one self-contained C99 file** — a single
 arena, no `malloc`/`free`, no VLA, and no libm on the int8 inference path — that runs on
 an RP2040 or an ESP32-S3. A hand-rolled TFLite flatbuffer exporter (no TensorFlow
 dependency) produces the same graphs for a TensorFlow Lite for Microcontrollers (TFLM)
-baseline, so the generated C can be compared against a reference runtime kernel-for-kernel
-and byte-for-byte. This is a research project: every number under `results/` is a real
-measurement or is explicitly marked `PENDING DEVICE` — nothing is fabricated or guessed.
+baseline, and an ONNX exporter feeds the onnx2c code-generator baseline, so the generated C
+is compared against two other runtimes on the same trained int8 models. This is a research
+project: every number under `results/` is a real measurement or is explicitly marked
+`PENDING DEVICE` — nothing is fabricated or guessed. **No RP2040 or ESP32-S3 is attached to
+the measurement machine, so there are no on-device latency numbers yet.**
+
+## Features
+
+- Autograd framework: `Tensor` over `array.array`, conv / matmul / pool / norm / loss ops
+  (all finite-difference gradient-checked in float64), `nn` modules, SGD+momentum / Adam,
+  `.mcg` weight format, MNIST / CIFAR-10 loaders. Core imports only the stdlib and its own C kernels.
+- Graph IR with passes (`fold_const`, `fold_bn`, `fuse`, `layout`, `dce`), static memory
+  planner (greedy / best_fit / hill_climb vs a liveness lower bound), post-training int8
+  quantization (per-channel / per-tensor) with a bit-exact simulator.
+- AOT C99 codegen, verified byte-for-byte against the simulator on the shipped models and on
+  1000 randomly generated CNNs (differential fuzzer).
+- Firmware harness for RP2040 (pico-sdk) and ESP32-S3 (ESP-IDF) running mcugrad, TFLM
+  (optimized and reference kernels) and onnx2c images through one benchmark protocol;
+  QEMU runs on emulated ARMv6-M and Xtensa LX7 (correctness + instruction counts only).
+- Linker-map flash attribution, scale-rounding study, fusion / planner ablations.
 
 ## Status
 
 | milestone | summary | doc |
 |---|---|---|
-| m1 | `Tensor` + reverse-mode autograd over `array.array`; conv/matmul/pool/norm/loss ops, all gradient-checked in float64 | [MILESTONE_1](results/MILESTONE_1.md) |
-| m2 | `mnist_cnn` and `cifar_mobilenet` trained end to end (98.70% / 83.34% fp32 val acc) | [MILESTONE_2](results/MILESTONE_2.md) |
-| m3 | Graph IR + optimization passes (fold_const, fold_bn, fuse, layout, dce), verified bit-identical (trace) / tolerance-checked (optimized) against eager fp32 on the trained checkpoints | [MILESTONE_3](results/MILESTONE_3.md) |
-| m4 | Static memory planner (greedy / best_fit / hill_climb) reaches the liveness lower bound on both target networks; `no_planner` baseline costs 70–226% more | [MILESTONE_4](results/MILESTONE_4.md) |
-| m5 | Post-training int8 quantization (per-channel / per-tensor), bit-exact Python/C simulator, per-layer sensitivity | [MILESTONE_5](results/MILESTONE_5.md) |
-| m6 | AOT C99 codegen; generated C is byte-for-byte bit-exact against the int8 simulator on both models, host-verified, no libc/libm symbols on a native build | [MILESTONE_6](results/MILESTONE_6.md) |
-| m7 | On-device benchmark firmware; **real cross-builds and linked-ELF static sizes** for RP2040 and ESP32-S3, all six `runtime=mcugrad` rows filled — latency/accuracy/stack/clock **PENDING DEVICE** (no board attached) | [MILESTONE_7](results/MILESTONE_7.md) |
-| m8 | TFLite Micro baseline — hand-encoded `.tflite` export, host cross-check bit-exact against the generated C (0/14000 differing int8 logits across both models), cross-builds for both boards — device rows **PENDING DEVICE** | [MILESTONE_8](results/MILESTONE_8.md) |
+| m1 | `Tensor` + reverse-mode autograd; gradient-checked ops | [MILESTONE_1](results/MILESTONE_1.md) |
+| m2 | `mnist_cnn` and `cifar_mobilenet` trained end to end | [MILESTONE_2](results/MILESTONE_2.md) |
+| m3 | Graph IR + optimization passes, verified against eager fp32 | [MILESTONE_3](results/MILESTONE_3.md) |
+| m4 | Static memory planner reaches the liveness lower bound | [MILESTONE_4](results/MILESTONE_4.md) |
+| m5 | Post-training int8 quantization, bit-exact simulator, per-layer sensitivity | [MILESTONE_5](results/MILESTONE_5.md) |
+| m6 | AOT C99 codegen, host bit-exact against the simulator | [MILESTONE_6](results/MILESTONE_6.md) |
+| m7 | On-device benchmark firmware; real cross-builds and linked-ELF static sizes; latency **PENDING DEVICE** | [MILESTONE_7](results/MILESTONE_7.md) |
+| m8 | TFLite Micro baseline; host cross-check bit-exact against the generated C; device rows **PENDING DEVICE** | [MILESTONE_8](results/MILESTONE_8.md) |
+| m9 | Post-M8: fusion-off ablation, CIFAR seeds + ResNet-8, QEMU emulation, linker-map attribution, codegen fuzzing, scale-rounding study | [MILESTONE_9](results/MILESTONE_9.md) |
 
-`results/ABLATIONS.md` (planner on/off, fusion on/off) and `results/notes/` (the
-`tflm_mismatch.md` root-cause diagnosis and `esp32s3_build.md` toolchain/build log) are
-supporting material for m4–m8, not separate milestones.
+`results/ABLATIONS.md` and `results/notes/` (`tflm_mismatch.md`, `esp32s3_build.md`,
+`onnx2c_baseline.md`, `emulation.md`, `fuzz_codegen.md`) are supporting material, not milestones.
+[`docs/EXPLAINER.md`](docs/EXPLAINER.md) explains the whole project twice, Simple and Advanced.
 
 ## Continuous integration
 
@@ -42,26 +60,52 @@ locally via `bash bench/check_generated_c.sh`.
 
 ## Headline numbers
 
-All numbers below are quoted verbatim from a committed CSV or milestone doc; see each
-link for the schema and how it was produced.
+Every number is copied from `paper/tables/numbers.tex` (macro name in the HTML comment after it,
+generated by `bench/make_tables.py` from `results/*.csv`) or from the CSV / file named in the
+comment. Source comments are invisible when rendered; read the raw file.
 
-- **MNIST**: fp32 val acc **98.70%**, int8 per-channel acc **98.69%** (1 image different
-  out of 10,000) — [`results/quant.csv`](results/quant.csv) (`mnist_cnn` rows).
-- **CIFAR-10**: fp32 val acc **83.34%** (epoch 40 of 40, `cifar_mobilenet`) —
-  [`results/MILESTONE_2.md`](results/MILESTONE_2.md). Int8 (bit-exact simulator, full 10k test set): per-channel **83.08%**,
-  per-tensor **83.21%** against fp32 **83.34%** on the same images —
-  [`results/quant.csv`](results/quant.csv) (`cifar_mobilenet` rows).
-- **Host bit-exactness** (generated C vs `mcugrad.quant.sim`, byte-for-byte): `mnist_cnn`
-  0/1000 mismatches, `cifar_mobilenet_randinit` 0/200, `cifar_mobilenet` 0/1000 —
-  [`results/host_bitexact.csv`](results/host_bitexact.csv).
-- **mcugrad vs TFLite Micro, per-image, host build**: `mnist_cnn` 1000/1000 argmax
-  agreement, 0/10000 differing int8 logit elements; `cifar_mobilenet` 400/400 argmax
-  agreement, 0/4000 differing elements — [`results/MILESTONE_8.md`](results/MILESTONE_8.md).
-- **Memory planner vs the liveness lower bound**: `mnist_cnn` arena 7840 B = lower bound
-  7840 B (`no_planner`: 13328 B, +70%); `cifar_mobilenet` arena 20480 B = lower bound
-  20480 B (`no_planner`: 66688 B, +226%) — [`results/planner.csv`](results/planner.csv).
-- **`mnist_cnn` flash / static RAM, both runtimes** (linked ELFs, no board needed) —
-  [`results/device.csv`](results/device.csv):
+- **MNIST** (`mnist_cnn`): fp32 val acc **98.70%** <!-- numbers.tex QuantFpAcc -->, int8 per-channel
+  **98.69%** <!-- QuantIntPerChannelAcc -->, per-tensor **98.71%** <!-- QuantIntPerTensorAcc -->, on
+  10,000 <!-- QuantTestN --> test images — [`results/quant.csv`](results/quant.csv).
+- **CIFAR-10** (`cifar_mobilenet`, 38,602 params <!-- ParamsCifarMobilenet -->): fp32 val acc
+  **83.34%** <!-- QuantCifarMobilenetFpAcc -->, int8 per-channel **83.08%**
+  <!-- QuantCifarMobilenetIntPerChannelAcc -->, per-tensor **83.21%**
+  <!-- QuantCifarMobilenetIntPerTensorAcc --> — [`results/quant.csv`](results/quant.csv).
+- **Training spread**: `cifar_mobilenet`, 3 seeds, best val mean **83.88%** <!-- SeedsCifarOneZeroSgdBestValMean -->,
+  std 0.54 <!-- SeedsCifarOneZeroSgdBestValStd -->, range 83.34–84.41
+  <!-- SeedsCifarOneZeroSgdBestValMin/Max -->; `mnist_cnn`, 10 epochs, 5 seeds, mean **98.64%**
+  <!-- SeedsMnistSgdEOneZeroBestValMean -->, std 0.36 <!-- SeedsMnistSgdEOneZeroBestValStd -->. ResNet-8
+  (`cifar_resnet_tiny`, 78,042 params <!-- ParamsCifarResnetTiny -->): best val **86.11%**
+  <!-- TrainCifarOneZeroResnetSgdSZeroBestVal -->. Seeds 1, 2 and the ResNet-8 run were each resumed after
+  a reboot with the momentum buffer reset — [`results/MILESTONE_9.md`](results/MILESTONE_9.md) §2,
+  `results/logs/*.jsonl`.
+- **Host bit-exactness** (generated C vs `mcugrad.quant.sim`, byte-for-byte): `mnist_cnn` 0 of 1,000
+  mismatches <!-- BitexactMnistCnnMismatch/N -->, `cifar_mobilenet` 0 of 1,000
+  <!-- BitexactCifarMobilenetMismatch/N -->, `cifar_mobilenet_randinit` 0 of 200
+  <!-- BitexactCifarMobilenetRandinitMismatch/N -->; unfused builds also 0 of 1,000 —
+  [`results/host_bitexact.csv`](results/host_bitexact.csv). Fuzzer: 1000 random CNNs, 0 mismatched
+  output bytes of 201104 compared <!-- results/notes/fuzz_codegen.md, block fuzz:summary -->.
+- **mcugrad vs TFLite Micro, per-image, host build**: 0 differing int8 logit elements on both models —
+  [`results/MILESTONE_8.md`](results/MILESTONE_8.md).
+- **Memory planner** (arena, `hill_climb` vs one slot per tensor): `mnist_cnn` 7,840 B vs 13,328 B
+  <!-- ArenaMnistCnn, ArenaNoPlannerMnistCnn --> (41.2% saving <!-- PlannerSavingPctMnistCnn -->);
+  `cifar_mobilenet` 20,480 B vs 66,688 B <!-- ArenaCifarMobilenet, ArenaNoPlannerCifarMobilenet -->
+  (69.3% <!-- PlannerSavingPctCifarMobilenet -->); ResNet-8 49,152 B vs 114,752 B
+  <!-- ArenaCifarResnetTiny, ArenaNoPlannerCifarResnetTiny --> (57.2% <!-- PlannerSavingPctCifarResnetTiny -->).
+  Lower bound equals the arena on all three <!-- BoundMnistCnn, BoundCifarMobilenet, BoundCifarResnetTiny --> —
+  [`results/planner.csv`](results/planner.csv).
+- **Fusion off** raises the arena by 60.0% on both models <!-- CodegenMnistCnnNofuseArenaPct,
+  CodegenCifarMobilenetNofuseArenaPct --> and costs 0.10 / 0.20 pp int8 accuracy
+  <!-- CodegenMnistCnnNofuseAccDrop, CodegenCifarMobilenetNofuseAccDrop --> — `results/ABLATIONS.md`.
+- **Emulated instruction counts** (QEMU, not latency): TFLM reference kernels execute 2.54x
+  <!-- EmuArmRatioMnistCnn --> / 2.70x <!-- EmuArmRatioCifarMobilenet --> (ARMv6-M) and 7.54x
+  <!-- EmuXtRatioMnistCnn --> / 7.55x <!-- EmuXtRatioCifarMobilenet --> (Xtensa LX7) the instructions of
+  mcugrad's C per image on `mnist_cnn` / `cifar_mobilenet`; all logits identical to the host in all 12
+  runs <!-- EmuRuns --> — [`results/emulated.csv`](results/emulated.csv), `results/notes/emulation.md`.
+- **Scale rounding**: across 26 models and 98,000 images <!-- ScaleRndAllModels, ScaleRndAllNImages -->,
+  float32 vs float64 requant scales change 78.9% of multipliers <!-- ScaleRndAllMultsDiffPct -->, 0.24% of
+  images' logits <!-- ScaleRndAllImagesDiffPct --> and 4 argmaxes <!-- ScaleRndAllArgmaxFlips -->.
+- **`mnist_cnn` flash / static RAM, linked ELFs, test set included** — [`results/device.csv`](results/device.csv):
 
   | board | runtime | flash_bytes | static_ram_bytes |
   |---|---|---|---|
@@ -70,38 +114,43 @@ link for the schema and how it was produced.
   | esp32s3 | mcugrad | 989,967 | 29,956 |
   | esp32s3 | tflm | 1,079,351 | 69,924 |
 
+  Flash split into model / runtime / platform / testset from the linker maps: `results/sizes/LINKMAP.md`.
+
 ## Quick start
 
 Needs Python 3.12+ and the stdlib only for the core framework and codegen. `numpy` is
-needed only under `tests/` (reference oracle for gradient/forward checks) and
-`mcugrad/data/` (dataset loading); `matplotlib` only for `bench/make_figures.py`;
-`flatbuffers` only for `bench/export_tflite.py` / `bench/tflite_export/`. Building or
-running firmware needs the ARM/Xtensa cross toolchains and pico-sdk / ESP-IDF — see
-[`firmware/README.md`](firmware/README.md).
+needed only under `tests/` and `mcugrad/data/`; `matplotlib` only for `bench/make_figures.py`;
+`flatbuffers` only for `bench/export_tflite.py`. Firmware needs the ARM/Xtensa cross toolchains
+and pico-sdk / ESP-IDF — see [`firmware/README.md`](firmware/README.md) and
+[`docs/DEVICE_RUNBOOK.md`](docs/DEVICE_RUNBOOK.md).
 
 ```sh
-make kernels        # build mcugrad/_kernels/libmcugrad.{so,dylib} (fp32 training kernels)
+make kernels         # build mcugrad/_kernels/libmcugrad.{so,dylib} (fp32 training kernels)
 make test            # pytest -q
 ```
 
-Milestone targets, in the order they were built (each is also documented in its
-`results/MILESTONE_N.md` with exact wall-clock times and what it writes):
+Targets of the `Makefile`, in the order they were built (each is documented in its
+`results/MILESTONE_N.md`):
 
 ```sh
 make m2-mnist        # train mnist_cnn, 5 epochs -> results/logs/, results/train_curves.csv
-make m5-quant         # post-training int8 quant on mnist_cnn -> results/quant.csv
-make m5-quant-cifar   # same, cifar_mobilenet, n=1000 test images (~1h14m; see MILESTONE_5)
-make ablations        # planner on/off, fusion on/off -> results/ABLATIONS.md
-make m6-codegen        # AOT C99 emit + host bit-exact check -> firmware/generated/, results/host_bitexact.csv
-make m7-firmware       # cross-build RP2040 (+ compile-only proof both cross compilers) -> results/device.csv
-make m8-tflm            # export .tflite, cross-build TFLM firmware, host cross-check -> results/device.csv
+make m5-quant        # post-training int8 quant on mnist_cnn -> results/quant.csv
+make m5-quant-cifar  # same, cifar_mobilenet, n=1000 test images (~1h14m; see MILESTONE_5)
+make ablations       # planner on/off, fusion on/off -> results/ABLATIONS.md
+make m6-codegen      # AOT C99 emit + host bit-exact check -> firmware/generated/, results/{codegen,host_bitexact}.csv
+make m7-firmware     # cross-build RP2040 + compile-only proof for both cross compilers -> results/sizes, device.csv
+make m8-tflm         # export .tflite, rewrite device.csv, optional host TFLM run + per-image cross-check
+make emu             # QEMU ARMv6-M / Xtensa runs -> results/emulated.csv (needs qemu-system-arm / -xtensa)
+make fuzz            # 1000-case differential compiler fuzz -> results/fuzz_codegen.csv (FUZZ_N=n to shrink)
+make -C paper tables pdf   # regenerate paper tables/macros from results/*.csv, build the PDF
 ```
 
-`make m7-firmware` and `make m8-tflm` need the ARM/Xtensa toolchains (`ARM_TOOLCHAIN`,
-`XTENSA_TOOLCHAIN`, `PICO_SDK_PATH` env vars, defaults in the `Makefile`); `make m8-tflm`'s
-host TFLM build additionally needs `TFLM_ROOT` pointed at a `tflite-micro` checkout with
-`libtensorflow-microlite.a` built. Without a toolchain the targets still run what they can
-and leave the rest `PENDING DEVICE`.
+Not behind a target: `python3 bench/bench_scale_rounding.py`, `python3 bench/collect_linkmap.py`,
+`python3 bench/collect_static.py` (merge captured device logs and size files into `results/device.csv`),
+`bench/export_onnx.py` (onnx2c baseline). Toolchain locations (`ARM_TOOLCHAIN`, `XTENSA_TOOLCHAIN`,
+`PICO_SDK_PATH`, `TFLM_ROOT`, ...) are `?=` variables at the top of the `Makefile`. Without a toolchain
+the targets run what they can and leave the rest `PENDING DEVICE`. All scripts are listed in
+[`bench/README.md`](bench/README.md).
 
 ## Repository layout
 
@@ -116,58 +165,48 @@ mcugrad/             core package (Python stdlib only)
   ir/                  graph IR: nodes.py, trace.py, interp.py, passes/{fold_const,fold_bn,fuse,layout,dce}.py, verify.py, OPS.md
   planner/             liveness.py, greedy.py, heuristic.py (best_fit + hill_climb + no_planner + lower_bound), memmap.py
   quant/               calibrate.py, quantize.py, sim.py (bit-exact int8 simulator), int8ops.py, QUANT.md
-  codegen/             emit.py, kernels/ (reference C ops for host tests), hosttest.py, CODEGEN.md
+  codegen/             emit.py, kernels/ (C int8 kernels), hosttest.py, CODEGEN.md
   _kernels/            C source for fp32 training kernels + ctypes loader (built by `make kernels`)
-tests/                pytest; test_grad_*.py = finite-difference checks, test_ir_*, test_quant_*, test_codegen_*, test_planner.py, test_tflite_export.py
+tests/                pytest: test_grad_*, test_ir_*, test_quant_*, test_codegen_*, test_planner, test_tflite_export,
+                      test_fuzz_codegen, test_linkmap, test_run_emulated, test_train_resume, test_bench, ...
 firmware/
-  common/               portable bench loop (bench_main.c), board hooks, model/testset API contracts, stub model for building before codegen exists
-  rp2040/               pico-sdk project
-  esp32s3/              ESP-IDF v5 project
-  tflm/                 TFLite Micro baseline (M8 only — TFLM lives here, never in mcugrad/ or core codegen)
-  generated/            compiler output per model: model.{h,c}, testset.{h,c}
-  parse_uart.py         device/host log -> CSV row
-bench/                scripts that produce results/*.csv, results/figures/*, paper/tables/*.tex
-  train.py, bench_ir.py, bench_planner.py, bench_quant.py, bench_ablations.py, bench_codegen.py,
-  export_tflite.py, compare_tflm_host.py, collect_static.py, make_figures.py, make_tables.py, tflite_export/
-results/              MILESTONE_N.md, *.csv, figures/, ABLATIONS.md, notes/, sizes/, weights/, logs/ — committed, never hand-edited numbers
-  notes/                tflm_mismatch.md (TFLM diagnosis), esp32s3_build.md (ESP-IDF install + build log)
-  sizes/                verbatim `size -A` / `idf.py size` output per board/model/runtime
-  weights/              trained .mcg checkpoints
-  logs/                 per-epoch training jsonl, host/device benchmark logs
-paper/                IEEE LaTeX; tables generated by bench/make_tables.py from results/*.csv
+  common/               portable bench loop (bench_main.c), board hooks, model/testset API contracts, stub model
+  rp2040/  esp32s3/     pico-sdk / ESP-IDF projects for the mcugrad images
+  tflm/                 TFLite Micro baseline (TFLM lives here, never in mcugrad/)
+  onnx2c/               onnx2c code-generator baseline
+  qemu/                 ARMv6-M bare-metal port + instruction-count plugin (bench/run_emulated.py)
+  generated/            compiler output per model: model.{h,c}, testset.{h,c} (incl. *_nofuse, *_randinit)
+  parse_uart.py         UART log -> key/value parser used by bench/collect_static.py
+bench/                scripts that produce results/*.csv, figures and paper tables (see bench/README.md)
+docs/                 EXPLAINER.md (project explained twice, Simple and Advanced), DEVICE_RUNBOOK.md (board bring-up)
+results/              MILESTONE_N.md, *.csv, ABLATIONS.md, notes/, sizes/, weights/, logs/, figures/ (see results/README.md)
+paper/                IEEE LaTeX; tables and numbers.tex macros generated by bench/make_tables.py
 ```
 
 ## Reproducibility rules
 
 - Never a fabricated measurement. If it cannot run on this machine, the harness and the
-  exact on-device instructions are written down and the cell reads `PENDING DEVICE` —
-  never a guessed number.
+  exact on-device instructions are written down and the cell reads `PENDING DEVICE`.
 - Every `results/*.csv` and `results/ABLATIONS.md` is generated by a script under
-  `bench/`, never hand-edited; header/column order is a contract other scripts (and
-  `bench/make_tables.py`, `bench/make_figures.py`) read by name — see
-  [`results/schema.md`](results/schema.md).
-- Paper tables (`paper/tables/*.tex`) are regenerated from the CSVs, not typed by hand.
+  `bench/`, never hand-edited; header/column order is a contract other scripts read by
+  name — see [`results/schema.md`](results/schema.md).
+- Paper tables and every measured number in the paper are regenerated from the CSVs, not typed by hand.
 - Major design decisions (IR, quantization scheme, memory layout, file formats) are
   proposed as 2–3 options with tradeoffs before being committed to.
 
 ## Known limitations / open items
 
-- **No on-device measurements yet.** No RP2040 or ESP32-S3 is attached to this machine:
-  every `n`, `acc`, `cycles_median`, `us_median`, `stack_bytes`, `clock_hz` cell in
-  `results/device.csv` is `PENDING DEVICE` for both runtimes. Cross-builds, linked static
-  sizes and the host-side bit-exactness/latency checks are real (M7, M8). The QEMU runs
-  (`results/emulated.csv`, `make emu`) check correctness on emulated ARMv6-M / Xtensa LX7
-  and count retired instructions; they are not cycle or wall-clock measurements. This
-  includes the fusion-off (`_nofuse`) builds: they are emitted, host bit-exact and
-  cross-built (`results/ABLATIONS.md`), and only their latency cells wait on a board.
-- **CIFAR-10 training is still single-seed.** `mnist_cnn` has a 3-seed spread at the M2
-  length (`results/MILESTONE_2.md`) and a 5-seed 10-epoch spread
-  (`results/logs/mnist-sgd-e10-s0..4`, 964c4df); `cifar_mobilenet` has one seed
-  (`results/logs/cifar10-sgd-s0.jsonl`) until the further seeds finish training and are
-  committed. The hill-climb planner is run at one seed (`bench/bench_planner.py`).
-  Wall-clock times throughout `results/` are on a shared machine and are explicitly noted
-  as indicative only, not reproducible latency numbers.
-- **Requant shifts outside [-31, 31] are rejected, not emitted.** `mg_requant` cannot
-  represent a left shift > 31 (UB in C), so the simulator (`int8ops.check_shift`) and
-  `codegen.emit` raise `ValueError` rather than let sim and C disagree. Shipped models use
-  shifts in [-17, 2] (`results/notes/tflm_mismatch.md` §7).
+- **No on-device measurements yet.** Every `n`, `acc`, `cycles_median`, `us_median`, `stack_bytes`,
+  `clock_hz` cell in `results/device.csv` is `PENDING DEVICE` for all runtimes (mcugrad, TFLM
+  optimized and reference, onnx2c, and the `_nofuse` builds). Cross-builds, linked static sizes, host
+  bit-exactness and QEMU instruction counts are real; QEMU counts are not cycles or wall-clock.
+  [`docs/DEVICE_RUNBOOK.md`](docs/DEVICE_RUNBOOK.md) is the procedure for filling them.
+- **Seeds.** CIFAR-10 `cifar_mobilenet` has 3 seeds and ResNet-8 has 1; seeds 1, 2 and ResNet-8 were each
+  resumed with the optimizer state reset, so they are not bit-identical to uninterrupted runs
+  (`results/MILESTONE_9.md` §2). The hill-climb planner is run at one seed. Wall-clock times in
+  `results/` are from a shared machine and indicative only.
+- **Requant shifts outside [-31, 31] are rejected, not emitted.** `mg_requant` cannot represent a left
+  shift > 31 (UB in C), so the simulator (`int8ops.check_shift`) and `codegen.emit` raise `ValueError`
+  rather than let sim and C disagree (`results/notes/tflm_mismatch.md` §7).
+- **Pad values outside the input's int8 range are rejected** by the quantizer rather than clamped
+  (`results/notes/fuzz_codegen.md`).

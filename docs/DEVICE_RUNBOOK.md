@@ -1,0 +1,252 @@
+# Device runbook: from nothing to a filled `results/device.csv`
+
+Fills the 22 `PENDING DEVICE` timing / accuracy / stack / clock cells of `results/device.csv`
+(columns `n, acc, cycles_median, us_median, stack_bytes, clock_hz`, plus `arena_bytes` for the 8
+TFLM rows) for RP2040 and ESP32-S3, for the runtimes `mcugrad`, `tflm` (+ `tflm_ref`) and `onnx2c`.
+Nothing here has been run on a board: no board has been attached to the development machine.
+What *was* run is listed in "Dry runs done" at the end. Never type a number into a CSV: the only
+path is *log file -> `bench/collect_static.py` -> `device.csv`*.
+
+All commands run from the repo root. Paths below are the defaults of the top of the `Makefile`.
+
+```sh
+export ARM_TOOLCHAIN=$HOME/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi
+export PICO_SDK_PATH=$HOME/pico-sdk
+export PICOTOOL_DIR=/opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool   # or `brew --prefix picotool`/lib/cmake/picotool
+export IDF_PATH=$HOME/esp/esp-idf                                           # ESP-IDF v5.5.5 (results/notes/esp32s3_build.md)
+export PATH=$ARM_TOOLCHAIN/bin:$PATH                                        # NOT Homebrew's arm-none-eabi-gcc: no newlib, cannot link
+mkdir -p results/logs/device/{tflm,tflm_ref,onnx2c} results/sizes/{tflm,tflm_ref,onnx2c}
+```
+
+`XTENSA_TOOLCHAIN=$HOME/.espressif-toolchain/xtensa-esp-elf` is only used by `make m7-firmware`'s
+compile-only proof; ESP-IDF builds use their own pinned xtensa gcc 14.2.0 under `$HOME/.espressif`.
+Host tools: cmake >= 3.13, picotool 2.3.1 (`brew install picotool`), `pyserial` (`python3 -m pip install pyserial`, or
+use the IDF environment, which has it). TFLM images additionally need `git clone --depth 1
+https://github.com/raspberrypi/pico-tflmicro $HOME/pico-tflmicro` (RP2040; pinned `dfea53b`, `results/MILESTONE_8.md`)
+and network access for the ESP-IDF managed component `espressif/esp-tflite-micro ~1.3.0` (ESP32-S3).
+
+## 0. Hardware prerequisites
+
+- **RP2040**: Raspberry Pi Pico (2 MB flash, 264 KB SRAM), USB cable with data lines.
+- **ESP32-S3**: a devkit with **>= 4 MB flash** (e.g. ESP32-S3-DevKitC-1). The 2 MB variants cannot hold
+  the 3 MB `factory` partition of `firmware/esp32s3/partitions.csv`.
+- One board at a time on the bus makes serial-port discovery unambiguous.
+
+## 1. What the firmware prints (the contract the parser reads)
+
+Every image (mcugrad: `firmware/common/bench_main.c`; TFLM: `firmware/tflm/common/tflm_main.cc`; onnx2c reuses
+`bench_main.c`) prints, in this order, with `bench_print` = `vprintf` (RP2040: USB CDC and UART0; ESP32-S3: the
+console UART). Exact format strings:
+
+```
+MCUGRAD_BEGIN\n
+MCUGRAD_RESULT board=%s\n          MCUGRAD_RESULT model=%s\n          MCUGRAD_RESULT quant=%s\n
+MCUGRAD_RESULT runtime=tflm\n      (tflm_main.cc only)
+MCUGRAD_RESULT clock_hz=%lu\n
+   ... warm-up image (untimed), then BENCH_RUNS passes over the whole flash test set ...
+MCUGRAD_RESULT runs=%d\n           MCUGRAD_RESULT n_images=%d\n       MCUGRAD_RESULT correct=%d\n
+MCUGRAD_RESULT accuracy=%lu.%04lu\n                       (integer 4-decimal, e.g. 0.9820)
+for key in cycles, us:
+  MCUGRAD_RESULT <key>_min=%lu\n   <key>_mean=%lu\n   <key>_max=%lu\n   (last pass only)
+  MCUGRAD_RESULT <key>_run_medians=a,b,c,d,e\n              (median of each pass)
+  MCUGRAD_RESULT <key>_median=%lu\n                         (median over passes of the per-pass median)
+MCUGRAD_RESULT arena_bytes=%d\n    (tflm: %lu, interpreter.arena_used_bytes())
+MCUGRAD_RESULT arena_capacity_bytes=%lu\n   (tflm only)
+MCUGRAD_RESULT stack_high_water_bytes=%lu\n
+MCUGRAD_RESULT static_ram_bytes=%lu\n
+MCUGRAD_RESULT flash_bytes=%lu\n   or   MCUGRAD_RESULT flash_bytes=SEE_IDF_SIZE\n
+MCUGRAD_DONE\n
+```
+
+ESP32-S3 also prints `MCUGRAD_RESULT heap_free_bytes=%lu` before `MCUGRAD_BEGIN` (informational).
+Error lines: `MCUGRAD_ERROR ...` (TFLM: schema version, missing op, arena too small, I/O mismatch) and
+`MCUGRAD_WARN stack overflowed below __StackBottom` (RP2040). **A log with a `MCUGRAD_ERROR` or without
+`MCUGRAD_DONE` is not a measurement** (`firmware/parse_uart.py` exits with an error on a missing `MCUGRAD_DONE`).
+
+`BENCH_RUNS` (default 5) is the number of full passes over the test set, MLPerf-Tiny style; the
+reported `cycles_median`/`us_median` is the median of the per-pass medians. Change it only with a
+build flag, and say so when quoting numbers:
+
+| image | how to set `BENCH_RUNS=N` |
+|---|---|
+| RP2040 (any runtime) | add `-DCMAKE_C_FLAGS=-DBENCH_RUNS=N -DCMAKE_CXX_FLAGS=-DBENCH_RUNS=N` to the `cmake` configure line |
+| ESP32-S3 (any runtime) | add `-DMCUGRAD_EXTRA_DEFS="BENCH_RUNS=N"` to the `idf.py` line |
+
+## 2. Port discovery, baud, capture (macOS)
+
+- Baud **115200** everywhere (`CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200` in `firmware/esp32s3/sdkconfig.defaults`;
+  USB CDC on the Pico ignores the rate but UART0 GP0/GP1 uses it).
+- Use the `cu.` nodes (`tty.` nodes block waiting for carrier detect).
+
+```sh
+ls /dev/cu.usbmodem* /dev/cu.usbserial* /dev/cu.SLAB* 2>/dev/null
+python3 -m serial.tools.list_ports -v          # VID:PID: Pico CDC 2E8A:000A, ESP32-S3 native USB 303A:1001, CP210x 10C4:EA60
+system_profiler SPUSBDataType | grep -B2 -A8 -i 'pico\|espressif\|cp210'
+```
+
+- **Pico**: enumerates as `/dev/cu.usbmodem<N>` once the benchmark image runs (USB CDC; also on UART0 GP0/GP1).
+- **ESP32-S3 devkit**: the console is UART0 (IDF default; the `sdkconfig.defaults` does not switch it to USB-Serial-JTAG), so
+  use the port labelled **UART** (CP210x/CH34x, `/dev/cu.usbserial-*` or `cu.SLAB_USBtoUART`). The port labelled USB
+  (`/dev/cu.usbmodem*`) is used for flashing on some boards and for the console on none of these builds; if `monitor` on the
+  UART port prints nothing, run `ls` again and try the other one before suspecting the firmware.
+
+Capture to the file `collect_static.py` reads, **opening the port before the board boots** (the result header
+`board/model/quant/clock_hz` is printed at the start of the run and is gone if the port is opened later). This
+capture ends by itself at `MCUGRAD_DONE`:
+
+```sh
+PORT=/dev/cu.usbmodemXXXX                    # from the discovery step
+LOG=results/logs/device/rp2040_mnist_cnn.log # naming table below
+python3 - "$PORT" "$LOG" <<'EOF'
+import sys, serial
+port, log = sys.argv[1:3]
+with serial.Serial(port, 115200, timeout=1) as s, open(log, "w") as f:
+    while True:
+        line = s.readline().decode(errors="replace")
+        if line:
+            sys.stdout.write(line); f.write(line); f.flush()
+            if "MCUGRAD_DONE" in line or "MCUGRAD_ERROR" in line: break
+EOF
+```
+
+(Alternatives: `screen -L -Logfile $LOG $PORT 115200`; `idf.py -p $PORT monitor | tee $LOG` (Ctrl-] to quit).)
+Then reset/re-plug the board to start a run if it already finished (the loop runs once and idles).
+
+### Log and size file names (what `bench/collect_static.py` reads)
+
+| runtime | log | `size -A` file |
+|---|---|---|
+| mcugrad | `results/logs/device/<board>_<model>.log` | `results/sizes/<board>_<model>.size` |
+| mcugrad, fusion off | `results/logs/device/<board>_<model>_nofuse.log` | `results/sizes/<board>_<model>_nofuse.size` |
+| tflm (optimized kernels) | `results/logs/device/tflm/<board>_<model>.log` | `results/sizes/tflm/<board>_<model>.size` |
+| tflm_ref (reference kernels) | `results/logs/device/tflm_ref/<board>_<model>.log` | `results/sizes/tflm_ref/<board>_<model>.size` |
+| onnx2c | `results/logs/device/onnx2c/<board>_<model>.log` | `results/sizes/onnx2c/<board>_<model>.size` |
+
+`<board>` is `rp2040` or `esp32s3`; `<model>` is a directory of `firmware/generated/` (`mnist_cnn`, `cifar_mobilenet`,
+`cifar_mobilenet_randinit`, `*_nofuse`) or of `firmware/tflm/models` / `firmware/onnx2c/models` (`mnist_cnn`,
+`cifar_mobilenet`). The `.size` files are already committed; the logs are what is missing.
+
+## 3. RP2040
+
+Build and flash (repeat for every model; `M` = model directory name). The BOOTSEL step: hold BOOTSEL, plug in, release.
+
+```sh
+# --- mcugrad (also *_nofuse and cifar_mobilenet_randinit) -------------------------------------
+for M in mnist_cnn mnist_cnn_nofuse cifar_mobilenet cifar_mobilenet_nofuse cifar_mobilenet_randinit; do
+  cmake -S firmware/rp2040 -B firmware/rp2040/build-$M -DMCUGRAD_MODEL_DIR=$PWD/firmware/generated/$M \
+        -Dpicotool_DIR=$PICOTOOL_DIR >/dev/null && cmake --build firmware/rp2040/build-$M -j
+done
+#   -> firmware/rp2040/build-$M/mcugrad_bench.{elf,uf2}
+M=mnist_cnn
+picotool load -f firmware/rp2040/build-$M/mcugrad_bench.uf2 && picotool reboot   # board in BOOTSEL (or running a previous image)
+#   or: cp firmware/rp2040/build-$M/mcugrad_bench.uf2 /Volumes/RPI-RP2/          # BOOTSEL mass-storage
+# capture as in section 2:   LOG=results/logs/device/rp2040_$M.log     (nofuse: rp2040_${M}.log with M=mnist_cnn_nofuse)
+
+# --- TFLM: optimized (CMSIS-NN) = tflm, reference = tflm_ref ----------------------------------
+for M in mnist_cnn cifar_mobilenet; do
+  cmake -S firmware/tflm/rp2040 -B firmware/tflm/rp2040/build-$M -DPICO_TFLMICRO_PATH=$HOME/pico-tflmicro \
+        -DMCUGRAD_TFLM_MODEL=$M -Dpicotool_DIR=$PICOTOOL_DIR >/dev/null && cmake --build firmware/tflm/rp2040/build-$M -j
+  cmake -S firmware/tflm/rp2040 -B firmware/tflm/rp2040/buildref-$M -DPICO_TFLMICRO_PATH=$HOME/pico-tflmicro \
+        -DMCUGRAD_TFLM_MODEL=$M -DTFLM_KERNELS=reference -Dpicotool_DIR=$PICOTOOL_DIR >/dev/null && cmake --build firmware/tflm/rp2040/buildref-$M -j
+done
+#   -> .../build-$M/mcugrad_tflm_bench.{elf,uf2};  flash with picotool as above; logs -> results/logs/device/tflm/ and tflm_ref/
+
+# --- onnx2c ------------------------------------------------------------------------------------
+for M in mnist_cnn cifar_mobilenet; do
+  cmake -S firmware/onnx2c/rp2040 -B firmware/onnx2c/rp2040/build-$M -DPICO_SDK_PATH=$PICO_SDK_PATH \
+        -DMCUGRAD_ONNX2C_MODEL=$M -Dpicotool_DIR=$PICOTOOL_DIR >/dev/null && cmake --build firmware/onnx2c/rp2040/build-$M -j
+done
+#   -> .../build-$M/mcugrad_onnx2c_bench.{elf,uf2};  logs -> results/logs/device/onnx2c/
+```
+
+The binary appears ~2 s after boot (`sleep_ms(2000)` in `firmware/rp2040/main.c` plus a 3 s USB-connect wait,
+`PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=3000`), then prints once and idles. `cycles_*` on the M0+ are
+the 1 MHz timer x 125 (no DWT), so they have 125-cycle granularity; `us_*` is the primary latency.
+
+Static sizes (already committed; re-capture only after rebuilding):
+`arm-none-eabi-size -A firmware/rp2040/build-$M/mcugrad_bench.elf > results/sizes/rp2040_$M.size`.
+
+## 4. ESP32-S3
+
+```sh
+export SSL_CERT_FILE=/etc/ssl/cert.pem; . $IDF_PATH/export.sh        # puts idf.py, xtensa gcc, esptool on PATH
+PORT=/dev/cu.usbserial-XXXX                                          # the UART port, section 2
+
+# --- mcugrad (also *_nofuse, cifar_mobilenet_randinit) ------------------------------------------
+M=mnist_cnn; B=firmware/esp32s3/build-$M
+( cd firmware/esp32s3 && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M set-target esp32s3 \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_MODEL_DIR=$PWD/../generated/$M build \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -p $PORT flash )
+# capture, section 2 (LOG=results/logs/device/esp32s3_$M.log), or: ( cd firmware/esp32s3 && idf.py -B build-$M -p $PORT monitor ) | tee $LOG
+
+# --- TFLM: managed component espressif/esp-tflite-micro (ESP-NN kernels) = tflm; reference = tflm_ref ---
+M=mnist_cnn
+( cd firmware/tflm/esp32s3 && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_TFLM_MODEL=$M set-target esp32s3 \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_TFLM_MODEL=$M build \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -p $PORT flash )
+#   reference kernels: the same with -B buildref-$M, -DSDKCONFIG=buildref-$M/sdkconfig and -DTFLM_KERNELS=reference
+
+# --- onnx2c ------------------------------------------------------------------------------------
+M=mnist_cnn
+( cd firmware/onnx2c/esp32s3 && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_ONNX2C_MODEL=$M set-target esp32s3 \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_ONNX2C_MODEL=$M build \
+  && idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -p $PORT flash )
+```
+
+Repeat for every model. A build directory created before a `sdkconfig.defaults` / partition-table change must be
+deleted (`rm -rf build-$M`). Static sizes (already committed) come from
+`xtensa-esp32s3-elf-size -A <build>/mcugrad_bench.elf` (`mcugrad_tflm_bench.elf`, `mcugrad_onnx2c_bench.elf`).
+`flash_bytes=SEE_IDF_SIZE` in a log means `esp_image_verify()` was unavailable; that is fine, `flash_bytes` comes from the
+`.size` file.
+
+## 5. Merge into `results/device.csv`
+
+```sh
+python3 firmware/parse_uart.py results/logs/device/rp2040_mnist_cnn.log     # sanity: header + one CSV row of that log
+python3 bench/collect_static.py                                             # rewrites results/device.csv from sizes/ and logs/device/
+python3 -m pytest -q tests/test_bench.py tests/test_device_logs.py           # evidence tests
+python3 bench/make_tables.py && git diff --stat results/device.csv paper/tables
+```
+
+No new parser is needed: `bench/collect_static.py` already reads captured logs through `firmware/parse_uart.py`
+(`MCUGRAD_RESULT key=value` lines, last run in the log wins) and maps `n_images->n`, `accuracy->acc`,
+`cycles_median`, `us_median`, `stack_high_water_bytes->stack_bytes`, `clock_hz`, and for `tflm` / `tflm_ref`
+`arena_bytes`. Anything the log does not contain stays `PENDING DEVICE`; `flash_bytes` / `static_ram_bytes` come from
+the `.size` files and only fall back to the log when no `.size` exists. `tests/test_device_logs.py` feeds it a
+synthetic log built from the format strings above.
+
+Sanity checks before committing a log: `accuracy` must be near the int8 accuracy on the same images in
+`results/emulated.csv` (`acc` column of the same model, host-bit-exact) or `results/codegen.csv`; `n_images` equal to
+`TESTSET_N` (`mnist_cnn` 1000, `cifar_mobilenet` 400, `cifar_mobilenet_randinit` 200); `clock_hz` 125000000 on the
+Pico and 240000000 on the ESP32-S3 (`sdkconfig.defaults`). A mismatch is a bug to explain, not a number to commit.
+
+## 6. Risks and mitigations
+
+| risk | where | mitigation |
+|---|---|---|
+| Test set does not fit flash | RP2040 2 MB, ESP32-S3 3 MB `factory` partition. Linked images are committed as `.size` files: the largest, TFLM `cifar_mobilenet`, is 1,456,800 B flash on rp2040 and 1,597,003 B on esp32s3 (`results/device.csv`) | the CIFAR test set is 400 images by design (`bench/bench_codegen.py --emit-n`); the link fails loudly (`make m7-firmware`); the 3 MB partition table is mandatory for ESP32-S3 TFLM; a 2 MB ESP32-S3 module cannot run this |
+| Stack overflow | RP2040 core-0 stack is 4 KB (`PICO_STACK_SIZE=0x1000`); ESP main task 16 KB (`CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384`) | the stack is painted at boot and `stack_high_water_bytes` is reported; `MCUGRAD_WARN stack overflowed below __StackBottom` invalidates the run. Emulated high-water marks (`results/emulated.csv`, `stack_bytes`) are a lower-bound sanity check, not the device value. TFLM uses more stack and a bigger static arena (`arena_capacity_bytes` vs `arena_bytes` in the log): tighten with `-DMCUGRAD_TFLM_ARENA_BYTES=<n>` only after reading the used figure |
+| UART / USB buffering and lost lines | all output is printed after timing; a late port-open loses the start of the log (incl. `clock_hz`); USB CDC drops bytes if the host does not read | open the capture before reset (section 2); the capture script stops at `MCUGRAD_DONE`; `parse_uart.py` refuses a log without it; rerun by reset. Never print inside the timed region (the loop does not) |
+| Timer resolution | RP2040 `cycles` = `time_us_64() * MHz`, 125-cycle steps; `us` is 1 us | quote `us_median` as the latency; per-image time is well above the resolution; `cycles` wrap mod 2^32 on purpose (a single image never exceeds it) |
+| RTOS / interrupt interference | ESP32-S3 FreeRTOS tick, other core, flash-cache misses; RP2040 TinyUSB IRQs | task watchdogs off, main task pinned to CPU0 (`sdkconfig.defaults`); first image is an untimed warm-up (XIP cache); median over `BENCH_RUNS`=5 passes and the per-pass `*_min/_mean/_max` expose jitter; do not touch the USB/serial port while it runs; same `BENCH_RUNS` for every runtime |
+| Wrong board clock | RP2040 `set_sys_clock_khz(125000, true)` | `clock_hz` is logged and checked in section 5 |
+| Different kernels, unfair comparison | TFLM optimized (CMSIS-NN / ESP-NN) vs reference vs mcugrad scalar C | each flavour is its own `runtime` row (`tflm`, `tflm_ref`); never average them |
+| Stale build directory | cached cmake/sdkconfig | delete the build dir after any CMake, `sdkconfig.defaults` or model change |
+
+## Dry runs done (this machine, no board)
+
+Run on 2026-10-03 in a scratch directory under `$TMPDIR`; sizes compared to the committed `.size` / `.idfsize` files.
+
+| build | command (from sections 3 and 4) | result |
+|---|---|---|
+| RP2040 mcugrad `mnist_cnn` | `cmake -S firmware/rp2040 ...` + `cmake --build` with Arm GNU 15.3.rel1, pico-sdk 2.1.1, picotool 2.3.1 | built `mcugrad_bench.uf2` (`picotool info` reads it, family `rp2040`); every allocated section of `size -A` equals `results/sizes/rp2040_mnist_cnn.size` (only `.debug_*` differ, they depend on the build path) |
+| RP2040 onnx2c `mnist_cnn` | `cmake -S firmware/onnx2c/rp2040 ...` + build | built `mcugrad_onnx2c_bench.uf2` |
+| ESP32-S3 mcugrad `mnist_cnn` | `idf.py ... set-target esp32s3 / build / size` with ESP-IDF v5.5.5 | built; `Total image size: 989967 bytes`, equal to `results/sizes/esp32s3_mnist_cnn.idfsize` and `device.csv` |
+| `tests/test_device_logs.py` | synthetic log -> `collect_static.row` | passes |
+
+Not dry-run, with the exact missing piece: **TFLM RP2040 and ESP32-S3 builds** (`firmware/tflm/*`) and the
+`tflm_ref` flavour need network access this agent did not use: `raspberrypi/pico-tflmicro` is not cloned
+(neither `$HOME/pico-tflmicro` nor the Makefile default `$TMPDIR/pico-tflmicro` exists) and the ESP-IDF managed
+component `espressif/esp-tflite-micro` is fetched at configure time. The onnx2c ESP32-S3 and the remaining mcugrad
+models were not rebuilt (same commands as above). Flashing and capture were not attempted: no board, and
+`ls /dev/cu.usb*` is empty.

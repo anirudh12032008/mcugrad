@@ -172,3 +172,36 @@ accuracy) taken through trace -> passes -> calibrate -> quantize -> emit -> `cc 
 | fp32_max_err_lsb | float | report-only: max |dequant(C) - fp32 IR| over the calibration inputs, in output LSBs |
 | fp32_argmax_agree | `a/b` | report-only: rows whose argmax agrees between the C and the fp32 IR (2-D outputs) |
 | wall_s | float | seconds for the whole case on this host |
+
+## emulated.csv
+One row per (isa, runtime, model), written by `bench/run_emulated.py` (`make emu`), which merges rows by that key.
+**QEMU results: correctness and retired-instruction counts, never device latency, never in `device.csv`.**
+Full column semantics and the machine/CPU choices: `results/notes/emulation.md`.
+
+| column | meaning |
+|---|---|
+| isa | `armv6m` or `xtensa-lx7` |
+| emulator, machine, cpu | QEMU binary, `-M` machine (plus memory overrides), CPU model |
+| runtime, kernels | `mcugrad` / `tflm`; `kernels` is `mcugrad` or `tflm-reference` |
+| model, fusion | dir under `firmware/generated/`; `fused` / `nofuse` |
+| n, correct, acc | test images, argmax-correct count, accuracy |
+| argmax_agree_vs_host, logits_identical_vs_host | `x/n` images whose argmax / whole int8 logit vector equals the host build's |
+| instr_median, instr_mean, instr_min, instr_max | per-image instruction counts (one pass, `BENCH_RUNS=1`) |
+| instr_unit | `insn` (exact retired instructions) or `insn=25xCCOUNT@icount0` (Xtensa) |
+| stack_bytes | stack high-water mark of the emulated run |
+| qemu_version, toolchain | exact versions |
+| log | raw log under `results/logs/emu/` |
+
+## sizes/linkmap.csv
+Written by `bench/collect_linkmap.py` from the GNU ld maps of the firmware links; human-readable form in
+`results/sizes/LINKMAP.md`. One row per (target, runtime, model, group). The group sums of a link equal its
+committed `results/sizes/**.size` total to the byte (the script refuses to write otherwise).
+
+| column | meaning |
+|---|---|
+| target | `rp2040` or `esp32s3` |
+| runtime | `mcugrad`, `tflm`, `tflm_ref`, `onnx2c` |
+| model | model directory name (`_nofuse` suffix = fusion off) |
+| group | `model` (constants), `runtime` (code that executes the model), `platform` (SDK, libc, harness), `testset` |
+| flash_bytes, ram_bytes | bytes charged to the group in flash / static RAM |
+| source | `linkmap` |
