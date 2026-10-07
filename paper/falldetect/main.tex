@@ -272,8 +272,10 @@ compiled and evaluated identically ($K$ chosen per seed on validation).}
 \end{table}
 
 \textbf{Seeds.} Table~\ref{tab:seeds} repeats the whole pipeline for \FdSeedsN\ training
-seeds. Detection ranges from \FdSeedsSensMin\% to \FdSeedsSensMax\%, and false alarms from
-\FdSeedsFaMin\ to \FdSeedsFaMax\ per hour. The deployed model is seed 0.
+seeds. Validation picked $K$ = \FdSeedsKs\ for seeds 0, 1 and 2. Detection ranges from
+\FdSeedsSensMin\% to \FdSeedsSensMax\%, and false alarms from \FdSeedsFaMin\ to
+\FdSeedsFaMax\ per hour, so a single run's numbers should be read with that spread in mind.
+The deployed model is seed 0.
 
 \begin{table*}[t]
 \caption{Test split, $K=\FdK$, per SisFall activity: share of fall recordings detected and

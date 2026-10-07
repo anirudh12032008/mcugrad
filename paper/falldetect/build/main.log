@@ -1233,30 +1233,33 @@ LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/sc' will be
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
- (tables/events) (tables/activity)
+ (tables/events) (tables/seeds) (tables/activity)
 File: ../../results/figures//falldetect_trace.pdf Graphic file (type pdf)
 <use ../../results/figures//falldetect_trace.pdf>
 Requested font "[lmmonocaps10-regular]:" at 8.0pt
  -> lmmonocaps10-regular
  (tables/footprint)
-Underfull \hbox (badness 10000) in paragraph at lines 349--354
+Underfull \hbox (badness 10000) in paragraph at lines 351--356
 \TU/lmtt/m/n/10 --dataset sisfall\TU/TeXGyreTermesX(0)/m/n/10 , \TU/lmtt/m/n/10
  bench/bench_codegen.py
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 349--354
+Underfull \hbox (badness 10000) in paragraph at lines 351--356
 \TU/lmtt/m/n/10 --models fall_cnn\TU/TeXGyreTermesX(0)/m/n/10 , \TU/lmtt/m/n/10
  bench/eval_falls.py\TU/TeXGyreTermesX(0)/m/n/10 , and
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 349--354
+Underfull \hbox (badness 10000) in paragraph at lines 351--356
 \TU/lmtt/m/n/10 bench/make_falldetect_tables.py\TU/TeXGyreTermesX(0)/m/n/10 . T
 he firmware
  []
 
-(main.bbl [3] [4])
+[3] (main.bbl
+Underfull \vbox (badness 1496) has occurred while \output is active []
+
+ [4])
 
 ** Conference Paper **
 Before submitting the final camera ready copy, remember to:
@@ -1277,4 +1280,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: D37EE443BA83E4832089EE292F1549B4;912.
  )
-Output written on main.xdv (5 pages, 257936 bytes).
+Output written on main.xdv (5 pages, 260972 bytes).
