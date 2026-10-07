@@ -37,3 +37,5 @@ cifar_mobilenet,cifar10,per_tensor,512,0.8334,0.8321,relu_10,0.0002
 cifar_mobilenet,cifar10,per_tensor,512,0.8334,0.8321,relu_11,0.0008
 cifar_mobilenet,cifar10,per_tensor,512,0.8334,0.8321,relu_12,0.0000
 cifar_mobilenet,cifar10,per_tensor,512,0.8334,0.8321,bias_add,0.0003
+fall_cnn,sisfall,per_channel,512,0.9951,0.9949,all,0.0003
+fall_cnn,sisfall,per_tensor,512,0.9951,0.9949,all,0.0002

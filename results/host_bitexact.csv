@@ -4,3 +4,4 @@ cifar_mobilenet_randinit,200,0
 cifar_mobilenet,1000,0
 mnist_cnn_nofuse,1000,0
 cifar_mobilenet_nofuse,1000,0
+fall_cnn,1000,0
