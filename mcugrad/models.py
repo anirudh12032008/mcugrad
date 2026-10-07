@@ -141,11 +141,32 @@ def cifar_resnet_tiny(layout: str = "NHWC", width: float = 1.0) -> nn.Sequential
     return nn.Sequential(*layers)
 
 
-MODELS = {"mnist": ("mnist_cnn", mnist_cnn), "cifar10": ("cifar_mobilenet", cifar_mobilenet),
-          "cifar10_resnet": ("cifar_resnet_tiny", cifar_resnet_tiny)}
+def fall_cnn(layout: str = "NHWC") -> nn.Sequential:
+    """(1, 128, 3) accelerometer window (2.56 s at 50 Hz, x/y/z in g) -> 2 (no fall / fall).
 
-__all__ = ["MODELS", "ResBlock", "State", "cifar_mobilenet", "cifar_resnet_tiny", "mnist_cnn",
-           "param_count"]
+    A 1-D CNN written as 2-D with H=1: three (1,5) conv-BN-ReLU-(1,2) maxpool stages
+    (128 -> 64 -> 32 -> 16 time steps), global average pool over time, linear head.
+    """
+    layers: list[nn.Module] = []
+    prev = 3
+    for c in (16, 32, 32):
+        layers += [
+            nn.Conv2d(prev, c, (1, 5), padding=(0, 2), bias=False, layout=layout),
+            nn.BatchNorm2d(c),
+            nn.ReLU(),
+            nn.MaxPool2d((1, 2)),
+        ]
+        prev = c
+    layers += [nn.AvgPool2d((1, 16)), nn.Flatten(), nn.Linear(prev, 2)]
+    return nn.Sequential(*layers)
+
+
+MODELS = {"mnist": ("mnist_cnn", mnist_cnn), "cifar10": ("cifar_mobilenet", cifar_mobilenet),
+          "cifar10_resnet": ("cifar_resnet_tiny", cifar_resnet_tiny),
+          "sisfall": ("fall_cnn", fall_cnn)}
+
+__all__ = ["MODELS", "ResBlock", "State", "cifar_mobilenet", "cifar_resnet_tiny", "fall_cnn",
+           "mnist_cnn", "param_count"]
 
 
 if __name__ == "__main__":
