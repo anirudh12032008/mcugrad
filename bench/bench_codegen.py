@@ -40,6 +40,7 @@ from mcugrad import io, models  # noqa: E402
 from mcugrad.codegen import emit, emit_testset, plan_graph  # noqa: E402
 from mcugrad.codegen.hosttest import compile_and_load, run_c, write_bitexact_csv  # noqa: E402
 from mcugrad.data import cifar10, mnist, to_float_batches  # noqa: E402
+from mcugrad.data import sisfall as sf  # noqa: E402
 from mcugrad.ir.passes import PIPELINE, fuse, optimize  # noqa: E402
 from mcugrad.ir.trace import trace  # noqa: E402
 from mcugrad.planner import lower_bound  # noqa: E402
@@ -52,7 +53,8 @@ CSV = os.path.join(ROOT, "results", "host_bitexact.csv")
 CODEGEN_CSV = os.path.join(ROOT, "results", "codegen.csv")
 CODEGEN_COLS = ["model", "fusion", "n", "testset_n", "mismatches", "int8_acc", "arena",
                 "lower_bound", "model_c_bytes", "weight_bytes", "n_ops"]
-NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516)}  # same as bench/train.py
+NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516), "sisfall": sf.NORM}  # = train.py
+LOADERS = {"mnist": mnist, "cifar10": cifar10, "sisfall": sf.sisfall}
 
 
 NO_FUSE = [p for p in PIPELINE if p is not fuse.run]
@@ -60,7 +62,7 @@ NO_FUSE = [p for p in PIPELINE if p is not fuse.run]
 
 def build(name: str, dataset: str, layout: str, weights: str | None, n: int, calib: int, out_dir: str,
           emit_n: int | None = None, no_fuse: bool = False) -> dict:
-    load = mnist if dataset == "mnist" else cifar10
+    load = LOADERS[dataset]
     tr_images, tr_labels = load(split="train")
     te_images, te_labels = load(split="test")
     norm = NORM[dataset]
@@ -141,6 +143,9 @@ def main() -> int:
                     help="images baked into cifar_mobilenet's testset.c (default: %(default)s). "
                          "1000 CIFAR images overflow both boards' flash; 400 fits both. Host "
                          "verification still covers --n images. mnist_cnn always emits --n.")
+    ap.add_argument("--models", nargs="+", default=None,
+                    help="emit only these output names (e.g. fall_cnn); other models' CSV rows "
+                         "are carried through. Default: all.")
     ap.add_argument("--fusion", choices=("on", "off", "both"), default="both",
                     help="which pipeline to emit (default: %(default)s). `off` removes "
                          "ir.passes.fuse and writes firmware/generated/<model>_nofuse/.")
@@ -149,6 +154,7 @@ def main() -> int:
     random.seed(0)
     mnist_w = os.path.join(ROOT, "results", "weights", "mnist-sgd-s0.mcg")
     cifar_w = os.path.join(ROOT, "results", "weights", "cifar10-sgd-s0.mcg")
+    fall_w = os.path.join(ROOT, "results", "weights", "fall_cnn-sgd-s0.mcg")
     specs = []
     if a.fusion in ("on", "both"):
         specs += [
@@ -161,6 +167,9 @@ def main() -> int:
                  n=min(a.n, 200), calib=min(a.calib, 64)),
             dict(name="cifar_mobilenet", dataset="cifar10", layout="NHWC", weights=cifar_w,
                  n=a.n, calib=a.calib, emit_n=a.emit_n),
+            # Fall detector (apps/falldetect): 1000 x 384 B test windows fit both boards.
+            dict(name="fall_cnn", dataset="sisfall", layout="NHWC", weights=fall_w,
+                 n=a.n, calib=a.calib),
         ]
     if a.fusion in ("off", "both"):
         # Same weights, same calibration images, same test images as the fused pair above, so
@@ -174,6 +183,9 @@ def main() -> int:
     for s in specs:
         if s.get("no_fuse"):
             s["name"] += "_nofuse"
+    if a.models:
+        specs = [s for s in specs if s["name"] in a.models]
+    for s in specs:
         s["out_dir"] = os.path.join(GEN, s["name"])
     keep_other_rows({s["name"] for s in specs})
     rows = [build(**s) for s in specs]

@@ -21,6 +21,7 @@ attached, so every latency / accuracy / stack / clock cell of `device.csv` is `P
 | `scale_rounding.csv` | `bench/bench_scale_rounding.py` | float64- vs float32-scale quantization diff |
 | `fuzz_codegen.csv` | `bench/fuzz_codegen.py` (`make fuzz`) | one row per random-CNN compiler fuzz case |
 | `sizes/linkmap.csv` | `bench/collect_linkmap.py` | flash attribution (model/runtime/platform/testset) from linker maps |
+| `falldetect.csv`, `falldetect_activity.csv`, `falldetect.md` | `bench/eval_falls.py` | fall detector (`fall_cnn`, SisFall): event-level detection and false alarms of the emitted C, per split and activity |
 
 ## Everything else
 

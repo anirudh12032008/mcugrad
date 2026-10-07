@@ -28,6 +28,10 @@ the measurement machine, so there are no on-device latency numbers yet.**
   (optimized and reference kernels) and onnx2c images through one benchmark protocol;
   QEMU runs on emulated ARMv6-M and Xtensa LX7 (correctness + instruction counts only).
 - Linker-map flash attribution, scale-rounding study, fusion / planner ablations.
+- Application: a wearable **fall detector** ([`firmware/falldetect/`](firmware/falldetect/README.md)).
+  `fall_cnn` is trained on the SisFall waist-accelerometer dataset, compiled to int8 C, and run on an
+  ESP32 + MPU6050 that sends a phone alert through ntfy. Host-measured results:
+  [`results/falldetect.md`](results/falldetect.md); on-device numbers are `PENDING DEVICE`.
 
 ## Status
 

@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+# fall_cnn as emitted by bench/bench_codegen.py (model.c + model.h only; the test set is not linked)
+set(FD_MODEL_DIR "${CMAKE_CURRENT_LIST_DIR}/../generated/fall_cnn" CACHE PATH "dir with generated model.[ch]")
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(falldetect)

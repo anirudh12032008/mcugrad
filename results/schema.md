@@ -104,6 +104,29 @@ on/off accuracies from.
 | weight_bytes | int | bytes of all int8/int32 consts the graph carries (weights + biases) |
 | n_ops | int | nodes emitted as C ops (`reshape`/`flatten` alias, so they are excluded) |
 
+## falldetect.csv
+Written by `bench/eval_falls.py`: the emitted `fall_cnn` C model replayed over whole SisFall
+trials with the firmware's policy (firmware/falldetect). Rewritten in full on every run. Long
+format: one row per (split, policy, metric).
+
+| column | type | meaning |
+|---|---|---|
+| split | `val` / `test` | subject-disjoint SisFall split (`mcugrad.data.sisfall.SPLITS`) |
+| policy | str | `window` = one inference per pre-cut window; `k<K>` = alarm after K consecutive fall windows; `_selected` marks the K chosen on val |
+| metric | str | window: `n`, `accuracy`, `sensitivity`, `specificity`. k<K>: `fall_trials`, `sensitivity` (fall trials with an alarm within 4 s after the impact), `pre_impact_alarms`, `adl_trials`, `adl_trials_with_false_alarm`, `specificity` (1 - that share), `adl_hours`, `false_alarms_per_hour` |
+| value | number | the metric; fractions in [0, 1] |
+
+## falldetect_activity.csv
+Written by `bench/eval_falls.py`, selected K only: one row per (split, SisFall activity code).
+
+| column | type | meaning |
+|---|---|---|
+| split | `val` / `test` | |
+| code | str | `D01`..`D19` (activities of daily living) or `F01`..`F15` (falls) |
+| kind | `adl` / `fall` | |
+| trials | int | recordings of that code in the split |
+| rate | float | fall: share detected; adl: share with at least one false alarm |
+
 ## ir.csv
 One row per (model, pass stage), written by `bench/bench_ir.py`. `stage` = `traced` (raw
 trace) then the cumulative pipeline `fold_const`, `fold_bn`, `fuse`, `layout`, `dce`

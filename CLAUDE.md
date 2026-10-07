@@ -21,7 +21,7 @@ mcugrad/            core package (stdlib only)
   ops/              one file per op family: elementwise, matmul, conv, pool, norm, loss, shape
   nn.py             Module, Conv2d, BatchNorm2d, Linear, Sequential
   optim.py          SGD+momentum, Adam
-  data/             MNIST / CIFAR-10 loaders (numpy allowed here), cache under data/
+  data/             MNIST / CIFAR-10 / SisFall loaders (numpy allowed here), cache under data/
   io.py             .mcg weight format (save/load)
   ir/               graph IR: nodes.py, trace.py, interp.py, passes/{fold_const,fold_bn,fuse,dce,layout}.py, verify.py
   planner/          liveness.py, greedy.py, heuristic.py, memmap.py (diagram)
@@ -35,6 +35,7 @@ firmware/rp2040/    pico-sdk project
 firmware/esp32s3/   ESP-IDF project
 firmware/tflm/      TFLite Micro baselines (vendor and reference kernels; TFLM lives here, never in core)
 firmware/onnx2c/    onnx2c code-generator baseline
+firmware/falldetect/ ESP-IDF wearable fall-detector app (MPU6050 + fall_cnn + ntfy alert)
 bench/              scripts that produce results/*.csv and figures
 results/            MILESTONE_N.md, *.csv, *.png, ABLATIONS.md — committed, never hand-edited numbers
 paper/              IEEE LaTeX; tables and every measured number (\Macro in tables/numbers.tex) are

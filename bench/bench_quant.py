@@ -1,6 +1,6 @@
 """M5: post-training int8 quantization of a trained model, measured on the real test set.
 
-Run: python3 bench/bench_quant.py [--model mnist_cnn|cifar_mobilenet] [--n N] [--calib 512] [--procs N]
+Run: python3 bench/bench_quant.py [--model mnist_cnn|cifar_mobilenet|fall_cnn] [--n N] [--calib 512] [--procs N]
 Writes/merges results/quant.csv (schema: results/schema.md#quantcsv): rows for the model being
 run are replaced, rows for every other model are carried over untouched. The test-set size is
 not a CSV column (schema is fixed); it is recorded per model in results/MILESTONE_5.md.
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mcugrad import io, models  # noqa: E402
 from mcugrad.data import cifar10, mnist, to_float_batches  # noqa: E402
+from mcugrad.data import sisfall as sf  # noqa: E402
 from mcugrad.ir import interp  # noqa: E402
 from mcugrad.ir.nodes import prod  # noqa: E402
 from mcugrad.ir.passes import optimize  # noqa: E402
@@ -52,6 +53,9 @@ MODELS = {
     "cifar_mobilenet": {"dataset": "cifar10", "load": cifar10, "build": models.cifar_mobilenet,
                         "layout": "NHWC", "norm": (0.4734, 0.2516), "shape": (1, 32, 32, 3),
                         "weights": "cifar10-sgd-s0.mcg"},
+    "fall_cnn": {"dataset": "sisfall", "load": sf.sisfall, "build": models.fall_cnn,
+                 "layout": "NHWC", "norm": sf.NORM, "shape": (1, 1, sf.WINDOW, 3),
+                 "weights": "fall_cnn-sgd-s0.mcg"},
 }
 
 
