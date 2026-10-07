@@ -73,8 +73,9 @@ def test_lut_shape():
 
 def test_encode_matches_training_coding(fw):
     """fd_encode(sum of 4 MPU6050 readings at 2048 LSB/g) == encode_g(mean g), incl. ties."""
-    sums = list(range(-70000, 70001, 37)) + [512 * k + 256 for k in range(-140, 140)] + [
-        512 * k - 256 for k in range(-140, 140)] + [0, 1, -1, 255, 256, 257, -255, -256, -257]
+    lo, hi = -4 * 32768, 4 * 32767  # every possible sum of 4 int16 readings
+    sums = list(range(lo, hi + 1, 37)) + [512 * k + 256 for k in range(-256, 256)] + [
+        512 * k - 256 for k in range(-255, 257)] + [lo, hi, 0, 1, -1, 255, 256, 257, -255, -256, -257]
     want = sf.encode_g(np.array(sums, dtype=np.float64) / 4 / 2048)
     got = [fw.t_encode(s) for s in sums]
     assert got == want.tolist()

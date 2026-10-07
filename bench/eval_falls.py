@@ -26,7 +26,8 @@ re-quantized here exactly as bench_codegen.py does it, and the script refuses to
 re-emitted model.c differs from the committed one.
 
 Writes results/falldetect.csv, results/falldetect_activity.csv and results/falldetect.md (the
-same numbers as tables; never edit it by hand).
+same numbers as tables; never edit it by hand). `--seeds RUN...` instead evaluates other training
+runs the same way into results/falldetect_seeds.csv.
 """
 from __future__ import annotations
 
@@ -54,6 +55,7 @@ GEN = os.path.join(ROOT, "firmware", "generated", "fall_cnn")
 LUT_H = os.path.join(ROOT, "firmware", "falldetect", "main", "input_lut.h")
 CSV = os.path.join(ROOT, "results", "falldetect.csv")
 ACT_CSV = os.path.join(ROOT, "results", "falldetect_activity.csv")
+SEEDS_CSV = os.path.join(ROOT, "results", "falldetect_seeds.csv")
 MD = os.path.join(ROOT, "results", "falldetect.md")
 WEIGHTS = os.path.join(ROOT, "results", "weights", "fall_cnn-sgd-s0.mcg")
 
@@ -64,12 +66,12 @@ K_CHOICES = (1, 2, 3)
 MIN_VAL_SENS = 0.95
 
 
-def quantized_graph(calib: int = 512):
+def quantized_graph(weights: str = WEIGHTS, calib: int = 512):
     """Same steps and arguments as bench_codegen.build for fall_cnn."""
     tr_x, tr_y = sf.sisfall(split="train")
     te_x, te_y = sf.sisfall(split="test")
     model = models.fall_cnn(layout="NHWC")
-    io.load_module(WEIGHTS, models.State(model))
+    io.load_module(weights, models.State(model))
     model.eval()
     flat, shape, _ = next(to_float_batches(te_x[:1], te_y[:1], 1, "NHWC", sf.NORM))
     g = optimize(trace(model, Tensor(flat, shape, layout="NHWC")))
@@ -132,36 +134,49 @@ def alarms(preds: list[int], k: int) -> list[int]:
     return out
 
 
+def score(trials: list[dict], preds: list[list[int]], k: int) -> dict:
+    """Event-level metrics of one K over the given trials (sensitivity / specificity are None
+    when the trials hold no falls / no activities, e.g. the elderly in val)."""
+    falls = det = pre = adl = adl_fa_trials = adl_fa = adl_samples = 0
+    act: dict[str, list[int]] = {}
+    for t, p in zip(trials, preds):
+        al = alarms(p, k)
+        if t["fall"]:
+            imp = sf.impact_index(t["u"])
+            hit = any(imp < a <= imp + DETECT_WITHIN for a in al)
+            falls += 1
+            det += hit
+            pre += sum(a <= imp for a in al)
+            act.setdefault(t["code"], [0, 0])[0] += hit
+        else:
+            adl += 1
+            adl_fa += len(al)
+            adl_fa_trials += bool(al)
+            adl_samples += len(t["u"])
+            act.setdefault(t["code"], [0, 0])[0] += bool(al)
+        act[t["code"]][1] += 1
+    hours = adl_samples / sf.RATE_HZ / 3600
+    return {"fall_trials": falls, "sensitivity": det / falls if falls else None,
+            "pre_impact_alarms": pre, "adl_trials": adl,
+            "adl_trials_with_false_alarm": adl_fa_trials,
+            "specificity": 1 - adl_fa_trials / adl if adl else None, "adl_hours": hours,
+            "false_alarms_per_hour": adl_fa / hours if adl else None, "activity": act}
+
+
+GROUPS = {"young": "SA", "elderly": "SE"}  # SisFall subject-id prefixes (19-30 / 60-75 years)
+
+
 def evaluate(lib, lut, split: str) -> dict:
+    """{K: metrics over all trials of the split, plus "groups": {young|elderly: metrics}}."""
     trials = sf.trials(split=split)
     preds = [trial_predictions(lib, lut, t["u"]) for t in trials]
     res = {}
     for k in K_CHOICES:
-        falls = det = pre = adl = adl_fa_trials = adl_fa = 0
-        adl_samples = 0
-        act: dict[str, list[int]] = {}
-        for t, p in zip(trials, preds):
-            al = alarms(p, k)
-            if t["fall"]:
-                imp = sf.impact_index(t["u"])
-                hit = any(imp < a <= imp + DETECT_WITHIN for a in al)
-                falls += 1
-                det += hit
-                pre += sum(a <= imp for a in al)
-                act.setdefault(t["code"], [0, 0])[0] += hit
-            else:
-                adl += 1
-                adl_fa += len(al)
-                adl_fa_trials += bool(al)
-                adl_samples += len(t["u"])
-                act.setdefault(t["code"], [0, 0])[0] += bool(al)
-            act[t["code"]][1] += 1
-        hours = adl_samples / sf.RATE_HZ / 3600
-        res[k] = {"fall_trials": falls, "sensitivity": det / falls,
-                  "pre_impact_alarms": pre, "adl_trials": adl,
-                  "adl_trials_with_false_alarm": adl_fa_trials,
-                  "specificity": 1 - adl_fa_trials / adl, "adl_hours": hours,
-                  "false_alarms_per_hour": adl_fa / hours, "activity": act}
+        res[k] = score(trials, preds, k)
+        res[k]["groups"] = {}
+        for name, prefix in GROUPS.items():
+            idx = [i for i, t in enumerate(trials) if t["subject"].startswith(prefix)]
+            res[k]["groups"][name] = score([trials[i] for i in idx], [preds[i] for i in idx], k)
     return res
 
 
@@ -274,10 +289,67 @@ def write_md(rows: list[dict], act_rows: list[dict], k_sel: int) -> None:
         f.write("\n".join(lines) + "\n")
 
 
+def select_k(val: dict) -> int:
+    """Smallest val false-alarm rate among the K that keep val sensitivity >= MIN_VAL_SENS."""
+    ok = [k for k in K_CHOICES if val[k]["sensitivity"] >= MIN_VAL_SENS] or list(K_CHOICES)
+    return min(ok, key=lambda k: (val[k]["false_alarms_per_hour"], k))
+
+
+def dataset_rows() -> list[dict]:
+    rows = []
+    for split in ("train", "val", "test"):
+        trials = sf.trials(split=split)
+        _, y = sf.windows(trials)
+        for m, v in (("subjects", len(sf.SPLITS[split])), ("trials", len(trials)),
+                     ("fall_trials", sum(t["fall"] for t in trials)), ("windows", len(y)),
+                     ("fall_windows", int(y.sum()))):
+            rows.append({"split": split, "policy": "dataset", "metric": m, "value": v})
+    return rows
+
+
+def seeds_main(runs: list[str]) -> int:
+    """Event-level metrics of other training seeds, each quantized and compiled like s0 but
+    into a temporary directory (nothing under firmware/ is touched). K is chosen per seed on val."""
+    import tempfile
+
+    rows = []
+    for run in runs:
+        gq = quantized_graph(os.path.join(ROOT, "results", "weights", f"{run}.mcg"))
+        q = gq.values[gq.inputs[0]].quant
+        lut = input_lut(q["scale"][0], q["zero_point"][0])
+        files = emit(gq, model_name="fall_cnn", quant_name="int8_pc")
+        lib = compile_and_load({k: files[k] for k in ("model.h", "model.c")},
+                               tempfile.mkdtemp(prefix=f"fd_{run}_"))
+        val = evaluate(lib, lut, "val")
+        k = select_k(val)
+        test = evaluate(lib, lut, "test")
+        for split, res in (("val", val), ("test", test)):
+            for m, v in res[k].items():
+                if m not in ("activity", "groups"):
+                    rows.append({"run": run, "k": k, "split": split, "metric": m, "value": v})
+            for m, v in window_metrics(lib, lut, split).items():
+                rows.append({"run": run, "k": k, "split": split, "metric": f"window_{m}",
+                             "value": v})
+        print(run, "K =", k, {m: v for m, v in test[k].items() if m not in ("activity", "groups")})
+    with open(SEEDS_CSV, "w", newline="") as f:
+        w = csv.DictWriter(f, ["run", "k", "split", "metric", "value"])
+        w.writeheader()
+        for r in rows:
+            v = r["value"]
+            w.writerow({**r, "value": f"{v:.4f}" if isinstance(v, float) else v})
+    print(f"wrote {SEEDS_CSV}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.parse_args()
+    ap.add_argument("--seeds", nargs="+", metavar="RUN",
+                    help="instead: evaluate these runs (results/weights/<RUN>.mcg, e.g. "
+                         "fall_cnn-sgd-s0 fall_cnn-sgd-s1) into results/falldetect_seeds.csv")
+    a = ap.parse_args()
     mcugrad.seed(0)
+    if a.seeds:
+        return seeds_main(a.seeds)
     gq = quantized_graph()
     q = gq.values[gq.inputs[0]].quant
     scale, zp = q["scale"][0], q["zero_point"][0]
@@ -290,10 +362,9 @@ def main() -> int:
     lib = compile_and_load({k: files[k] for k in ("model.h", "model.c")},
                            os.path.join(GEN, "host_build"))
 
-    rows, act_rows = [], []
+    rows, act_rows = dataset_rows(), []
     val = evaluate(lib, lut, "val")
-    ok = [k for k in K_CHOICES if val[k]["sensitivity"] >= MIN_VAL_SENS] or list(K_CHOICES)
-    k_sel = min(ok, key=lambda k: (val[k]["false_alarms_per_hour"], k))
+    k_sel = select_k(val)
     write_lut_h(lut, scale, zp, k_sel)
     test = evaluate(lib, lut, "test")
     for split, res in (("val", val), ("test", test)):
@@ -303,9 +374,14 @@ def main() -> int:
         for k, r in res.items():
             pol = f"k{k}" + ("_selected" if k == k_sel else "")
             for m, v in r.items():
-                if m != "activity":
+                if m not in ("activity", "groups"):
                     rows.append({"split": split, "policy": pol, "metric": m, "value": v})
             if k == k_sel:
+                for grp, gr in r["groups"].items():
+                    for m, v in gr.items():
+                        if m != "activity" and v is not None:
+                            rows.append({"split": split, "policy": pol, "metric": f"{grp}_{m}",
+                                         "value": v})
                 for code, (hits, n) in sorted(r["activity"].items()):
                     act_rows.append({"split": split, "code": code, "trials": n,
                                      "kind": "fall" if code[0] == "F" else "adl",

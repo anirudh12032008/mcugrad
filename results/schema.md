@@ -112,9 +112,22 @@ format: one row per (split, policy, metric).
 | column | type | meaning |
 |---|---|---|
 | split | `val` / `test` | subject-disjoint SisFall split (`mcugrad.data.sisfall.SPLITS`) |
-| policy | str | `window` = one inference per pre-cut window; `k<K>` = alarm after K consecutive fall windows; `_selected` marks the K chosen on val |
-| metric | str | window: `n`, `accuracy`, `sensitivity`, `specificity`. k<K>: `fall_trials`, `sensitivity` (fall trials with an alarm within 4 s after the impact), `pre_impact_alarms`, `adl_trials`, `adl_trials_with_false_alarm`, `specificity` (1 - that share), `adl_hours`, `false_alarms_per_hour` |
+| policy | str | `dataset` = split sizes (`subjects`, `trials`, `fall_trials`, `windows`, `fall_windows`; also for `train`); `window` = one inference per pre-cut window; `k<K>` = alarm after K consecutive fall windows; `_selected` marks the K chosen on val |
+| metric | str | window: `n`, `accuracy`, `sensitivity`, `specificity`. k<K>: `fall_trials`, `sensitivity` (fall trials with an alarm within 4 s after the impact), `pre_impact_alarms`, `adl_trials`, `adl_trials_with_false_alarm`, `specificity` (1 - that share), `adl_hours`, `false_alarms_per_hour`; for the selected K also `young_<m>` / `elderly_<m>` over SA / SE subjects only (omitted where a group has no falls or no activities) |
 | value | number | the metric; fractions in [0, 1] |
+
+## falldetect_seeds.csv
+Written by `bench/eval_falls.py --seeds RUN...`: the event-level and window-level metrics of
+`falldetect.csv` for several training runs, each quantized, compiled and evaluated the same way,
+with K chosen per run on val.
+
+| column | type | meaning |
+|---|---|---|
+| run | str | training run (`results/weights/<run>.mcg`, `results/logs/<run>.jsonl`) |
+| k | int | K chosen on val for this run |
+| split | `val` / `test` | |
+| metric | str | the `k<K>` metrics of `falldetect.csv`, plus `window_<m>` for its window metrics |
+| value | number | |
 
 ## falldetect_activity.csv
 Written by `bench/eval_falls.py`, selected K only: one row per (split, SisFall activity code).
