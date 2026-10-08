@@ -9,6 +9,7 @@
 \usepackage{graphicx}
 \usepackage{url}
 \usepackage{tikz}
+\usepackage{circuitikz}
 \usetikzlibrary{positioning,arrows.meta}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{../../results/figures/}}
@@ -34,6 +35,7 @@
   \ifdim\wd0>\textwidth\resizebox{\textwidth}{!}{\usebox0}\else\usebox0\fi}
 
 \begin{document}
+\bstctlcite{IEEEexample:BSTcontrol}  % repeated author names in full (falls.bib)
 
 \title{From Autograd to Alarm: A Verified Int8 Fall Detector\\for an ESP32 Wearable}
 
@@ -186,6 +188,35 @@ the device posts a notification over HTTPS to an ntfy topic~\cite{ntfy}, which t
 caregiver's phone app receives. Holding the button for 2\,s sends a manual SOS. The
 application is an ESP-IDF~\cite{espidf} project that builds for the ESP32 and ESP32-S3.
 
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{../../firmware/falldetect/docs/schematic_body.tex}}
+\caption{Schematic of the prototype (ESP32-WROVER pin numbers; an ESP32-S3 uses other GPIOs,
+set in the firmware configuration). Left: single-cell LiPo, TP4056 charger with cell protection,
+power switch and MT3608 boost converter set to 5.0\,V. Right: MPU6050 on I$^2$C (address 0x68,
+AD0 low), buzzer on a low-side NPN switch with a flyback diode, alarm LED, and the ``I'm OK''
+button to ground using the ESP32's internal pull-up.}
+\label{fig:schematic}
+\end{figure*}
+
+\subsection{Hardware prototype}\label{sec:hardware}
+Fig.~\ref{fig:schematic} gives the circuit, built from low-cost modules. The MPU6050 breakout
+(GY-521) is powered from the ESP32's 3.3\,V rail, so the I$^2$C lines stay at 3.3\,V logic;
+the breakout carries its own pull-up resistors, and the bus runs at 400\,kHz. A GPIO pin cannot
+supply a buzzer's current, so $Q_1$ switches it on the low side. $R_1$ sets the base current
+to about $(3.3-0.7)\,\mathrm{V}/1\,\mathrm{k\Omega}\approx2.6$\,mA, enough to saturate a
+small-signal NPN, and $D_1$ clamps the voltage spike of a magnetic buzzer's coil at switch-off.
+$R_2$ limits the LED current to about $(3.3-2.0)\,\mathrm{V}/220\,\Omega\approx6$\,mA. The
+button pulls its pin to ground against the internal pull-up and is debounced in software by
+the 20\,ms polling loop.
+
+A dev board's 3.3\,V regulator needs roughly 4.4\,V or more at its input, which a LiPo
+(4.2\,V full, about 3.0\,V empty) cannot provide, so the MT3608 boosts the cell to 5.0\,V for
+the board's 5\,V pin. The TP4056 charges the cell from USB and its protection circuit cuts
+off an over-discharged cell. The sensor is mounted at the front of the waist with its axes as
+in Sec.~\ref{sec:system}. These are design values; Table~\ref{tab:device} lists what has to be
+measured on the assembled device.
+
 \section{Verification Chain}\label{sec:verify}
 mcugrad already checks its own stages: finite-difference gradients for every operator,
 graph passes against eager execution, and the emitted C against a bit-exact int8 simulator.
@@ -319,12 +350,23 @@ network is \FdModelFlashCodeEsp\,B of code, \FdModelFlashDataEsp\,B of constants
 WiFi, TLS and system code. A device without the phone alert could use a far smaller
 microcontroller.
 
+\begin{table}[t]
+\caption{Measurements on the assembled device. PENDING DEVICE: not measured yet. The firmware
+prints the timing, stack and heap figures once a minute; the procedure for every row is in
+\texttt{results/notes/falldetect\_device.md}.}
+\label{tab:device}
+\centering
+\fittable{\input{tables/device}}
+\end{table}
+
 \section{Limitations}\label{sec:limits}
-\textbf{No on-device measurement yet.} Inference time, current draw and battery life, and
-detection on a worn device are \emph{pending}. The firmware has been compiled for two targets
-and its detection logic tested on the host, but it has not run on a board. The repository
-gives the bench procedure: scripted activities, cancelled and uncancelled falls onto a
-mattress, and current measured in series with the battery.
+\textbf{No on-device measurement yet.} All \FdDeviceRows\ rows of Table~\ref{tab:device}
+(inference time, memory headroom, battery current and life, detection of mattress falls,
+false alarms while worn, and alert delay) are still pending. The firmware has been compiled
+for two targets and its detection logic tested on the host, but it has not run on a board. The
+measurement hooks are in place: the firmware logs inference time, stack and heap once a minute,
+and a script turns the captured log and a short sheet of multimeter readings and fall counts
+into the table.
 
 \textbf{Simulated falls, different sensor.} SisFall's falls were performed onto mats by young
 adults and one older judo expert. Real-world falls of older adults include slow slides and
