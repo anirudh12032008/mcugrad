@@ -1,4 +1,4 @@
-# Milestone 4 — Static memory planner
+# Milestone 4: Static memory planner
 
 Python 3.14.5, macOS.
 
@@ -8,16 +8,16 @@ Python 3.14.5, macOS.
   into buffer lifetimes; `check_plan` validates a plan (alignment, in-bounds, no lifetime-overlapping
   buffers assigned overlapping address ranges).
 - Algorithms, all placing into a single fixed arena:
-  - `greedy_by_size` (`mcugrad/planner/greedy.py`) — the TFLite Micro `GreedyMemoryPlanner`
+  - `greedy_by_size` (`mcugrad/planner/greedy.py`): the TFLite Micro `GreedyMemoryPlanner`
     strategy: sort buffers largest-first (ties broken by first-use then name), place each in
     the lowest-offset gap that fits among already-placed buffers with overlapping lifetime
     (first fit).
-  - `best_fit_by_lifetime` (`mcugrad/planner/heuristic.py`) — same size-desc order, but picks
+  - `best_fit_by_lifetime` (`mcugrad/planner/heuristic.py`): same size-desc order, but picks
     the least-waste gap instead of the first that fits.
-  - `hill_climb` (`mcugrad/planner/heuristic.py`) — starts from the greedy order, does random
+  - `hill_climb` (`mcugrad/planner/heuristic.py`): starts from the greedy order, does random
     pairwise swaps of *processing order* (2000 iters, seeded), keeps a swap iff peak doesn't
     get worse, stops early once it hits the lower bound.
-  - `lower_bound` (`mcugrad/planner/heuristic.py`) — max over op indices `t` of the sum of
+  - `lower_bound` (`mcugrad/planner/heuristic.py`): max over op indices `t` of the sum of
     (alignment-rounded) sizes of buffers live at `t`; a valid lower bound because those buffers
     must all be resident simultaneously.
 - `mcugrad.planner.memmap`: `render_ascii` (rows = buffers, columns = op index, `#` = live) and
@@ -74,7 +74,7 @@ lower_bound         20480        0.0%
 
 Both networks are a single linear op chain (each buffer overlaps only its immediate neighbor),
 so the theoretical lower bound is just the largest adjacent-pair sum, and every strategy
-(including plain size-desc greedy) reaches it — there's no fragmentation to avoid when at most
+(including plain size-desc greedy) reaches it: there's no fragmentation to avoid when at most
 two buffers are ever live at once. The gap between greedy/best-fit/hill-climb should widen once
 the IR has real branchy graphs (e.g. residual/skip connections) with more concurrently-live
 buffers; `bench/bench_planner.py` and `tests/test_planner.py::test_cnn_chain_known_optimum`
@@ -93,7 +93,7 @@ Memory maps for `hill_climb` and `greedy` on both networks (x = op index, y = ad
 - [`results/figures/memmap_cifar_mobilenet_hill_climb.svg`](figures/memmap_cifar_mobilenet_hill_climb.svg)
 - [`results/figures/memmap_cifar_mobilenet_greedy.svg`](figures/memmap_cifar_mobilenet_greedy.svg)
 
-ASCII map, `mnist_cnn` / `hill_climb` (identical to `greedy` here — see above):
+ASCII map, `mnist_cnn` / `hill_climb` (identical to `greedy` here; see above):
 
 ```
 peak=7840 align=16 ops=0..6
@@ -116,7 +116,7 @@ buf2  6272-7840 |..##...|
   strategies also do, so it's a tight bound for this planner (not a bound on some hypothetical
   unaligned packer).
 
-## Addendum — planner input is now the real IR, and `no_planner` is a strategy
+## Addendum: planner input is now the real IR, and `no_planner` is a strategy
 
 The hand-derived buffer lists above were, as the header says, a stand-in. `bench/bench_planner.py`
 now builds its input the way codegen does: load the trained checkpoint, `trace -> passes.optimize
@@ -137,7 +137,7 @@ no_planner         13328       70.0%   no_planner         66688      225.6%
 lower_bound          7840        0.0%  lower_bound         20480        0.0%
 ```
 
-The three real strategies land on exactly the hand-derived 7840 / 20480 — the stand-in was
+The three real strategies land on exactly the hand-derived 7840 / 20480: the stand-in was
 right, and M6 had already cross-checked the same peaks from the emitted arena. What the real IR
 changes is the buffer *count*: `mnist_cnn` still has 6 (the two NCHW/NHWC `transpose`s take the
 place of the input/output buffers the hand list counted) and `cifar_mobilenet` has 14, not 16,
@@ -167,7 +167,7 @@ lower_bound        49152        0.0%
 ```
 
 Each residual block does keep three buffers concurrently live (the skip, the block's first conv
-output, and the block's second conv output) instead of the two a straight chain keeps — but at
+output, and the block's second conv output) instead of the two a straight chain keeps, but at
 the peak (op 3, the first block's add) the three live buffers are 16384 + 16384 + 16384 B, and
 every activation in the net is a power-of-two multiple of the 16-byte alignment. They tile the
 arena exactly, so all three strategies still land on the liveness lower bound. Fragmentation,
@@ -189,7 +189,7 @@ Diagrams: [`memmap_cifar_resnet_tiny_hill_climb.svg`](figures/memmap_cifar_resne
 as the table above implies). Raw numbers: [`results/planner.csv`](planner.csv), which now also
 carries the `no_planner` row for every model (schema: [`schema.md`](schema.md#plannercsv)).
 
-The model is random-init ("randinit") everywhere it appears — there is no CIFAR-10 training run
+The model is random-init ("randinit") everywhere it appears; there is no CIFAR-10 training run
 for it, and no accuracy is reported. What it is used for is compiler coverage:
 `tests/test_codegen.py::test_traced_residual_model_c_matches_sim` takes it through
 trace -> passes -> calibrate -> quantize -> emit -> `cc -std=c99 -Wall -Wextra -pedantic -Werror`

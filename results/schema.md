@@ -116,6 +116,21 @@ format: one row per (split, policy, metric).
 | metric | str | window: `n`, `accuracy`, `sensitivity`, `specificity`. k<K>: `fall_trials`, `sensitivity` (fall trials with an alarm within 4 s after the impact), `pre_impact_alarms`, `adl_trials`, `adl_trials_with_false_alarm`, `specificity` (1 - that share), `adl_hours`, `false_alarms_per_hour`; for the selected K also `young_<m>` / `elderly_<m>` over SA / SE subjects only (omitted where a group has no falls or no activities) |
 | value | number | the metric; fractions in [0, 1] |
 
+## falldetect_device.csv
+Written by `bench/parse_falldetect_log.py` from `results/logs/device/falldetect_<board>.log`
+(serial log with `FD_STATS` lines) and `results/logs/device/falldetect_<board>_bench.csv`
+(multimeter readings and counts, procedure in `results/notes/falldetect_device.md`). Rewritten in
+full on every run; a metric without a source value reads `PENDING DEVICE`.
+
+| column | type | meaning |
+|---|---|---|
+| board | str | `esp32`, `esp32s3` |
+| metric | str | `cpu_mhz`, `infer_us_min/mean/max`, `infer_n`, `stack_free_min`, `heap_free_min`, `current_idle_ma`, `current_alarm_ma`, `battery_mah`, `falls_attempted`, `falls_detected`, `wear_minutes`, `false_alarms`, `alert_delay_s`, `battery_life_h` (derived) |
+| value | number or `PENDING DEVICE` | |
+| unit | str | |
+| source | str | the input file the value came from, or `derived` |
+| what | str | one-line description |
+
 ## falldetect_seeds.csv
 Written by `bench/eval_falls.py --seeds RUN...`: the event-level and window-level metrics of
 `falldetect.csv` for several training runs, each quantized, compiled and evaluated the same way,

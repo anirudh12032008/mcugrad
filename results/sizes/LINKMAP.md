@@ -5,7 +5,7 @@ Every link's group sum equals the committed `results/sizes/**.size` total to the
 
 ## Model-only flash: subtraction vs. linker map
 
-*Subtraction* is what `bench/make_tables.py` and the paper report: ELF flash total minus `TESTSET_N × (MODEL_INPUT_BYTES + 1)`. *Linker map, total − testset* removes the bytes the map actually charges to `testset.c`; it is the like-for-like replacement. *model + runtime* additionally removes the platform (SDK, libc, bench harness) — the strictly model-only figure.
+*Subtraction* is what `bench/make_tables.py` and the paper report: ELF flash total minus `TESTSET_N × (MODEL_INPUT_BYTES + 1)`. *Linker map, total − testset* removes the bytes the map actually charges to `testset.c`; it is the like-for-like replacement. *model + runtime* additionally removes the platform (SDK, libc, bench harness): the strictly model-only figure.
 
 | target | runtime | model | flash total | testset (formula) | testset (map) | model-only, subtraction | model-only, map (total − testset) | Δ | map: model | map: runtime | map: platform | map: model + runtime |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

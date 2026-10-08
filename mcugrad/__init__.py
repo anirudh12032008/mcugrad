@@ -10,7 +10,7 @@ def seed(n: int) -> None:
 
     Does not touch data-loader shuffling or the planner's hill-climb: both take their own
     explicit `seed=` argument (`mcugrad.data.to_float_batches(..., seed=...)`,
-    `mcugrad.planner.hill_climb(..., seed=...)`) — pass one there too for a fully
+    `mcugrad.planner.hill_climb(..., seed=...)`); pass one there too for a fully
     reproducible run.
     """
     _random.seed(n)

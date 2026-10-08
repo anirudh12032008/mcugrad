@@ -1,4 +1,4 @@
-# Milestone 3 — Graph IR + optimization passes, verified on the trained model
+# Milestone 3: Graph IR + optimization passes, verified on the trained model
 
 Code at 14057b7 (bench run on top of it, uncommitted). Python 3.14.5, macOS. Reference is eager
 fp32 with the **pure-Python kernels** (`USE_C` off): the C kernels accumulate in f32 and are not
@@ -102,7 +102,7 @@ python3 -m pytest -q tests/test_trace.py
 Once a CIFAR-10 checkpoint exists (`make`-style: `python3 bench/train.py --dataset cifar10 ...`),
 point `bench_ir.py` at it and rename the row `cifar_mobilenet`.
 
-## Addendum — trained `cifar_mobilenet` (added with the CIFAR-10 checkpoint)
+## Addendum: trained `cifar_mobilenet` (added with the CIFAR-10 checkpoint)
 
 `bench/bench_ir.py` now runs three models: `mnist_cnn`, the **trained** `cifar_mobilenet`
 (`results/weights/cifar10-sgd-s0.mcg`, 40 epochs, 83.34% fp32 val) on the first 100 real
@@ -136,10 +136,10 @@ loaded cifar10-sgd-s0.mcg: git=7ffe60f epoch=40 val_acc=0.8334
 
 Same picture as the random-init net: the trace is bit-identical to eager fp32 (max_ulp 0),
 `fold_bn` is the only pass that perturbs bits, the perturbation stays at 1e-4 relative, and the
-argmax never moves — 100/100 at every stage. Eager fp32 is 87/100 on that 100-image slice
+argmax never moves: 100/100 at every stage. Eager fp32 is 87/100 on that 100-image slice
 against 83.34% over the full test set; a 100-image slice is not a validation number.
 
 Trained-vs-random is visible in the numbers: `fold_bn` alone perturbs 896 outputs on the
 trained net but the subsequent `fuse` pass moves it to 909, whereas on the random-init net
-`fuse` changes nothing (812 throughout) — the trained net's bias magnitudes make the fused
+`fuse` changes nothing (812 throughout). The trained net's bias magnitudes make the fused
 accumulation order matter.

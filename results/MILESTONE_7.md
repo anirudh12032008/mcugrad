@@ -1,10 +1,10 @@
-# Milestone 7 — on-device benchmark firmware: real cross-builds, device cells PENDING DEVICE
+# Milestone 7: on-device benchmark firmware: real cross-builds, device cells PENDING DEVICE
 
 macOS 27.0 (arm64), Python 3.14.5, git `ea719dc` (+ uncommitted M7 work); re-measured at `fa072e4`
 (+ uncommitted M9 work) after the float32-scale quantizer fix, the `BENCH_RUNS=5` protocol and the
 400-image CIFAR test set.
-**No board is attached** (`ls /dev/tty.usb*` — none), so every latency / accuracy / stack cell is
-`PENDING DEVICE`. What M6 could not do at all — cross-compile and *link* a real image — now runs:
+**No board is attached** (`ls /dev/tty.usb*`: none), so every latency / accuracy / stack cell is
+`PENDING DEVICE`. What M6 could not do at all (cross-compile and *link* a real image) now runs:
 the RP2040 `.uf2` builds, and `flash_bytes` / `static_ram_bytes` below are measured from the ELF.
 
 **All six `runtime=mcugrad` rows of `results/device.csv` now carry real static numbers.** Two
@@ -20,7 +20,7 @@ live in the same CSV now; `results/MILESTONE_8.md` owns them.
 |---|---|---|---|
 | cmake | 4.4.3 | `/opt/homebrew/bin/cmake` | `brew install cmake` |
 | arm-none-eabi-binutils | 2.47 | `/opt/homebrew/bin` | `brew install arm-none-eabi-binutils` |
-| arm-none-eabi-gcc (Homebrew) | 16.2.0 | `/opt/homebrew/bin` | `brew install arm-none-eabi-gcc` — **cannot link**, see below |
+| arm-none-eabi-gcc (Homebrew) | 16.2.0 | `/opt/homebrew/bin` | `brew install arm-none-eabi-gcc` (**cannot link**, see below) |
 | **Arm GNU Toolchain** | 15.3.Rel1 (Build arm-15.149), gcc 15.3.1 20260627 | `$HOME/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi` | tarball, below |
 | picotool | 2.3.1 | `/opt/homebrew/bin/picotool` | `brew install picotool` |
 | pico-sdk | 2.1.1 (`bddd20f`), tinyusb 0.18.0 | `$HOME/pico-sdk` | `git clone --depth 1 --branch 2.1.1` + `git submodule update --init` |
@@ -67,9 +67,9 @@ tar xf xtensa-esp-elf-16.1.0_20260609-aarch64-apple-darwin.tar.xz
 74 MB download, 626 MB extracted. Release tag `esp-16.1.0_20260609`, asset
 `xtensa-esp-elf-16.1.0_20260609-aarch64-apple-darwin.tar.xz`.
 
-## RP2040 firmware — real `.uf2`, real static sizes
+## RP2040 firmware: real `.uf2`, real static sizes
 
-Models built: all three of `firmware/generated/` — `mnist_cnn` (trained), `cifar_mobilenet`
+Models built: all three of `firmware/generated/`: `mnist_cnn` (trained), `cifar_mobilenet`
 (trained) and `cifar_mobilenet_randinit`.
 
 `cifar_mobilenet` **did not** link when M7 first ran, because its flash test set was 1000 images:
@@ -207,8 +207,8 @@ Total                 1494938
 
 ### How the two numbers are derived (`bench/collect_static.py`)
 
-* `flash_bytes` = `.boot2 + .text + .rodata + .binary_info + .data`
-  — everything with content in the flashed image, `.data` counted at its flash LMA.
+* `flash_bytes` = `.boot2 + .text + .rodata + .binary_info + .data`:
+  everything with content in the flashed image, `.data` counted at its flash LMA.
   mnist_cnn: 256 + 37,004 + 796,864 + 44 + 3,944 = **838,112** (the `.bin` is 838,116 B: 4 B of
   padding, an independent check).
   cifar_mobilenet: 256 + 50,908 + 1,278,304 + 44 + 3,944 = **1,333,456** (`.bin` 1,333,460).
@@ -328,9 +328,9 @@ hardware. What is left is exactly four libgcc integer helpers and nothing else:
 
 | symbol | target | what needs it |
 |---|---|---|
-| `__aeabi_lmul`, `__aeabi_llsl` | ARM | the `int64_t` multiply and shift in `mg_mul_hi32` (`(int64_t)a*(int64_t)b`, `(uint64_t)1 << 31`) — Cortex-M0+ has no 64-bit ALU |
+| `__aeabi_lmul`, `__aeabi_llsl` | ARM | the `int64_t` multiply and shift in `mg_mul_hi32` (`(int64_t)a*(int64_t)b`, `(uint64_t)1 << 31`); Cortex-M0+ has no 64-bit ALU |
 | `__ashldi3` | Xtensa | the same 64-bit left shift |
-| `__aeabi_idiv` | ARM | integer `/`: `g = o / OG` (group index) and the `(H+2*PH-KH)/SH+1` output-shape arithmetic — Cortex-M0+ has no divide instruction |
+| `__aeabi_idiv` | ARM | integer `/`: `g = o / OG` (group index) and the `(H+2*PH-KH)/SH+1` output-shape arithmetic; Cortex-M0+ has no divide instruction |
 
 These are `libgcc`, **not libm and not libc**: no `float`/`double`, no `malloc`, no `memcpy`, no
 `sqrt`/`exp`, and `model_run` is still the only exported symbol (`nm -g`). The CLAUDE.md rule
@@ -350,10 +350,10 @@ and `nm -u` is the single `U __ashldi3` in all six cases. gcc 14.2.0 `size`:
 | cifar_mobilenet_randinit | 48626 | 0 | 20480 | yes (20480) |
 
 Noted for a later milestone, **not changed here**: `__aeabi_idiv` for `o / OG` sits inside the
-conv output-channel loop and is a real (if small — once per output channel, not per MAC) cost on
+conv output-channel loop and is a real (if small: once per output channel, not per MAC) cost on
 M0+; hoisting it is a codegen change, out of scope for M7.
 
-## ESP32-S3 — real ESP-IDF link sizes
+## ESP32-S3: real ESP-IDF link sizes
 
 ESP-IDF **v5.5.5** (commit `b774170ff46c393eeb5e495ea37936038d3f4f4f`) is installed at
 `$HOME/esp/esp-idf`, with its pinned `xtensa-esp-elf-gcc` (crosstool-NG esp-14.2.0_20260121,
@@ -407,7 +407,7 @@ output verbatim. Section arithmetic for mnist_cnn:
   is on the flash side here and deliberately not in `static_ram_bytes`, which `results/schema.md`
   defines as `.data + .bss`. Quote it separately when comparing boards.
 
-## results/device.csv — the mcugrad rows
+## results/device.csv: the mcugrad rows
 
 Schema: `results/schema.md`. Written by `python3 bench/collect_static.py`, never by hand. That
 script now writes **both** runtimes into the one file, told apart by the `runtime` column;
@@ -428,15 +428,15 @@ are the `runtime=mcugrad` half (`quant=int8, fusion=on, planner=on` on every row
 "Fusion-off rows" below. The six rows above are the `fusion=on` half.)
 
 What is measured and what is not:
-* **measured here** — `arena_bytes` (`MODEL_ARENA_BYTES` in the generated `model.h`) and, for
+* **measured here**: `arena_bytes` (`MODEL_ARENA_BYTES` in the generated `model.h`) and, for
   **all six rows**, `static_ram_bytes` / `flash_bytes` from the linked ELFs above.
-* **PENDING DEVICE, needs a board** — `n`, `acc`, `cycles_median`, `us_median`, `stack_bytes`,
+* **PENDING DEVICE, needs a board**: `n`, `acc`, `cycles_median`, `us_median`, `stack_bytes`,
   `clock_hz`. `clock_hz` is *set* to 125 MHz by `main.c` but the firmware reports what the PLL
   actually locked to, so it is a measurement, not a constant.
 * `cifar_mobilenet_randinit` has random-init weights: its `acc` will be chance and **is not a
   result**, only its sizes and latency are.
 * Nothing in this table is `PENDING DEVICE` for want of a toolchain or a link any more. The two
-  gaps M7 shipped with — no ESP-IDF, and `cifar_mobilenet` overflowing the RP2040's flash — are
+  gaps M7 shipped with (no ESP-IDF, and `cifar_mobilenet` overflowing the RP2040's flash) are
   both closed.
 
 ### Fusion-off rows (M9)
@@ -544,22 +544,22 @@ python3 bench/collect_static.py
 
 ## Files this milestone added / changed
 
-* `bench/collect_static.py` — new, stdlib only. Parses `size -A` into `results/device.csv`,
+* `bench/collect_static.py`: new, stdlib only. Parses `size -A` into `results/device.csv`,
   merges `results/logs/device/*.log` through `firmware/parse_uart.py`, `PENDING DEVICE` for the
   rest. `python3 bench/collect_static.py --selftest` asserts the section arithmetic, that an
   unclassified allocated section is an error, that a link-reserved `.stack1_dummy` is excluded,
   and that Berkeley-format input is rejected. The same `selftest()` runs inside pytest
   (`tests/test_bench.py::test_section_classifier_selftest`), and
   `test_static_cells_match_the_committed_size_files` re-derives every non-`PENDING` flash /
-  static-RAM cell of `results/device.csv` — both runtimes — from the committed
+  static-RAM cell of `results/device.csv` (both runtimes) from the committed
   `results/sizes/**.size` files.
-* `results/device.csv` — new (generated).
+* `results/device.csv`: new (generated).
 * `results/sizes/rp2040_{mnist_cnn,cifar_mobilenet,cifar_mobilenet_randinit}.size` and
-  `results/sizes/esp32s3_*.size` / `.idfsize` — verbatim tool output.
-* `Makefile` — new `m7-firmware` target.
-* `.gitignore` — `firmware/rp2040/build*/`, `firmware/esp32s3/build*/`,
+  `results/sizes/esp32s3_*.size` / `.idfsize`: verbatim tool output.
+* `Makefile`: new `m7-firmware` target.
+* `.gitignore`: `firmware/rp2040/build*/`, `firmware/esp32s3/build*/`,
   `firmware/tflm/esp32s3/build*/`.
-* `firmware/README.md` — toolchain notes (newlib, picotool) and the corrected
+* `firmware/README.md`: toolchain notes (newlib, picotool) and the corrected
   `results/device.csv` path.
 * **No change was needed to `firmware/` sources or to any generated C.**
 
@@ -609,14 +609,14 @@ Re-ran on this machine: `python3 bench/collect_static.py` reproduces every commi
 byte for byte from `results/sizes/*.size`, and `python3 bench/collect_static.py --selftest` is ok.
 Changes made during review, none of which moved a measured number:
 
-* `results/device.csv` regenerated — it now has 10 rows: 6 `runtime=mcugrad` (one per
+* `results/device.csv` regenerated; it now has 10 rows: 6 `runtime=mcugrad` (one per
   board x generated model) and 4 `runtime=tflm`, since `bench/collect_static.py` absorbed
   `bench/collect_tflm_static.py` and `results/device_tflm_pending.csv` was deleted.
-* `bench/collect_static.py` — `.stack1_dummy` moved here from a monkeypatch in
+* `bench/collect_static.py`: `.stack1_dummy` moved here from a monkeypatch in
   `bench/collect_tflm_static.py`; `--selftest` routed through `argparse` instead of a hand-rolled
   `sys.argv` check; `--help` text added; the docstring now reconciles the section list with
   `results/schema.md`'s shorter one-line definitions.
-* `Makefile` — `m7-firmware` no longer aborts the whole target when one model fails to link, and
+* `Makefile`: `m7-firmware` no longer aborts the whole target when one model fails to link, and
   `m8-tflm` was added to `.PHONY`.
 * **`results/schema.md`'s `flash_bytes` / `static_ram_bytes` rows have since been widened** by
   their owner to match the classifier (the boot/metadata sections, the flash image of `.data`,

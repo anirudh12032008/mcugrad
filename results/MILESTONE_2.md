@@ -1,4 +1,4 @@
-# Milestone 2 — Reference models trained end to end
+# Milestone 2: Reference models trained end to end
 
 Code at b777998. Python 3.14.5, macOS, fp32 C kernels via ctypes (`USE_C` dispatch).
 
@@ -7,7 +7,7 @@ Code at b777998. Python 3.14.5, macOS, fp32 C kernels via ctypes (`USE_C` dispat
 - `bench/train.py`: SGD+momentum / Adam, cosine LR, per-epoch jsonl + CSV logs, best-val `.mcg` checkpoint.
 - `mcugrad.data`: MNIST / CIFAR-10 loaders with md5 verification (hashes in `data/HASHES.json`).
 
-## MNIST — measured
+## MNIST: measured
 `make m2-mnist` (= `python3 bench/train.py --dataset mnist --epochs 5`), seed 0, sgd lr=0.05,
 batch 64, wd 0.0, no augmentation. Dataset hash `d18cfd466eb143ac…`.
 

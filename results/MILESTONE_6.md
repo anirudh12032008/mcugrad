@@ -1,10 +1,10 @@
-# Milestone 6 — AOT C99 codegen, host bit-exact
+# Milestone 6: AOT C99 codegen, host bit-exact
 
 Python 3.14.5, macOS, Apple clang `cc`, git 7ffe60f (+ uncommitted M6 work).
 
 When M6 ran, `arm-none-eabi-gcc` and `xtensa-esp32s3-elf-gcc` were not installed, so every
 device cell was `PENDING DEVICE`. Both toolchains (and ESP-IDF v5.5.5) have since been
-installed: the *static* device cells are now real, measured from linked ELFs — see
+installed: the *static* device cells are now real, measured from linked ELFs; see
 `results/MILESTONE_7.md`, `results/notes/esp32s3_build.md` and `results/device.csv`. What
 still needs a board attached (latency, on-device accuracy, stack, clock) remains
 `PENDING DEVICE`; no board is attached to this machine.
@@ -117,7 +117,7 @@ statement is **no libc/libm symbols; libgcc integer helpers on ARM/Xtensa**
 64-bit multiply/shift in `mg_mul_hi32` and the integer divides in the shape arithmetic).
 arm64/x86-64 do those in hardware, which is why the host link needs nothing.
 
-## cifar_mobilenet (trained) — added after the CIFAR-10 checkpoint landed
+## cifar_mobilenet (trained): added after the CIFAR-10 checkpoint landed
 
 `results/weights/cifar10-sgd-s0.mcg` (models.cifar_mobilenet, NHWC, 40 epochs, 83.34% fp32 val
 on the full 10k test set, run id `cifar10-sgd-s0`, trained at 7ffe60f). Same pipeline and the
@@ -139,7 +139,7 @@ M7/M8 builds, so treat that as an upper bound). Output is the block under "Host 
 
 **0 mismatches in 1000 images**: every one of the 1000 int8 logit vectors from the generated C
 is byte-identical to `mcugrad.quant.sim.run_int8`. fp32 val_acc is 0.8334 on the full 10k test
-set; int8 on the first 1000 test images is 0.8290 — different subsets, so the apples-to-apples
+set; int8 on the first 1000 test images is 0.8290. These are different subsets, so the apples-to-apples
 fp32-vs-int8 drop is M5's job (`results/quant.csv`). Arena again equals the liveness lower
 bound, and the trained net plans to the same 20480 B as the random-init one (same shapes).
 
@@ -193,7 +193,7 @@ same as mnist_cnn.
 
 ### Re-run after the float32-scale fix
 
-While this was being measured, `mcugrad.quant.quantize` gained `_f32()` — quantization scales
+While this was being measured, `mcugrad.quant.quantize` gained `_f32()`: quantization scales
 are now rounded to float32 before the Q31 requant multiplier is derived, so that the emitted C
 matches what TFLM re-derives from a `.tflite` (`results/notes/tflm_mismatch.md`). Everything
 above was re-measured afterwards with `python3 bench/bench_codegen.py`:
@@ -203,7 +203,7 @@ above was re-measured afterwards with `python3 bench/bench_codegen.py`:
   regenerated for **all three** models, not just the new one;
 * **no measured number moved**: mismatches 0/0/0, int8 acc 0.982 / 0.095 / 0.829, arena
   7840 / 20480 / 20480, weight bytes 9200 / 40232 / 40232, all identical to the pre-fix run;
-* it is what makes `cifar_mobilenet`'s TFLM cross-check bit-exact — see
+* it is what makes `cifar_mobilenet`'s TFLM cross-check bit-exact; see
   `results/MILESTONE_8.md`, "Root cause of the former 13/10000 mismatch".
 
 `cycles_median` varies between harness runs purely because the host is differently loaded; it
@@ -221,7 +221,7 @@ of `const` test data. That fits **neither** board:
 
 The emitted set is therefore **400 images** (`--emit-n 400`, the default): 400*3072 + 400 =
 **1,229,200 bytes** of `const`, `testset.c` 6,265,024 B of source. Both boards now link and
-both images fit — RP2040 `flash_bytes` 1,333,456 of 2 MB, ESP32-S3 1,473,239 of 1,536,000
+both images fit: RP2040 `flash_bytes` 1,333,456 of 2 MB, ESP32-S3 1,473,239 of 1,536,000
 (`results/device.csv`, `results/sizes/{rp2040,esp32s3}_cifar_mobilenet.size`). 400 was the
 largest round figure that fits the tighter of the two (the ESP32-S3 partition), and the
 decision is the lead's, recorded here. Verification is unaffected: `--n 1000` images still go
@@ -522,8 +522,8 @@ with the same commands.
 
 Superseded by `results/device.csv` and `results/MILESTONE_7.md`: `flash_bytes` and
 `static_ram_bytes` for every board/model are now **real**, measured from linked ELFs
-(`results/sizes/`). Everything that needs a board attached — `n`, `acc`, `cycles_median`,
-`us_median`, `stack_bytes`, `clock_hz` — is still `PENDING DEVICE`.
+(`results/sizes/`). Everything that needs a board attached (`n`, `acc`, `cycles_median`,
+`us_median`, `stack_bytes`, `clock_hz`) is still `PENDING DEVICE`.
 
 Exact commands (toolchains per `firmware/README.md`):
 ```

@@ -1,4 +1,4 @@
-# mcugrad.codegen — INT8 IR → C99
+# mcugrad.codegen: INT8 IR → C99
 
 `emit(graph_int8, plan_strategy="hill_climb", alignment=16, model_name="model", quant_name="int8")`
 returns `{"model.h": str, "model.c": str}`; `emit_testset(images, labels, n)` returns

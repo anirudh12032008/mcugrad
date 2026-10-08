@@ -1,4 +1,4 @@
-# Milestone 5 — Post-training int8 quantization
+# Milestone 5: Post-training int8 quantization
 
 Scope delivered at 9be46cb; every number below re-measured at fa072e4 (see "Scales are float32
 (post-fix)"). Python 3.14.5, macOS, 10 cores. Models: `mnist_cnn` weights from M2
@@ -52,8 +52,8 @@ scheme; per-channel vs per-tensor weight scales are indistinguishable (differenc
 images out of 10 000 are inside the noise of a single seed). The head's weight rounding is the
 largest single contributor but still only 5 images. We expected the per-channel/per-tensor
 ablation to become informative on `cifar_mobilenet` (depthwise convs with widely varying
-per-channel ranges); it did not — see the section below, measured once the CIFAR-10 checkpoint
-landed.
+per-channel ranges); it did not (see the section below, measured once the CIFAR-10 checkpoint
+landed).
 
 Wall time: `make m5-quant` took 2475 s (calibration 82 s; 7 fp32 10k evaluations on a 10-process
 pool, ~5 min each; per scheme, building the int8 graph plus the 10k int8 evaluation through the
@@ -90,7 +90,7 @@ the concurrent M7 toolchain builds):
 3.76 s x n + ~400 s of calibration ≈ 2 h gives n ≈ 1800, so 10 000 does not fit (it projects to
 ~11 h). n = 1000 was taken rather than 1800 because it is the same 1000 images M6 verifies the
 emitted C on, which makes the two milestones cross-check exactly (below). The run reported here
-took **5509 s = 1 h 31 m 49 s** — inside the 2 h budget, though its calibration alone cost 590 s
+took **5509 s = 1 h 31 m 49 s**, inside the 2 h budget, though its calibration alone cost 590 s
 against the 361 s in the table above, the same shared-machine load that makes every timing in
 this section indicative only. A later attempt at n = 2000 was abandoned at
 the baseline pass: by then the shared machine was at load ~200 and one fp32 pass cost 502 s,
@@ -99,8 +99,8 @@ projecting to 4.25 h, outside the budget. Timings here are indicative only for t
 ### Numbers
 
 Calibration: first 512 CIFAR-10 *train* images, global min/max. Test: first 1000 *test* images.
-Optimized graph (16 nodes): `13 x conv2d_fused(relu) -> avgpool2d -> flatten -> matmul_fused`
-— stem conv, then 6 x (depthwise 3x3, pointwise 1x1); no `transpose`, the model is already NHWC.
+Optimized graph (16 nodes): `13 x conv2d_fused(relu) -> avgpool2d -> flatten -> matmul_fused`,
+i.e. stem conv, then 6 x (depthwise 3x3, pointwise 1x1); no `transpose`, the model is already NHWC.
 
 | scheme | fp32 acc | int8 acc (bit-exact sim) | drop |
 |---|---|---|---|
@@ -135,15 +135,15 @@ Raw numbers: [`results/quant.csv`](quant.csv) (schema: [`schema.md`](schema.md#q
 The experiment was set up expecting per-tensor weight scales to hurt on the 6 depthwise
 convolutions, whose per-output-channel dynamic ranges differ most. **They did not.** Per-tensor
 came out 4 images *better* than per-channel (83.30% vs 82.90%) on 1000 images, and every
-per-layer drop in both schemes is within +-0.4 pp — i.e. within +-4 images, while the binomial
+per-layer drop in both schemes is within +-0.4 pp, i.e. within +-4 images, while the binomial
 standard error at n=1000 and p=0.83 is 1.2 pp. Nothing in this table is distinguishable from
 noise, and the sign of the per-channel/per-tensor gap is the same accident it was on
 `mnist_cnn` (where per-tensor also came out one image ahead).
 
 What this does say, stated no more strongly than the data allows: at this width (16-128
 channels), with global min/max calibration on 512 images, int8 PTQ of a MobileNet-v1-shaped
-CIFAR-10 net costs at most a few tenths of a point, and choosing per-tensor weight scales — one
-scalar per tensor instead of one per output channel, which is cheaper on the MCU — costs
+CIFAR-10 net costs at most a few tenths of a point, and choosing per-tensor weight scales (one
+scalar per tensor instead of one per output channel, which is cheaper on the MCU) costs
 nothing measurable. Separating the two schemes would need a much larger test set or a model
 where the effect is larger. Note also that this bench records only the two accuracies, not
 *which* images flip, so it cannot run the paired (McNemar) test that would be the right
@@ -154,7 +154,7 @@ next step, well before a faster fp32 reference.
 
 Both runs above are post-fix. `mcugrad.quant.quantize` rounds every activation and weight scale
 to float32 at the point it is computed (`_f32`), so the Q31 requant multipliers baked into the
-emitted C are the ones TFLM re-derives at `Prepare()` from a `.tflite`'s float32 scales — see
+emitted C are the ones TFLM re-derives at `Prepare()` from a `.tflite`'s float32 scales; see
 [`results/notes/tflm_mismatch.md`](notes/tflm_mismatch.md) and
 [`mcugrad/quant/QUANT.md`](../mcugrad/quant/QUANT.md). The previous contents of
 `results/quant.csv` were produced by the pre-fix, float64-scale quantizer.
@@ -169,12 +169,12 @@ models, both schemes, and every per-layer row identical. The `all` rows, old vs 
 | cifar_mobilenet | per_channel | 83.30% -> 83.30% | 82.90% -> 82.90% |
 | cifar_mobilenet | per_tensor | 83.30% -> 83.30% | 83.30% -> 83.30% |
 
-The fp32 columns could not move — they never touch the quantizer. The int8 columns could have:
+The fp32 columns could not move: they never touch the quantizer. The int8 columns could have:
 the fix shifts every Q31 multiplier by up to ~1.5e-7 relative, which is exactly what flipped 13
 of 10 000 `cifar_mobilenet` logits by +-1 against TFLM. At these test sizes it moved no cell in
 either model or either scheme. (Equal accuracy is not literally proof that no image's argmax
-flipped — the bench records counts, not per-image predictions, the same limitation noted above —
-but nothing in the CSV changed.) That matches M6, where the post-fix `bench_codegen` re-run
+flipped: the bench records counts, not per-image predictions, the same limitation noted above.
+But nothing in the CSV changed.) That matches M6, where the post-fix `bench_codegen` re-run
 changed every emitted constant and no measured number.
 
 Run stdout (excerpt; the per-layer lines are in the full logs, written to `$TMPDIR`, not
