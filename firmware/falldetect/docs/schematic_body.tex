@@ -1,0 +1,61 @@
+% Fall-detector schematic, shared by firmware/falldetect/docs/schematic.tex (standalone PDF/PNG
+% for the README) and paper/falldetect/main.tex (Fig. 2). Pin numbers are the ESP32-WROVER
+% defaults of main/Kconfig.projbuild; the component values match firmware/falldetect/README.md.
+\begin{circuitikz}[american, font=\footnotesize, line width=0.5pt]
+  \ctikzset{bipoles/length=0.9cm}
+  % ---------------- ESP32 dev board ----------------
+  \draw (-1.6,-3.6) rectangle (1.6,4.6);
+  \node[align=center] at (0,0.2) {\textbf{ESP32}\\dev board\\(WROVER)};
+  \node[anchor=west] at (-1.5,3.0) {5V};
+  \node[anchor=west] at (-1.5,-3.0) {GND};
+  \node[anchor=east] at (1.5,3.8) {IO21 SDA};
+  \node[anchor=east] at (1.5,3.1) {IO22 SCL};
+  \node[anchor=east] at (1.5,1.0) {IO25};
+  \node[anchor=east] at (1.5,-1.0) {IO26};
+  \node[anchor=east] at (1.5,-2.6) {IO27};
+  \draw (0,4.6) -- (0,5.0) node[vcc]{3V3};
+
+  % ---------------- MPU6050 (GY-521) ----------------
+  \draw (4.6,2.5) rectangle (7.2,4.4);
+  \node[align=center] at (5.9,3.55) {\textbf{MPU6050}\\GY-521};
+  \draw (1.6,3.8) -- (4.6,3.8) node[pos=1, anchor=south east, font=\scriptsize]{SDA};
+  \draw (1.6,3.1) -- (4.6,3.1) node[pos=1, anchor=north east, font=\scriptsize]{SCL};
+  \draw (5.9,4.4) -- (5.9,4.8) node[vcc]{3V3};
+  \draw (5.4,2.5) -- (5.4,2.1) node[ground]{} node[pos=0, anchor=north west, font=\scriptsize]{GND};
+  \draw (6.5,2.5) -- (6.5,2.1) node[ground]{} node[pos=0, anchor=north west, font=\scriptsize]{AD0};
+
+  % ---------------- buzzer: low-side NPN switch ----------------
+  \draw (1.6,1.0) -- (6.4,1.0) to[R, l_=$R_1$ 1\,k$\Omega$] (8.2,1.0);
+  \node[npn, anchor=B] (Q) at (8.2,1.0) {};
+  \node[anchor=west, font=\scriptsize] at (Q.text) {$Q_1$ BC547};
+  \draw (Q.E) -- ++(0,-0.3) node[ground]{};
+  \draw (Q.C) -- ++(0,0.25) coordinate (bz-);
+  \draw (bz-) to[generic, l=BZ1] ++(0,1.7) coordinate (bz+);
+  \draw (bz+) -- ++(0,0.3) node[vcc]{5V};
+  \draw (bz-) -- ++(1.3,0) to[D, l_=$D_1$ 1N4148] ++(0,1.7) -- (bz+);
+
+  % ---------------- LED ----------------
+  \draw (1.6,-1.0) -- (3.0,-1.0) to[R, l=$R_2$ 220\,$\Omega$] (4.8,-1.0)
+        to[leD, l=red LED] (6.6,-1.0) -- (6.6,-1.4) node[ground]{};
+
+  % ---------------- button ----------------
+  \draw (1.6,-2.6) -- (3.6,-2.6) to[push button, l=SW2 ``I'm OK''] (5.6,-2.6)
+        -- (5.6,-3.0) node[ground]{};
+  \node[anchor=north west, font=\scriptsize, align=left] at (1.7,-2.75)
+        {internal pull-up\\(pressed = 0)};
+
+  % ---------------- power ----------------
+  \draw (-9.6,-3.4) rectangle (-7.8,3.4);
+  \node[align=center] at (-8.7,0) {\textbf{TP4056}\\charger\\+ protection};
+  \draw (-6.2,-3.4) rectangle (-4.4,3.4);
+  \node[align=center] at (-5.3,0) {\textbf{MT3608}\\boost\\set to\\5.0\,V};
+  \draw (-11.2,-1.5) to[battery1, l=LiPo 3.7\,V, invert] (-11.2,1.5);
+  \draw (-11.2,1.5) -- (-9.6,1.5) node[pos=1, anchor=south east, font=\scriptsize]{B+};
+  \draw (-11.2,-1.5) -- (-9.6,-1.5) node[pos=1, anchor=north east, font=\scriptsize]{B$-$};
+  \draw (-8.7,3.4) -- (-8.7,3.9) node[anchor=south, font=\scriptsize]{USB 5V (charging)};
+  \draw (-7.8,3.0) to[switch, l=SW1 power] (-6.2,3.0);
+  \draw (-4.4,3.0) -- (-1.6,3.0) node[pos=0.45, anchor=south, font=\scriptsize]{5.0\,V};
+  \draw (-7.8,-3.0) -- (-6.2,-3.0);
+  \draw (-4.4,-3.0) -- (-1.6,-3.0);
+  \draw (-3.0,-3.0) -- (-3.0,-3.3) node[ground]{};
+\end{circuitikz}

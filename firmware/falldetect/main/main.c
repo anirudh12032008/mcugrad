@@ -1,6 +1,8 @@
 /* Wearable fall detector: MPU6050 -> fall_cnn (mcugrad int8 C) -> buzzer/LED countdown ->
  * ntfy push notification. ESP-IDF v5.x, ESP32 or ESP32-S3. Wiring, build and test steps:
  * firmware/falldetect/README.md. Detection logic lives in fd_core.c (host-tested). */
+#include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -10,6 +12,7 @@
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -198,6 +201,37 @@ typedef enum { IDLE, COUNTDOWN, ALERTED } fd_mode;
 
 #define POLL_MS 20
 #define SOS_HOLD_MS 2000
+#define STATS_EVERY_MS 60000
+
+/* On-device measurement log (results/notes/falldetect_device.md): every STATS_EVERY_MS the
+ * detector prints one line
+ *   FD_STATS cpu_mhz=240 infer_n=120 infer_us_min=.. infer_us_mean=.. infer_us_max=..
+ *            stack_free_min=.. heap_free=.. alarms=..
+ * where infer_us is the wall time of fd_push() on samples that ran the model (window copy +
+ * model_run), measured with esp_timer, and stack_free_min the detector task's stack high-water
+ * mark in bytes. bench/parse_falldetect_log.py turns a captured log into the device CSV. */
+typedef struct {
+    uint32_t n, alarms;
+    int64_t sum_us, min_us, max_us;
+} fd_stats;
+
+static void stats_reset(fd_stats *s) {
+    s->n = 0;
+    s->sum_us = 0;
+    s->min_us = INT64_MAX;
+    s->max_us = 0;
+}
+
+static void stats_print(const fd_stats *s) {
+    if (s->n == 0)
+        return;
+    printf("FD_STATS cpu_mhz=%d infer_n=%" PRIu32 " infer_us_min=%" PRId64 " infer_us_mean=%"
+           PRId64 " infer_us_max=%" PRId64 " stack_free_min=%u heap_free=%" PRIu32
+           " alarms=%" PRIu32 "\n",
+           CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ, s->n, s->min_us, s->sum_us / s->n, s->max_us,
+           (unsigned)uxTaskGetStackHighWaterMark(NULL) * (unsigned)sizeof(StackType_t),
+           esp_get_free_heap_size(), s->alarms);
+}
 
 static void detector_task(void *arg) {
     (void)arg;
@@ -207,12 +241,23 @@ static void detector_task(void *arg) {
     int nacc = 0, press_ms = 0, was_down = 0, need_up = 0;
     fd_mode mode = IDLE;
     int64_t t_alarm = 0;
+    fd_stats stats;
+    int64_t t_stats = esp_timer_get_time() / 1000;
     fd_init(&st);
+    stats_reset(&stats);
+    stats.alarms = 0;
     TickType_t wake = xTaskGetTickCount();
 
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(POLL_MS));
         int64_t now = esp_timer_get_time() / 1000;
+        if (now - t_stats >= STATS_EVERY_MS) {
+            stats_print(&stats);
+            uint32_t alarms = stats.alarms;
+            stats_reset(&stats);
+            stats.alarms = alarms; /* cumulative since boot */
+            t_stats = now;
+        }
 
         /* sensor: drain the FIFO, average 4 readings -> one 50 Hz sample -> fd_push */
         uint8_t st_reg = 0, cnt[2];
@@ -244,9 +289,18 @@ static void detector_task(void *arg) {
                 printf("S,%u,%u,%u\n", u[0], u[1], u[2]); /* recording mode, see README */
 #endif
                 int ran = 0;
+                int64_t t0 = esp_timer_get_time();
                 int alarm = fd_push(&st, u, &ran);
-                if (ran)
-                    ESP_LOGD(TAG, "logits no_fall=%d fall=%d", st.out[0], st.out[1]);
+                int64_t dt = esp_timer_get_time() - t0;
+                if (ran) {
+                    stats.n++;
+                    stats.sum_us += dt;
+                    stats.min_us = dt < stats.min_us ? dt : stats.min_us;
+                    stats.max_us = dt > stats.max_us ? dt : stats.max_us;
+                    ESP_LOGD(TAG, "logits no_fall=%d fall=%d (%" PRId64 " us)", st.out[0],
+                             st.out[1], dt);
+                }
+                stats.alarms += (uint32_t)alarm;
                 if (alarm && mode == IDLE) {
                     ESP_LOGW(TAG, "FALL detected (logits %d %d), countdown %d s", st.out[0],
                              st.out[1], CONFIG_FD_COUNTDOWN_S);

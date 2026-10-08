@@ -15,6 +15,13 @@ MPU6050 --I2C--> ESP32 --------------------------------------------> WiFi --> nt
 Accuracy on held-out people from the SisFall dataset: [`results/falldetect.md`](../../results/falldetect.md).
 Measured on the host, not on a worn device; see "Limitations".
 
+## Schematic
+
+![Fall-detector schematic](docs/schematic.png)
+
+Vector version: [`docs/schematic.pdf`](docs/schematic.pdf), drawn from
+[`docs/schematic_body.tex`](docs/schematic_body.tex), the same source as the paper's figure.
+
 ## Parts
 
 | Part | Qty | Notes |
@@ -107,6 +114,14 @@ The checks below are what turns "should work" into "works". Write down what happ
 
 The serial log prints `FALL detected` with the model's two output values each time. Set the
 log level to Debug to see the outputs of every inference.
+
+## Recording the on-device measurements
+
+Every minute the firmware prints an `FD_STATS` line with the inference time, the detector
+task's stack headroom and the free heap. Capture the serial log, write down your multimeter
+readings and fall counts, and run `bench/parse_falldetect_log.py`. The step-by-step procedure
+is in [`results/notes/falldetect_device.md`](../../results/notes/falldetect_device.md), and the
+result lands in `results/falldetect_device.csv` and the paper's on-device table.
 
 ## Collecting your own data
 
