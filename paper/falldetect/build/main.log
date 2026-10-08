@@ -1282,7 +1282,7 @@ Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
  (tables/events)
-(tables/seeds) [3] (tables/activity)
+(tables/seeds) (tables/activity) [3]
 File: ../../results/figures//falldetect_trace.pdf Graphic file (type pdf)
 <use ../../results/figures//falldetect_trace.pdf>
 Requested font "[lmmonocaps10-regular]:" at 8.0pt
@@ -1324,4 +1324,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 97344A07B885D6FF844CF92E55289B78;1063.
  )
-Output written on main.xdv (5 pages, 320952 bytes).
+Output written on main.xdv (5 pages, 320896 bytes).
