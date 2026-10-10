@@ -89,6 +89,27 @@ size_t bench_stack_high_water_bytes(void)
     return total - untouched;
 }
 
+/* No marker pin and no clock under emulation; the stack repaint is real (same as RP2040). */
+void bench_mark(int level)              { (void)level; }
+const char *bench_marker_pin(void)      { return "none"; }
+uint32_t bench_clock_measured_khz(void) { return 0; }
+
+static char *s_repaint_hi;   /* top of the last repaint: stack_infer_bytes counts up to here */
+
+__attribute__((noinline)) void bench_stack_repaint(void)
+{
+    s_repaint_hi = (char *)__builtin_frame_address(0) - STACK_PAINT_MARGIN;
+    bench_stack_paint(&__StackBottom, s_repaint_hi);
+}
+
+/* From the deepest byte touched since the repaint up to __StackTop, the same reference point as
+ * stack_high_water_bytes, so the two keys are comparable (infer <= high water). */
+size_t bench_stack_infer_bytes(void)
+{
+    if (!s_repaint_hi) return 0;
+    return (size_t)(&__StackTop - &__StackBottom) - bench_stack_untouched(&__StackBottom, s_repaint_hi);
+}
+
 #ifdef EMU_CALIBRATE
 /* Exactly 2*n instructions for n >= 1 (subs + bne per iteration). GCC wraps Thumb-1 inline asm
  * in divided syntax, where `sub rN, #1` is the 16-bit flag-setting SUBS. */
