@@ -129,7 +129,7 @@ PORT         ?=
 MEASURE_ARGS ?=
 MEASURE = python3 bench/measure.py --board $(BOARD) $(if $(PORT),--port $(PORT)) $(MEASURE_ARGS)
 
-.PHONY: measure measure-all measure-selftest reproduce
+.PHONY: measure measure-all measure-selftest sizes reproduce
 
 measure:
 	$(MEASURE) --runtime $(RUNTIME) --model $(MODEL)
@@ -152,6 +152,32 @@ measure-all:
 	echo "=== measure-all summary ($(BOARD)) ==="; \
 	echo "ok:    $${ok:- none}"; echo "FAILED:$${bad:- none}"; \
 	test -z "$$bad"
+
+# Static footprint refresh for every image, no board: build + `size -A` (measure.py --sizes-only)
+# for every (runtime, model) pair measure-all iterates, on each of BOARDS, then collect_static and
+# collect_linkmap. Writes only results/sizes/**.size (no logs, no meta). Keeps going on failure.
+#   make sizes BOARDS=rp2040     (ESP32-S3 in a sandbox: IDF_COMPONENT_CACHE_PATH=$TMPDIR/idf-component-cache)
+BOARDS ?= rp2040 esp32s3
+
+sizes:
+	@ok=""; bad=""; \
+	for b in $(BOARDS); do \
+	for rt in mcugrad tflm tflm_ref onnx2c; do \
+	  case $$rt in \
+	    mcugrad) models="$(notdir $(wildcard firmware/generated/*))";; \
+	    onnx2c)  models="$(notdir $(wildcard firmware/onnx2c/models/*))";; \
+	    *)       models="$(basename $(notdir $(wildcard firmware/tflm/models/*.tflite)))";; \
+	  esac; \
+	  for m in $$models; do \
+	    echo "=== sizes: $$b $$rt $$m ==="; \
+	    if python3 bench/measure.py --board $$b --sizes-only $(MEASURE_ARGS) --runtime $$rt --model $$m; \
+	    then ok="$$ok $$b/$$rt/$$m"; else bad="$$bad $$b/$$rt/$$m"; fi; \
+	  done; \
+	done; \
+	done; \
+	echo "=== sizes summary ($(BOARDS)) ==="; \
+	echo "ok:    $${ok:- none}"; echo "FAILED:$${bad:- none}"; \
+	python3 bench/collect_static.py && python3 bench/collect_linkmap.py && test -z "$$bad"
 
 # No hardware: fake serial, a pty, command construction, --dry-run, log -> collect_static.
 measure-selftest:
