@@ -22,3 +22,13 @@ Build: `make` (runs `make_tables.py`, then `latexmk -pdf` if present, else `pdfl
 A table for which the CSV does not exist yet renders a single `PENDING` row, so the paper
 always compiles. A figure whose CSV is missing is skipped by `make_figures.py`; `main.tex`
 uses `\IfFileExists` so a missing PDF figure prints a placeholder instead of failing.
+
+## The `\todo{MEASURE}` convention
+Every on-device or energy number that no committed capture supports prints as `\todo{MEASURE}`
+(bold `[MEASURE]`), both in scalar macros (`\Dev*`, `\DevClaim*`, `\Energy*`) and in table cells
+(`tables/device_latency.tex`, `device_memory.tex`). `bench/make_tables.py` emits the placeholder and
+`tables/numbers.tex` supplies `\todo` itself (`\AtBeginDocument{\providecommand...}`), so neither
+`main.tex` nor the journal paper may define it. Never type a replacement: run `make measure` on a
+board, then `make -C paper tables pdf`, and the cells fill from `results/device.csv`.
+`grep -c 'todo{MEASURE}' tables/*.tex` is the audit of what is still open, and prose that cites a
+verdict does so through a macro (e.g. `\DevClaimOverall`) so it stays correct when the cells fill.
