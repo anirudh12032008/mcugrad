@@ -4,7 +4,7 @@
     python3 bench/measure.py --board {rp2040,esp32s3} --runtime {mcugrad,tflm,tflm_ref,onnx2c} \
         --model mnist_cnn [--port /dev/cu.X] [--skip-build] [--skip-flash] [--timeout SEC] \
         [--runs N] [--tight-arena] [--dry-run] [--allow-dirty] [--allow-unpinned] [--force] \
-        [--force-stale]
+        [--force-stale] [--sizes-only]
 
 Steps (docs/DEVICE_RUNBOOK.md has the same commands by hand): build -> `size -A` (staged in memory)
 -> flash -> serial capture until MCUGRAD_DONE -> validate the log against the request (board, model,
@@ -14,6 +14,11 @@ results/logs/device/failed/ and nowhere collect_static reads. This script never 
 results/device.csv: the log file is the only evidence and collect_static.py is the only reader.
 Environment defaults are the Makefile header's (ARM_TOOLCHAIN, PICO_SDK_PATH, PICO_TFLMICRO_PATH,
 PICOTOOL_DIR) plus IDF_PATH.
+
+--sizes-only: build the same image (same BENCH_RUNS and flags), run `size -A`, write only the
+results/sizes/ .size file, then collect_static. No port discovery, flash or capture, no log, no
+meta.json: it needs no board. Combine with neither --tight-arena nor --skip-build. Tool processes
+inherit os.environ, so IDF_COMPONENT_CACHE_PATH and SSL_CERT_FILE pass through to idf.py.
 """
 from __future__ import annotations
 
@@ -450,7 +455,8 @@ def atomic_write_all(items: Sequence[tuple[Path, str]]) -> None:
 
 
 def stage_size(board: str, runtime: str, model: str, results: Path,
-               runner: Callable[..., str]) -> tuple[Path, str | None]:
+               runner: Callable[..., str], written: str = "with the log"
+               ) -> tuple[Path, str | None]:
     """`size -A` of the fresh ELF, parsed now, written later with the log (None = keep the file)."""
     text = runner(size_cmds(board, runtime, model)[0], board, capture=True)
     dest = size_path(board, runtime, model, results)
@@ -462,7 +468,7 @@ def stage_size(board: str, runtime: str, model: str, results: Path,
             return dest, None
     except ValueError as e:
         raise MeasureError(f"{dest.name}: {e}") from e
-    print(f"size: {dest.name} {new} (written with the log)")
+    print(f"size: {dest.name} {new} (written {written})")
     return dest, text
 
 
@@ -732,15 +738,48 @@ def _capture_pass(board: str, runtime: str, model: str, *, runs: int, arena: int
             "capture_s": round(time.monotonic() - t_cap, 1), "cache": read_cache(bdir / "CMakeCache.txt")}
 
 
+def check_sizes_only(sizes_only: bool, tight_arena: bool, skip_build: bool) -> None:
+    if sizes_only and tight_arena:
+        raise MeasureError("--sizes-only has no capture to read the arena from: "
+                           "drop --tight-arena")
+    if sizes_only and skip_build:
+        raise MeasureError("--sizes-only exists to build and size the image: drop --skip-build")
+
+
+def run_sizes_only(board: str, runtime: str, model: str, *, results: Path, runs: int,
+                   runner: Callable[..., str], collect_extra: Sequence[str]
+                   ) -> list[dict[str, str]]:
+    """Build + `size -A` -> the .size file only; the board is never touched."""
+    for argv in build_cmds(board, runtime, model, runs):
+        runner(argv, board)
+    dest, text = stage_size(board, runtime, model, results, runner, written="now")
+    if text is not None:
+        atomic_write_all([(dest, text)])
+        print(f"size: wrote {dest}")
+    lines = run_collect(results, collect_extra)
+    cols = lines[0].split(",")
+    rows = [dict(zip(cols, ln.split(","), strict=True)) for ln in lines[1:]]
+    return [r for r in rows if r["board"] == board and r["model"] == model]
+
+
 def run(board: str, runtime: str, model: str, *, results: Path = RESULTS, port: str | None = None,
         skip_build: bool = False, skip_flash: bool = False, timeout: float | None = None,
         runs: int | None = None, opener: Callable[..., Any] = open_serial,
         collect_extra: Sequence[str] = (), toolchain_version: str | None = None,
         runner: Callable[..., str] = run_cmd, allow_dirty: bool = False,
         allow_unpinned: bool = False, force: bool = False, force_stale: bool = False,
-        tight_arena: bool = False) -> list[dict[str, str]]:
+        tight_arena: bool = False, sizes_only: bool = False) -> list[dict[str, str]]:
     check_model(runtime, model)
+    check_sizes_only(sizes_only, tight_arena, skip_build)
     runs = runs or DEFAULT_RUNS
+    if sizes_only:
+        sha, dirty = git_state()
+        if dirty and not allow_dirty:
+            raise MeasureError(f"uncommitted changes in mcugrad/firmware/bench ({len(dirty)} "
+                               f"paths, e.g. {dirty[0].strip()}): commit them or pass --allow-dirty")
+        check_pins(board, runtime, allow_unpinned)
+        return run_sizes_only(board, runtime, model, results=results, runs=runs, runner=runner,
+                              collect_extra=collect_extra)
     n = testset_n(model)
     if tight_arena and runtime not in TFLM_RUNTIMES:
         raise MeasureError("--tight-arena applies to the tflm and tflm_ref runtimes only")
@@ -834,7 +873,7 @@ def run(board: str, runtime: str, model: str, *, results: Path = RESULTS, port: 
 
 def dry_run(board: str, runtime: str, model: str, *, port: str | None, skip_build: bool,
             skip_flash: bool, timeout: float | None, runs: int | None,
-            tight_arena: bool = False) -> None:
+            tight_arena: bool = False, sizes_only: bool = False) -> None:
     runs = runs or DEFAULT_RUNS
 
     def show(step: str, cmds: list[list[str]]) -> None:
@@ -862,7 +901,11 @@ def dry_run(board: str, runtime: str, model: str, *, port: str | None, skip_buil
               + (" (collect_static never reads loose/)" if loose else ""))
 
     print(f"# dry run: {board} / {runtime} / {model}; nothing is executed or written")
-    if tight_arena:
+    if sizes_only:
+        show("build", build_cmds(board, runtime, model, runs))
+        show(f"size -> {size_path(board, runtime, model)}", size_cmds(board, runtime, model))
+        print("# sizes only: the board is never touched")
+    elif tight_arena:
         one("pass 1 (default arena, loose)", None, True)
         one("pass 2 (arena = pass-1 arena_bytes rounded up to 16)",
             "<arena_bytes rounded up to 16>", False)
@@ -895,21 +938,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="overwrite an existing log without keeping <log>.prev")
     ap.add_argument("--force-stale", action="store_true",
                     help="with --skip-build: use an ELF older than its sources / other flags")
+    ap.add_argument("--sizes-only", action="store_true",
+                    help="build + size -A + collect_static; writes only the .size file, needs no "
+                         "board (not with --tight-arena or --skip-build)")
     ap.add_argument("--dry-run", action="store_true", help="print the commands, touch nothing")
     a = ap.parse_args(argv)
     try:
+        check_sizes_only(a.sizes_only, a.tight_arena, a.skip_build)
         if a.dry_run:
             check_model(a.runtime, a.model)
             if a.tight_arena and a.runtime not in TFLM_RUNTIMES:
                 raise MeasureError("--tight-arena applies to the tflm and tflm_ref runtimes only")
             dry_run(a.board, a.runtime, a.model, port=a.port, skip_build=a.skip_build,
                     skip_flash=a.skip_flash, timeout=a.timeout, runs=a.runs,
-                    tight_arena=a.tight_arena)
+                    tight_arena=a.tight_arena, sizes_only=a.sizes_only)
         else:
             run(a.board, a.runtime, a.model, port=a.port, skip_build=a.skip_build,
                 skip_flash=a.skip_flash, timeout=a.timeout, runs=a.runs,
                 allow_dirty=a.allow_dirty, allow_unpinned=a.allow_unpinned, force=a.force,
-                force_stale=a.force_stale, tight_arena=a.tight_arena)
+                force_stale=a.force_stale, tight_arena=a.tight_arena,
+                sizes_only=a.sizes_only)
     except MeasureError as e:
         print(f"measure: error: {e}", file=sys.stderr)
         return 1

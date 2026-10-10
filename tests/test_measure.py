@@ -850,6 +850,77 @@ def test_dry_run_tight_arena_shows_both_passes(capsys):
     assert "/loose/" in out
 
 
+# --- --sizes-only: build + size -A, no board -----------------------------------------------------
+def _no_serial(**kw):
+    raise AssertionError("--sizes-only must not open a serial port")
+
+
+def _sizes(t, board, runtime, model, **kw):
+    kw.setdefault("runner", Runner())
+    return _run(t, board, runtime, model, "", skip_build=False, skip_flash=False,
+                opener=_no_serial, sizes_only=True, **kw)
+
+
+@pytest.mark.parametrize("board,runtime", [("rp2040", "mcugrad"), ("esp32s3", "tflm_ref"),
+                                           ("rp2040", "onnx2c")])
+def test_sizes_only_writes_the_size_file_and_nothing_else(tmp_path, monkeypatch, board, runtime):
+    t = _tree(tmp_path)
+    runner = Runner()
+
+    def no_port(*a, **k):
+        raise AssertionError("--sizes-only must not look for a serial port")
+    monkeypatch.setattr(measure, "discover_port", no_port)
+    _sizes(t, board, runtime, "mnist_cnn", runner=runner)
+    size = measure.size_path(board, runtime, "mnist_cnn", t["results"])
+    assert size.read_text() == SIZE_TEXT
+    assert not list(t["results"].rglob("*.log*")) and not list(t["results"].rglob("*.meta.json"))
+    assert not list(t["results"].rglob("*.tmp*"))
+    text = runner.text()
+    assert "size" in text and ("cmake --build" in text or "idf.py" in text)
+    for banned in ("picotool load", "picotool reboot", " flash", "reboot"):
+        assert banned not in text, text
+    assert "BENCH_RUNS=5" in text                      # the same like-for-like build flags
+
+
+def test_sizes_only_keeps_an_equal_committed_size_file(tmp_path):
+    t = _tree(tmp_path)
+    dest = measure.size_path("rp2040", "mcugrad", "mnist_cnn", t["results"])
+    dest.parent.mkdir(parents=True)
+    dest.write_text(SIZE_TEXT + "\n")                # same allocated sections, different bytes
+    before = dest.read_text()
+    _sizes(t, "rp2040", "mcugrad", "mnist_cnn")
+    assert dest.read_text() == before
+
+
+def test_sizes_only_refuses_tight_arena_and_skip_build(tmp_path):
+    t = _tree(tmp_path)
+    with pytest.raises(measure.MeasureError, match="tight-arena"):
+        _sizes(t, "rp2040", "tflm", "mnist_cnn", tight_arena=True)
+    with pytest.raises(measure.MeasureError, match="skip-build"):
+        _run(t, "rp2040", "mcugrad", "mnist_cnn", "", sizes_only=True, skip_build=True)
+    assert not list(t["results"].rglob("*.size"))
+
+
+def test_sizes_only_cli_conflicts_are_one_line_errors(capsys):
+    base = ["--board", "rp2040", "--runtime", "tflm", "--model", "mnist_cnn", "--sizes-only"]
+    for extra, needle in ((["--tight-arena"], "tight-arena"), (["--skip-build"], "skip-build")):
+        for dry in ([], ["--dry-run"]):
+            assert measure.main(base + extra + dry) == 1
+            err = capsys.readouterr().err
+            assert needle in err and err.count("\n") == 1
+
+
+@pytest.mark.parametrize("board,runtime,tool", [("esp32s3", "tflm_ref", "xtensa-esp32s3-elf-size"),
+                                                ("rp2040", "onnx2c", "arm-none-eabi-size")])
+def test_dry_run_sizes_only_shows_build_and_size_only(capsys, board, runtime, tool):
+    assert measure.main(["--dry-run", "--sizes-only", "--board", board, "--runtime", runtime,
+                         "--model", "cifar_mobilenet"]) == 0
+    out = capsys.readouterr().out
+    assert "BENCH_RUNS=5" in out and tool in out and ".size" in out
+    for banned in ("flash", "picotool load", "capture", ".log", "meta.json", "RTS", "reboot"):
+        assert banned not in out, (banned, out)
+
+
 def test_pty_round_trip():
     serial = pytest.importorskip(
         "serial", reason="pyserial missing: python3 -m pip install pyserial")
