@@ -640,3 +640,93 @@ def host_tflm_n() -> None:
 
 if __name__ == "__main__":
     host_tflm_n()
+
+
+# --- device latency / accuracy / stack / energy macros (append-only) --------------------------
+
+TODO_MEASURE = r"\todo{MEASURE}"
+_BOARD = {"rp2040": "Rp", "esp32s3": "Esp"}
+
+
+def _val(s: str, fmt) -> str:
+    """fmt(float) for a numeric cell, \\todo{MEASURE} for PENDING DEVICE / empty / absent."""
+    try:
+        return fmt(float(s))
+    except (TypeError, ValueError):
+        return TODO_MEASURE
+
+
+_FIELDS = {  # Field -> (device.csv column, formatter)
+    "UsMedian": ("us_median", lambda v: f"{v:,.0f}"),
+    "MsMedian": ("us_median", lambda v: f"{v / 1000:.1f}"),
+    "CyclesMedian": ("cycles_median", lambda v: f"{v:,.0f}"),
+    "Acc": ("acc", lambda v: f"{100 * v:.2f}"),
+    "N": ("n", lambda v: f"{v:,.0f}"),
+    "StackBytes": ("stack_bytes", lambda v: f"{v:,.0f}"),
+    "ClockMhz": ("clock_hz", lambda v: f"{v / 1e6:.0f}"),
+    "ArenaKb": ("arena_bytes", lambda v: f"{v / 1024:,.0f}"),
+    "StaticRamKb": ("static_ram_bytes", lambda v: f"{v / 1024:,.0f}"),
+    "FlashKb": ("flash_bytes", lambda v: f"{v / 1024:,.0f}"),
+}
+
+
+def device_macros(dev, energy) -> dict[str, str]:
+    m: dict[str, str] = {}
+    rows = [(_BOARD[r["board"]], camel(r["runtime"]), camel(r["model"]),
+             "" if r["fusion"] == "on" else "Nofuse", r)
+            for r in dev or [] if r["planner"] == "on" and r["board"] in _BOARD]
+    for b, rt, mod, nf, r in rows:
+        for field, (col, fmt) in _FIELDS.items():
+            m[f"Dev{b}{rt}{mod}{nf}{field}"] = _val(r[col], fmt)
+        # peak RAM = static RAM + stack high-water mark; todo while either is pending
+        try:
+            m[f"DevPeakRam{b}{rt}{mod}{nf}"] = f"{(float(r['static_ram_bytes']) + float(r['stack_bytes'])) / 1024:.1f}"
+        except ValueError:
+            m[f"DevPeakRam{b}{rt}{mod}{nf}"] = TODO_MEASURE
+        if not nf:
+            m[f"Energy{b}{rt}{mod}Uj"] = m[f"Energy{b}{rt}{mod}Mw"] = TODO_MEASURE
+    ours = {(b, mod): r for b, rt, mod, nf, r in rows if rt == "Mcugrad" and not nf}
+    for b, rt, mod, nf, r in rows:
+        if rt != "Mcugrad" and not nf and (b, mod) in ours:
+            try:
+                m[f"DevLatRatio{b}{rt}{mod}"] = f"{float(r['us_median']) / float(ours[(b, mod)]['us_median']):.2f}"
+            except (ValueError, ZeroDivisionError):
+                m[f"DevLatRatio{b}{rt}{mod}"] = TODO_MEASURE
+    m["DevRowsTotal"] = str(len(dev or []))
+    m["DevRowsMeasured"] = str(sum(_val(r["us_median"], str) != TODO_MEASURE for r in dev or []))
+    for r in energy or []:
+        k = f"Energy{_BOARD.get(r['board'], camel(r['board']))}{camel(r['runtime'])}{camel(r['model'])}"
+        m[f"{k}Uj"] = _val(r["energy_uj_median"], lambda v: f"{v:,.0f}")
+        m[f"{k}Mw"] = _val(r["power_mw_mean"], lambda v: f"{v:.1f}")
+    return m
+
+
+def device_latency_todo(dev) -> None:
+    """paper/tables/device_latency.tex: Board | Runtime | Model | Latency | Acc | Stack, with
+    \\todo{MEASURE} (not ---) in pending cells. Overwrites the older 8-column table; randinit
+    omitted (its accuracy is never reported), as in device.tex."""
+    rows = [[tex(r["board"]), tex(r["runtime"]), tex(r["model"]),
+             _val(r["us_median"], lambda v: f"{v / 1000:.2f}"),
+             _val(r["acc"], lambda v: f"{100 * v:.2f}"),
+             _val(r["stack_bytes"], lambda v: f"{v:,.0f}")]
+            for r in dev or [] if r["fusion"] == "on" and r["planner"] == "on"
+            and not r["model"].endswith("_randinit")]
+    write("device_latency", "lllrrr",
+          ["Board", "Runtime", "Model", "Latency (ms)", "Acc (\\%)", "Stack (B)"], rows)
+
+
+def device_numbers() -> None:
+    """Dev*/Energy* macros appended to numbers.tex, plus the \\todo fallback right after its
+    header line (\\providecommand: main.tex may define \\todo itself) and the latency table."""
+    dev = read("device.csv")
+    _append_macros(device_macros(dev, read("energy.csv")), "device/energy")
+    p = TABLES / "numbers.tex"
+    head, _, rest = p.read_text().partition("\n")
+    line = "\\providecommand{\\todo}[1]{\\textbf{[#1]}}"
+    if line not in rest:
+        p.write_text(f"{head}\n{line}\n{rest}")
+    device_latency_todo(dev)
+
+
+if __name__ == "__main__":
+    device_numbers()

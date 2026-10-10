@@ -74,6 +74,30 @@ One row per measured configuration. `n` inferences per measurement; medians repo
 | stack_bytes | int | high-water mark (stack painting) |
 | clock_hz | int | core clock during measurement |
 
+## energy.csv
+One row per (board, runtime, model), header only until a power-measurement rig has run.
+Energy per inference = integral of supply power over one timed inference, median over the
+`n` images. Feeds the `\Energy<Rp|Esp><Runtime><Model>{Uj,Mw}` macros (`\todo{MEASURE}` while
+the row is absent). Never filled from a datasheet or an estimate.
+
+| column | type | meaning |
+|---|---|---|
+| board | str | `rp2040` / `esp32s3` |
+| runtime | str | as in `device.csv` (`mcugrad` / `tflm` / `tflm_ref` / `onnx2c`) |
+| model | str | as in `device.csv` |
+| n | int | inferences measured per run |
+| runs | int | independent capture runs; min/max below span the per-run medians |
+| energy_uj_median | float | median energy per inference over the `n` images, microjoules |
+| energy_uj_min | float | smallest per-run median, microjoules |
+| energy_uj_max | float | largest per-run median, microjoules |
+| power_mw_mean | float | mean supply power over the timed inference windows, milliwatts |
+| supply_v | float | supply voltage during capture, volts |
+| instrument | str | measuring instrument, e.g. `Nordic PPK2` or `Joulescope JS110` |
+| sample_rate_hz | int | instrument sample rate |
+| commit | str | git SHA of the firmware that was measured |
+| date | str | ISO date of the capture |
+| log | str | raw capture: `results/logs/energy/<board>_<runtime>_<model>.csv` |
+
 ## host_bitexact.csv
 One row per model: generated C (host build) vs `mcugrad.quant.sim` logits.
 
