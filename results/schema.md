@@ -74,30 +74,6 @@ One row per measured configuration. `n` inferences per measurement; medians repo
 | stack_bytes | int | high-water mark (stack painting) |
 | clock_hz | int | core clock during measurement |
 
-## energy.csv
-One row per (board, runtime, model), header only until a power-measurement rig has run.
-Energy per inference = integral of supply power over one timed inference, median over the
-`n` images. Feeds the `\Energy<Rp|Esp><Runtime><Model>{Uj,Mw}` macros (`\todo{MEASURE}` while
-the row is absent). Never filled from a datasheet or an estimate.
-
-| column | type | meaning |
-|---|---|---|
-| board | str | `rp2040` / `esp32s3` |
-| runtime | str | as in `device.csv` (`mcugrad` / `tflm` / `tflm_ref` / `onnx2c`) |
-| model | str | as in `device.csv` |
-| n | int | inferences measured per run |
-| runs | int | independent capture runs; min/max below span the per-run medians |
-| energy_uj_median | float | median energy per inference over the `n` images, microjoules |
-| energy_uj_min | float | smallest per-run median, microjoules |
-| energy_uj_max | float | largest per-run median, microjoules |
-| power_mw_mean | float | mean supply power over the timed inference windows, milliwatts |
-| supply_v | float | supply voltage during capture, volts |
-| instrument | str | measuring instrument, e.g. `Nordic PPK2` or `Joulescope JS110` |
-| sample_rate_hz | int | instrument sample rate |
-| commit | str | git SHA of the firmware that was measured |
-| date | str | ISO date of the capture |
-| log | str | raw capture: `results/logs/energy/<board>_<runtime>_<model>.csv` |
-
 ## host_bitexact.csv
 One row per model: generated C (host build) vs `mcugrad.quant.sim` logits.
 
@@ -229,3 +205,42 @@ committed `results/sizes/**.size` total to the byte (the script refuses to write
 | group | `model` (constants), `runtime` (code that executes the model), `platform` (SDK, libc, harness), `testset` |
 | flash_bytes, ram_bytes | bytes charged to the group in flash / static RAM |
 | source | `linkmap` |
+
+## energy.csv
+One row per (board, runtime, model): energy per inference measured on the bench, written only by
+`bench/energy.py` from a raw instrument export under `results/logs/energy/` (procedure and wiring:
+`docs/ENERGY_PROCEDURE.md`). No row exists until a board has been measured: cells that could not be
+measured are absent, never guessed. `bench/energy.py` replaces the row with the same
+`board, runtime, model` and keeps the others.
+
+Energy per inference = integral of v*i (trapezoid rule) over one marker-high window; a window runs
+from the first sample with the firmware's marker GPIO high to the first low sample after it (RP2040
+GP15, ESP32-S3 GPIO4; high only around the timed inferences, `BENCH_RUNS` passes over `n` images).
+`v` is the instrument's voltage column when the export has one, else `supply_v`. No idle
+subtraction: the figure is total board+SoC energy during the inference.
+
+| column | type | meaning |
+|---|---|---|
+| board | str | `rp2040` / `esp32s3` |
+| runtime | str | as in `device.csv` |
+| model | str | |
+| n | int | images per pass (`--expect-n`; the window count is checked against `n * runs`) |
+| runs | int | timed passes (`--expect-runs`, `BENCH_RUNS`) |
+| energy_uj_median | float | median over all `n * runs` windows, microjoules |
+| energy_uj_min, energy_uj_max | float | extremes over the same windows, microjoules |
+| power_mw_mean | float | total window energy / total window time, milliwatts |
+| supply_v | float | mean of the measured voltage over the windows, or `--supply-v` (default 3.3) if the export has no voltage column |
+| instrument | `ppk2` / `joulescope` | |
+| sample_rate_hz | int | `(rows - 1) / (t_last - t_first)` of the raw file |
+| commit | str | firmware commit that was measured (`--commit`, default `git rev-parse --short HEAD`) |
+| date | str | `YYYY-MM-DD` of the ingest (`--date`) |
+| log | str | raw export, relative to the repo root |
+
+Checks (`bench/energy.py` exits non-zero and writes nothing): no marker edges; capture ends with the
+marker high; any window with fewer than 2 marker-high samples; window count != `n * runs`; writing
+without `--expect-n/--expect-runs`. Warning only (stderr and `<raw>.summary.json`, key `warnings`):
+median window width differs from `--us-median` (the same session's serial `us_median`) by more than
+1%. `<raw>.summary.json` (same stem as the raw file) also records the parse format, window-width
+min/median/max in microseconds and the sample rate. Raw formats: `generic` (`t_s,i_a[,v_v],marker`)
+is ours; the `ppk2` and `joulescope` parsers are written from the apps' documented column names
+but unverified against a real export.

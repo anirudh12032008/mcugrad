@@ -65,7 +65,10 @@ Seventeen findings; the dispositions:
    assertions on). Options: (a) footnote; (b) force TFLM to `-O2`; (c) raise mcugrad and onnx2c to
    `-O3` and disable IDF assertions for every ESP image. Choice: (c). Reason: RP2040 is `-O3
    -DNDEBUG` for every image already, and TFLM chose `-O3` for itself; matching the baseline's own
-   level is the conservative direction. Consequence: every ESP32-S3 image is rebuilt, the Xtensa
+   level is the conservative direction. (Precisely: the esp-tflite-micro component forces `-O3`
+   on the TFLM kernels; esp-nn's own CMake builds its SIMD sources at `-O2`, which we leave alone,
+   and the TFLM image's harness/testset TUs get `-O3` from its main component too, M2b red-team M2.)
+   Consequence: every ESP32-S3 image is rebuilt, the Xtensa
    QEMU counts (`make emu --isa xtensa`) are re-run, `\EmuRatioMax` moves and the paper's "not yet
    explained" Xtensa sentence is replaced. The DCHECKs inside TFLM's `Offset()` are the likely cause.
 2. **TFLM arena right-sizing on device**: `make measure --tight-arena` does two passes for `tflm`

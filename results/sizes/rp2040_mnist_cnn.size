@@ -1,9 +1,9 @@
 firmware/rp2040/build-mnist_cnn/mcugrad_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   37004   268435712
-.rodata                796864   268472720
-.binary_info               44   269269584
+.text                   37564   268435712
+.rodata                796864   268473280
+.binary_info               44   269270144
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
@@ -16,15 +16,15 @@ section                  size        addr
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            219989           0
-.debug_abbrev           38446           0
-.debug_loclists        136252           0
+.debug_info            221599           0
+.debug_abbrev           38552           0
+.debug_loclists        141717           0
 .debug_aranges           6096           0
-.debug_rnglists         21961           0
-.debug_line            169201           0
-.debug_str              36732           0
+.debug_rnglists         22065           0
+.debug_line            172984           0
+.debug_str              36624           0
 .debug_frame            12684           0
-.debug_line_str           858           0
-Total                 1506521
+.debug_line_str           828           0
+Total                 1518011
 
 

@@ -11,7 +11,7 @@ section                  size         addr
 .dram0.data             11796   1070143744
 .noinit                     0   1070155540
 .dram0.bss              24400   1070155552
-.flash.text             87312   1107296288
+.flash.text             87324   1107296288
 .flash_rodata_dummy    131072   1006632992
 .flash.appdesc            256   1006764064
 .flash.rodata          703788   1006764320
@@ -21,18 +21,18 @@ section                  size         addr
 .iram0.bss                  0   1077418240
 .dram0.heap_start           0   1070179952
 .debug_aranges          22376            0
-.debug_info           1727217            0
-.debug_abbrev          186299            0
-.debug_line           1035297            0
+.debug_info           1727858            0
+.debug_abbrev          186375            0
+.debug_line           1035785            0
 .debug_frame            53184            0
-.debug_str             225326            0
-.debug_loc             448966            0
-.debug_ranges           72168            0
+.debug_str             224307            0
+.debug_loc             447119            0
+.debug_ranges           73088            0
 .debug_line_str          5925            0
 .debug_loclists         39668            0
 .debug_rnglists          1533            0
 .comment                   84            0
 .xtensa.info               56            0
-Total                 5723435
+Total                 5722706
 
 

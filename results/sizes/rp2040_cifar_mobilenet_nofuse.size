@@ -16,15 +16,15 @@ section                  size        addr
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            243128           0
-.debug_abbrev           38639           0
-.debug_loclists        201032           0
-.debug_aranges           6136           0
-.debug_rnglists         29434           0
-.debug_line            196947           0
-.debug_str              38056           0
-.debug_frame            12904           0
-.debug_line_str           871           0
-Total                 2168625
+.debug_info            245095           0
+.debug_abbrev           38634           0
+.debug_loclists        190248           0
+.debug_aranges           6168           0
+.debug_rnglists         27703           0
+.debug_line            201989           0
+.debug_str              37958           0
+.debug_frame            13080           0
+.debug_line_str           841           0
+Total                 2163194
 
 

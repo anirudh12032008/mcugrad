@@ -52,7 +52,7 @@ fuzz:
 ARM_TOOLCHAIN     ?= $(HOME)/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi
 XTENSA_TOOLCHAIN  ?= $(HOME)/.espressif-toolchain/xtensa-esp-elf
 PICO_SDK_PATH     ?= $(HOME)/pico-sdk
-PICO_TFLMICRO_PATH ?= $(HOME)/pico-tflmicro
+PICO_TFLMICRO_PATH ?= $(if $(wildcard $(CURDIR)/.deps/pico-tflmicro),$(CURDIR)/.deps/pico-tflmicro,$(HOME)/pico-tflmicro)
 PICOTOOL_DIR      ?= /opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
 M7_MODELS         ?= $(notdir $(wildcard firmware/generated/*))
 
@@ -120,7 +120,8 @@ emu:
 # One board on the bus: build + flash + serial capture + collect_static (bench/measure.py,
 # docs/DEVICE_RUNBOOK.md section 0). Never writes device.csv itself; the log is the evidence.
 #   make measure BOARD=esp32s3 RUNTIME=tflm_ref MODEL=cifar_mobilenet PORT=/dev/cu.usbserial-0
-#   make measure MEASURE_ARGS="--dry-run"      (also --skip-build --skip-flash --runs N --timeout S)
+#   make measure MEASURE_ARGS="--dry-run"      (also --skip-build --skip-flash --runs N --timeout S
+#                                            --tight-arena --allow-dirty --allow-unpinned --force --force-stale)
 BOARD        ?= rp2040
 RUNTIME      ?= mcugrad
 MODEL        ?= mnist_cnn
@@ -128,7 +129,7 @@ PORT         ?=
 MEASURE_ARGS ?=
 MEASURE = python3 bench/measure.py --board $(BOARD) $(if $(PORT),--port $(PORT)) $(MEASURE_ARGS)
 
-.PHONY: measure measure-all measure-selftest reproduce
+.PHONY: measure measure-all measure-selftest sizes reproduce
 
 measure:
 	$(MEASURE) --runtime $(RUNTIME) --model $(MODEL)
@@ -152,14 +153,40 @@ measure-all:
 	echo "ok:    $${ok:- none}"; echo "FAILED:$${bad:- none}"; \
 	test -z "$$bad"
 
+# Static footprint refresh for every image, no board: build + `size -A` (measure.py --sizes-only)
+# for every (runtime, model) pair measure-all iterates, on each of BOARDS, then collect_static and
+# collect_linkmap. Writes only results/sizes/**.size (no logs, no meta). Keeps going on failure.
+#   make sizes BOARDS=rp2040     (ESP32-S3 in a sandbox: IDF_COMPONENT_CACHE_PATH=$TMPDIR/idf-component-cache)
+BOARDS ?= rp2040 esp32s3
+
+sizes:
+	@ok=""; bad=""; \
+	for b in $(BOARDS); do \
+	for rt in mcugrad tflm tflm_ref onnx2c; do \
+	  case $$rt in \
+	    mcugrad) models="$(notdir $(wildcard firmware/generated/*))";; \
+	    onnx2c)  models="$(notdir $(wildcard firmware/onnx2c/models/*))";; \
+	    *)       models="$(basename $(notdir $(wildcard firmware/tflm/models/*.tflite)))";; \
+	  esac; \
+	  for m in $$models; do \
+	    echo "=== sizes: $$b $$rt $$m ==="; \
+	    if python3 bench/measure.py --board $$b --sizes-only $(MEASURE_ARGS) --runtime $$rt --model $$m; \
+	    then ok="$$ok $$b/$$rt/$$m"; else bad="$$bad $$b/$$rt/$$m"; fi; \
+	  done; \
+	done; \
+	done; \
+	echo "=== sizes summary ($(BOARDS)) ==="; \
+	echo "ok:    $${ok:- none}"; echo "FAILED:$${bad:- none}"; \
+	python3 bench/collect_static.py && python3 bench/collect_linkmap.py && test -z "$$bad"
+
 # No hardware: fake serial, a pty, command construction, --dry-run, log -> collect_static.
 measure-selftest:
-	python3 -m pytest -q tests/test_measure.py
+	python3 -m pytest -q tests/test_measure.py tests/test_device_logs.py
 
-# Regenerate everything derived from results/*.csv. Figures need matplotlib; a failure there is
-# reported but does not stop the doc-number check.
+# Regenerate everything derived from results/*.csv. Figures need matplotlib; if they cannot be
+# generated the target FAILS (a paper built from stale figures is not a reproduction).
 reproduce:
 	$(MAKE) -C paper tables
 	@MPLCONFIGDIR=$${TMPDIR:-/tmp}/mpl $(MAKE) -C paper figures \
-	  || echo "reproduce: WARNING figures step failed (matplotlib missing or sandboxed?); tables are done, continuing"
+	  || { echo "reproduce: FAILED: the figures could not be generated (matplotlib missing or sandboxed?): python3 -m pip install matplotlib"; exit 1; }
 	$(MAKE) check-docs
