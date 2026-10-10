@@ -36,8 +36,9 @@ def synthetic_log(board: str, model: str, runs: int = 5, n: int = 4, correct: in
           ("arena_bytes", 7840), ("stack_high_water_bytes", 560), ("static_ram_bytes", 23880),
           ("flash_bytes", "SEE_IDF_SIZE"),
           # harness_version=2 additions
-          ("harness_version", 2), ("marker_pin", 15 if board == "rp2040" else 4),
-          ("out_hash", "0x1b2c3d4e"), ("out_hash_runs_equal", 1),
+          # real formats: firmware prints marker_pin=GP15|GPIO4 and out_hash=%08lx (no 0x)
+          ("harness_version", 2), ("marker_pin", "GP15" if board == "rp2040" else "GPIO4"),
+          ("out_hash", "1b2c3d4e"), ("out_hash_runs_equal", 1),
           ("stack_infer_bytes", 412), ("clock_measured_khz", CLOCK_HZ[board] // 1000)]
     if runtime in ("tflm", "tflm_ref"):
         kv += [("runtime", "tflm"), ("tflm_kernels", "reference" if runtime == "tflm_ref"
@@ -68,7 +69,7 @@ def test_log_fills_timing_and_accuracy_cells(tmp_path):
     assert r["static_ram_bytes"] == "23880" and r["flash_bytes"] == PENDING
     # harness_version=2 columns, appended after clock_hz; run medians are joined with ';'
     assert (r["correct"], r["us_run_medians"]) == ("3", "8;8;8;8;8")
-    assert (r["out_hash"], r["stack_infer_bytes"]) == ("0x1b2c3d4e", "412")
+    assert (r["out_hash"], r["stack_infer_bytes"]) == ("1b2c3d4e", "412")
     assert (r["clock_measured_khz"], r["harness_version"]) == ("125000", "2")
     assert collect_static.COLS[-6:] == ["correct", "us_run_medians", "out_hash",
                                         "stack_infer_bytes", "clock_measured_khz",
