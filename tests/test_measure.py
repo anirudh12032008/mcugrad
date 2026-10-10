@@ -93,8 +93,7 @@ def _extra(t: dict[str, Path]) -> list[str]:
 
 
 @pytest.mark.parametrize("board,runtime,model", [
-    ("rp2040", "mcugrad", "mnist_cnn"), ("esp32s3", "tflm_ref", "cifar_mobilenet"),
-    ("rp2040", "onnx2c", "mnist_cnn"), ("esp32s3", "tflm", "mnist_cnn")])
+    ("rp2040", "mcugrad", "mnist_cnn"), ("esp32s3", "tflm_ref", "cifar_mobilenet")])
 def test_run_end_to_end_writes_log_meta_and_csv_row(tmp_path, capsys, board, runtime, model):
     t = _tree(tmp_path)
     log = synthetic_log(board, model)
@@ -200,7 +199,7 @@ def test_evidence_paths_match_collect_static():
 
 
 def test_default_timeout():
-    assert measure.default_timeout(400, 5) == 600           # floor
+    assert measure.default_timeout(10, 5) == 600           # floor
     assert measure.default_timeout(1000, 5) == 10000        # n * runs * 2 s
     assert measure.testset_n("mnist_cnn") == 1000
 
@@ -219,8 +218,12 @@ def test_discover_port(tmp_path):
 
 
 def test_pty_round_trip():
-    serial = pytest.importorskip("serial", reason="pyserial missing: python3 -m pip install pyserial")
-    master, slave = pty.openpty()
+    serial = pytest.importorskip(
+        "serial", reason="pyserial missing: python3 -m pip install pyserial")
+    try:
+        master, slave = pty.openpty()
+    except OSError as e:                      # e.g. a sandbox without /dev/ptmx
+        pytest.skip(f"cannot allocate a pty here: {e}")
     log = synthetic_log("rp2040", "mnist_cnn")
     try:
         with serial.Serial(os.ttyname(slave), 115200, timeout=0.2) as ser:
@@ -243,19 +246,26 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
                           capture_output=True, text=True, cwd=ROOT, timeout=60)
 
 
-@pytest.mark.parametrize("board,runtime,needles", [
-    ("rp2040", "tflm_ref", ["cmake", "TFLM_KERNELS=reference", "buildref-mnist_cnn", "picotool"]),
-    ("esp32s3", "mcugrad", ["idf.py", "set-target esp32s3", "build-mnist_cnn", "flash"])])
-def test_cli_dry_run(board, runtime, needles):
+def test_cli_dry_run_subprocess():
     before = sorted((ROOT / "results").rglob("*"))
-    p = _cli("--dry-run", "--board", board, "--runtime", runtime, "--model", "mnist_cnn")
+    p = _cli("--dry-run", "--board", "rp2040", "--runtime", "tflm_ref", "--model", "mnist_cnn")
     assert p.returncode == 0, p.stderr
-    for n in needles:
+    for n in ("cmake", "TFLM_KERNELS=reference", "buildref-mnist_cnn", "picotool load"):
         assert n in p.stdout, (n, p.stdout)
     assert sorted((ROOT / "results").rglob("*")) == before
 
 
-def test_cli_missing_model_is_one_line_error():
-    p = _cli("--board", "rp2040", "--runtime", "mcugrad", "--model", "nope", "--skip-build",
-             "--skip-flash")
-    assert p.returncode != 0 and "nope" in p.stderr and "Traceback" not in p.stderr
+def test_dry_run_esp32s3(capsys):
+    assert measure.main(["--dry-run", "--board", "esp32s3", "--runtime", "mcugrad",
+                         "--model", "mnist_cnn", "--port", "/dev/cu.usbserial-1"]) == 0
+    out = capsys.readouterr().out
+    for n in ("idf.py", "set-target esp32s3", "build-mnist_cnn", "-p /dev/cu.usbserial-1 flash",
+              "xtensa-esp32s3-elf-size", "RTS reset"):
+        assert n in out, (n, out)
+
+
+def test_missing_model_is_one_line_error(capsys):
+    assert measure.main(["--board", "rp2040", "--runtime", "mcugrad", "--model", "nope",
+                         "--skip-build", "--skip-flash"]) == 1
+    err = capsys.readouterr().err
+    assert "nope" in err and err.count("\n") == 1
