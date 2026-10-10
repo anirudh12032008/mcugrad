@@ -115,3 +115,51 @@ m8-tflm:
 # and results/logs/emu/; see results/notes/emulation.md. Fails if any logit differs from the host.
 emu:
 	PICO_TFLMICRO_PATH="$(PICO_TFLMICRO_PATH)" python3 bench/run_emulated.py
+
+# --- M3: make measure -------------------------------------------------------
+# One board on the bus: build + flash + serial capture + collect_static (bench/measure.py,
+# docs/DEVICE_RUNBOOK.md section 0). Never writes device.csv itself; the log is the evidence.
+#   make measure BOARD=esp32s3 RUNTIME=tflm_ref MODEL=cifar_mobilenet PORT=/dev/cu.usbserial-0
+#   make measure MEASURE_ARGS="--dry-run"      (also --skip-build --skip-flash --runs N --timeout S)
+BOARD        ?= rp2040
+RUNTIME      ?= mcugrad
+MODEL        ?= mnist_cnn
+PORT         ?=
+MEASURE_ARGS ?=
+MEASURE = python3 bench/measure.py --board $(BOARD) $(if $(PORT),--port $(PORT)) $(MEASURE_ARGS)
+
+.PHONY: measure measure-all measure-selftest reproduce
+
+measure:
+	$(MEASURE) --runtime $(RUNTIME) --model $(MODEL)
+
+# Every runtime x model with a source dir for BOARD (firmware/generated/*, firmware/tflm/models/*.tflite,
+# firmware/onnx2c/models/*). Re-flashes the one attached board each time; keeps going on failure.
+measure-all:
+	@ok=""; bad=""; \
+	for rt in mcugrad tflm tflm_ref onnx2c; do \
+	  case $$rt in \
+	    mcugrad) models="$(notdir $(wildcard firmware/generated/*))";; \
+	    onnx2c)  models="$(notdir $(wildcard firmware/onnx2c/models/*))";; \
+	    *)       models="$(basename $(notdir $(wildcard firmware/tflm/models/*.tflite)))";; \
+	  esac; \
+	  for m in $$models; do \
+	    echo "=== measure: $(BOARD) $$rt $$m ==="; \
+	    if $(MEASURE) --runtime $$rt --model $$m; then ok="$$ok $$rt/$$m"; else bad="$$bad $$rt/$$m"; fi; \
+	  done; \
+	done; \
+	echo "=== measure-all summary ($(BOARD)) ==="; \
+	echo "ok:    $${ok:- none}"; echo "FAILED:$${bad:- none}"; \
+	test -z "$$bad"
+
+# No hardware: fake serial, a pty, command construction, --dry-run, log -> collect_static.
+measure-selftest:
+	python3 -m pytest -q tests/test_measure.py
+
+# Regenerate everything derived from results/*.csv. Figures need matplotlib; a failure there is
+# reported but does not stop the doc-number check.
+reproduce:
+	$(MAKE) -C paper tables
+	@MPLCONFIGDIR=$${TMPDIR:-/tmp}/mpl $(MAKE) -C paper figures \
+	  || echo "reproduce: WARNING figures step failed (matplotlib missing or sandboxed?); tables are done, continuing"
+	$(MAKE) check-docs
