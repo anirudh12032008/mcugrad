@@ -58,3 +58,45 @@ committed as `results/notes/size_refresh_2026-10-10.md`. Reason: brief rule "eve
 real, reproducible and logged"; the toolchains are present so there is no excuse to annotate.
 TFLM and onnx2c images do not compile model.c and are unchanged (their `testset.c` is unchanged
 since the capture: `git log -- firmware/generated/*/testset.c`).
+
+## 2026-10-10 — Plan attack outcomes (Opus review of SPEC/PLAN/DESIGN)
+Seventeen findings; the dispositions:
+1. **ESP32-S3 flag asymmetry** (TFLM component `-O3`, no `NDEBUG`; mcugrad/onnx2c `-O2`, IDF
+   assertions on). Options: (a) footnote; (b) force TFLM to `-O2`; (c) raise mcugrad and onnx2c to
+   `-O3` and disable IDF assertions for every ESP image. Choice: (c). Reason: RP2040 is `-O3
+   -DNDEBUG` for every image already, and TFLM chose `-O3` for itself; matching the baseline's own
+   level is the conservative direction. Consequence: every ESP32-S3 image is rebuilt, the Xtensa
+   QEMU counts (`make emu --isa xtensa`) are re-run, `\EmuRatioMax` moves and the paper's "not yet
+   explained" Xtensa sentence is replaced. The DCHECKs inside TFLM's `Offset()` are the likely cause.
+2. **TFLM arena right-sizing on device**: `make measure --tight-arena` does two passes for `tflm`
+   and `tflm_ref` (capture, read `arena_bytes`, rebuild with the 16-byte-aligned value, recapture);
+   only the second log and size file are evidence and they land on the normal `tflm` paths.
+3. **Validity-only gate** (SPEC §3.6). Result checks go to `meta.checks`; nothing is discarded.
+4. **Harness freeze M2b** before any capture: items 1, 5, 7, 8, 9, 13 below land together, then
+   tag `fin-m2`; `emulated.csv` is regenerated, not diffed.
+5. **Energy marker**: `bench_mark(int)` hook (RP2040 GP15, ESP32-S3 GPIO4; no-op on host/QEMU),
+   high just before the timer start and low just after the stop on timed passes only. Energy is
+   integrated over marker-high windows; `bench/energy.py` turns the instrument's raw export into
+   `results/energy.csv` (no typed numbers). Procedure: `docs/ENERGY_PROCEDURE.md`, `HARDWARE_TODO.md`.
+6. SPEC is authoritative; `inconclusive` added; DESIGN realigned; `\DevClaim*`, `Correct`,
+   `RunSpreadPct` macros scheduled (M5b).
+7. **Output hash on device**: FNV-1a over every output byte of every pass (outside the timer),
+   printed as `out_hash`, same in `host_main.c`; leg A compares them.
+8. **Stack**: repaint before the warm-up, read `stack_infer_bytes` right after the loop before any
+   print; the old whole-boot key stays for R.
+9. RP2040 `cycles` are derived from the microsecond timer (M0+ has no DWT): the macro is dropped
+   for RP2040 and `clock_measured_khz` (`frequency_count_khz`) is printed and checked.
+10. Paper: "host-measured arena", C3 worded "host and QEMU", journal paper added to M6 scope.
+11. CI: selftest + pyserial (landed with M3); job timeout raised.
+12. Paper ownership: the peer session that owned `paper/**` has been offline since 2026-10-03
+    and the brief assigns M6 to this run; proceeding. `make_tables.py` stays append-only.
+13. Timed region: TFLM's input copy moves inside the timer so both runtimes time flash input to
+    logits (< 1 % effect, stated in the paper).
+14. Pins: `dependencies.lock` committed; pico-tflmicro FetchContent pinned to `dfea53b`;
+    `PICO_TFLMICRO_PATH` defaults to `$HOME/pico-tflmicro`.
+15. Deliverables added to Step 8: `FINAL_REPORT.md`, one `results/MILESTONE_FINISH.md` with a
+    section per `fin-m*` tag (instead of six files), tag `m9` at e9f6283 (the state M9 ended in).
+16. Static RAM includes harness buffers (`s_cycles`/`s_us`, 8 KB for MNIST): the paper reports
+    RAM next to the linker-map platform group, not as a bare ratio.
+17. Environment: USB CDC + UART stdio both on, FreeRTOS tick on; recorded in meta, listed as a
+    threat to validity, fixed topology in `HARDWARE_TODO.md`.

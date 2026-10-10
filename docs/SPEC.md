@@ -47,6 +47,15 @@ Baseline: TFLM at the commit pinned in `firmware/tflm/` (pico-tflmicro `dfea53b`
 (a); both kernel sets for (b) and (c). onnx2c is reported as a second code-generator baseline and is
 not part of the statement.
 
+**Legs and verdicts.** The statement has four legs per (board, model) cell, each judged from
+`results/device.csv` and `paper/tables/linkmap.tex` by `bench/make_tables.py` (`\DevClaim*`
+macros): **L** latency, **R** peak RAM, **F** flash, **A** accuracy/output. Each leg is `holds`,
+`refuted`, `inconclusive` (L only: the two runtimes' five run-medians overlap) or `\todo{MEASURE}`.
+Leg A compares `correct` *and* the `out_hash` the firmware prints over every output byte of
+every pass against the host build's hash, so "identical output" is checked on the device, not
+only on the host. For TFLM with vendor-optimised kernels an output difference is a reported
+finding, not a refutation (SPEC scopes A to reference kernels).
+
 **What refutes it.** Any one of these, on either board, for either model:
 - `us_median(mcugrad) >= us_median(tflm_ref)`;
 - `static_ram_bytes + stack_bytes` of mcugrad >= that of `tflm` or `tflm_ref`;
@@ -69,7 +78,17 @@ the paper will state that result plainly whichever way it falls. Energy per infe
    `\todo{MEASURE}` in the paper, with the exact procedure in `HARDWARE_TODO.md`.
 3. QEMU instruction counts are never presented as latency.
 4. Like-for-like: both runtimes compile the same `firmware/generated/<model>/testset.c`, the same
-   board hook files, the same CMake build type, the same `BENCH_RUNS` and the same warm-up rule.
+   board hook files, the same optimisation level **and the same assertion setting** on each board
+   (ESP32-S3: `-O3` and `NDEBUG` for every image, matching the RP2040 Release build and the
+   TFLM component's own choice; see DECISIONS 2026-10-10 "ESP32-S3 flag asymmetry"), the same
+   `BENCH_RUNS`, the same warm-up rule, the same timed region (flash input to logits: the TFLM
+   image copies its input inside the timer), and TFLM's arena right-sized on the device
+   (`make measure --tight-arena`, two passes) before its RAM is compared.
+5. Harness freeze: the firmware contract is frozen at tag `fin-m2` (`docs/DESIGN.md` §2). Every
+   device log's `.meta.json` records the git SHA; a log from another SHA is not evidence.
+6. The measurement gate is validity only (BEGIN/DONE present, no ERROR/WARN, board/model/clock
+   match the request, `runs` and `n` as built). Result checks (correct vs host, run spread,
+   floor) are recorded in `meta.checks` and reported as footnotes, never used to discard a run.
 
 ## 4. Done when
 
