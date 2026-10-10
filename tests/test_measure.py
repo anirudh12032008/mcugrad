@@ -713,11 +713,15 @@ def test_cmake_cache_compiler_version(tmp_path):
 
 
 # --- M3: pico-tflmicro pin -----------------------------------------------------------------------
-def test_default_tflmicro_path_is_home_pico_tflmicro(monkeypatch, tmp_path):
+def test_default_tflmicro_path_prefers_project_local_then_home(monkeypatch, tmp_path):
+    """.deps/pico-tflmicro (project-local, docs/ENVIRONMENT.md) wins when present; else $HOME."""
     monkeypatch.delenv("PICO_TFLMICRO_PATH", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(measure, "ROOT", tmp_path / "repo")
     assert measure.cfg()["PICO_TFLMICRO_PATH"] == f"{tmp_path}/pico-tflmicro"   # even if absent
+    (tmp_path / "repo" / ".deps" / "pico-tflmicro").mkdir(parents=True)
+    assert measure.cfg()["PICO_TFLMICRO_PATH"] == str(tmp_path / "repo" / ".deps" / "pico-tflmicro")
 
 
 @pytest.mark.parametrize("runtime", ["tflm", "tflm_ref"])
