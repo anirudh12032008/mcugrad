@@ -44,3 +44,17 @@ Choice: Fable orchestrates and writes SPEC/PLAN/DECISIONS; Sonnet for implementa
 audit, design, paper drafting; Haiku for mechanical docs; Opus for red-team and plan attack.
 Worktree isolation per agent, <= 6 agents per wave (see memory: creation races above that), each
 commits on its own branch and the orchestrator merges.
+
+## 2026-10-10 — Stale static footprint numbers: rebuild rather than annotate
+Finding (M1 audit follow-up): every `results/sizes/*.size` for `runtime=mcugrad` was captured on
+2026-09-24 (commit 5285b78), but all five `firmware/generated/*/model.c` were regenerated on
+2026-10-03 (5f51cf3, int8 kernel optimisation; 863 insertions). The ELFs left in the build dirs
+are older still. The flash/static-RAM cells the paper quotes therefore describe a model.c that is
+no longer in the repo. Options: (a) footnote the mismatch; (b) rebuild every image from the
+current C and recapture `size -A`; (c) revert model.c to the measured version.
+Choice: (b). `make m7-firmware` (RP2040, all five models) and `idf.py build` (ESP32-S3, all five)
+re-run on this machine; `bench/collect_static.py` rewrites `device.csv`; the before/after diff is
+committed as `results/notes/size_refresh_2026-10-10.md`. Reason: brief rule "every number must be
+real, reproducible and logged"; the toolchains are present so there is no excuse to annotate.
+TFLM and onnx2c images do not compile model.c and are unchanged (their `testset.c` is unchanged
+since the capture: `git log -- firmware/generated/*/testset.c`).
