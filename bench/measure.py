@@ -173,7 +173,8 @@ def build_cmds(board: str, runtime: str, model: str, runs: int | None = None) ->
 
 
 def size_cmds(board: str, runtime: str, model: str) -> list[list[str]]:
-    elf = str(elf_path(board, runtime, model))
+    # relative to ROOT (run_cmd's cwd), like the committed .size files' first line
+    elf = os.path.relpath(elf_path(board, runtime, model), ROOT)
     if board == "rp2040":
         return [["arm-none-eabi-size", "-A", elf]]
     return [_idf(["xtensa-esp32s3-elf-size", "-A", elf])]
