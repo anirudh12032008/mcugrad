@@ -295,7 +295,7 @@ def test_run_end_to_end_writes_log_meta_and_csv_row(tmp_path, capsys, board, run
     # the row comes from bench/collect_static.py reading that log, not from measure.py
     (r,) = [r for r in rows if (r["board"], r["runtime"], r["model"]) == (board, runtime, model)]
     assert (r["us_median"], r["acc"], r["n"]) == ("8", "0.7500", "4")
-    assert (r["out_hash"], r["harness_version"]) == ("0x1b2c3d4e", "2")
+    assert (r["out_hash"], r["harness_version"]) == ("1b2c3d4e", "2")
     assert (t["results"] / "device.csv").exists()
     assert "us_median" in capsys.readouterr().out
 
@@ -760,7 +760,7 @@ def _kv(board="rp2040", runtime="mcugrad", n=1000, correct=982, **ov):
 
 def test_result_checks_all_pass(tmp_path):
     _emulated(tmp_path)
-    _host_log(tmp_path, "mcugrad_host_mnist_cnn.log", out_hash="0x1b2c3d4e")
+    _host_log(tmp_path, "mcugrad_host_mnist_cnn.log", out_hash="1b2c3d4e")
     c = measure.result_checks(_kv(), "rp2040", "mcugrad", "mnist_cnn", tmp_path)
     assert {k: v["status"] for k, v in c.items()} == {
         "correct_vs_host": "pass", "out_hash_vs_host": "pass", "out_hash_runs_equal": "pass",
@@ -769,7 +769,7 @@ def test_result_checks_all_pass(tmp_path):
 
 def test_result_checks_record_failures_without_raising(tmp_path):
     _emulated(tmp_path)
-    _host_log(tmp_path, "mcugrad_host_mnist_cnn.log", out_hash="0xdeadbeef")
+    _host_log(tmp_path, "mcugrad_host_mnist_cnn.log", out_hash="deadbeef")
     kv = _kv(correct=981, out_hash_runs_equal=0, us_run_medians="8,8,8,8,12",
              clock_measured_khz=120000)
     c = measure.result_checks(kv, "rp2040", "mcugrad", "mnist_cnn", tmp_path)

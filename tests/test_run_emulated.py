@@ -92,6 +92,49 @@ def test_make_row_rejects_dump_count_mismatch():
         emu.make_row(META, {**kv, "n_images": "3"}, emu.compare_dumps(dump, dump))
 
 
+# --- ESP32-S3 sdkconfig guard (assertions must be off, like -DNDEBUG on the RP2040) ---------------
+DEFAULTS = 'CONFIG_IDF_TARGET="esp32s3"\nCONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y\n'
+OLD = "CONFIG_COMPILER_OPTIMIZATION_PERF=y\nCONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=y\n"
+
+
+def test_stale_sdkconfig_is_moved_aside(tmp_path):
+    (tmp_path / "sdkconfig.defaults").write_text(DEFAULTS)
+    bdir = tmp_path / "build-emu-m"
+    bdir.mkdir()
+    (bdir / "sdkconfig").write_text(OLD)
+    moved = emu.quarantine_stale_sdkconfig(tmp_path, bdir)
+    assert moved is not None and moved.name.startswith("sdkconfig.stale-")
+    assert moved.read_text() == OLD and not (bdir / "sdkconfig").exists()
+
+
+def test_matching_or_missing_sdkconfig_is_left_alone(tmp_path):
+    (tmp_path / "sdkconfig.defaults").write_text(DEFAULTS)
+    bdir = tmp_path / "b"
+    assert emu.quarantine_stale_sdkconfig(tmp_path, bdir) is None      # no build dir yet
+    bdir.mkdir()
+    (bdir / "sdkconfig").write_text(DEFAULTS)
+    assert emu.quarantine_stale_sdkconfig(tmp_path, bdir) is None
+    assert (bdir / "sdkconfig").exists()
+
+
+def test_check_assertions_disabled(tmp_path):
+    ok, bad = tmp_path / "ok", tmp_path / "bad"
+    ok.write_text(DEFAULTS)
+    bad.write_text(OLD)
+    emu.check_assertions_disabled(ok)
+    with pytest.raises(SystemExit, match="ASSERTIONS_DISABLE"):
+        emu.check_assertions_disabled(bad)
+
+
+def test_model_o_flag_from_compile_commands(tmp_path):
+    import json
+    cc = [{"file": "/x/main.c", "command": "xtensa-gcc -Os -c main.c"},
+          {"file": "/x/generated/m/model.c", "command": "xtensa-gcc -O2 -DX -O3 -c model.c"}]
+    (tmp_path / "compile_commands.json").write_text(json.dumps(cc))
+    assert emu.model_o_flag(tmp_path) == "-O3"
+    assert emu.model_o_flag(tmp_path / "nope") == "unknown"
+
+
 @pytest.mark.skipif(not shutil.which("qemu-system-arm") or not shutil.which("pkg-config")
                     or not (emu.ARM_BIN / "arm-none-eabi-gcc").exists(),
                     reason="needs qemu-system-arm, pkg-config and the Arm GNU toolchain")

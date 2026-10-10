@@ -129,7 +129,7 @@ PORT         ?=
 MEASURE_ARGS ?=
 MEASURE = python3 bench/measure.py --board $(BOARD) $(if $(PORT),--port $(PORT)) $(MEASURE_ARGS)
 
-.PHONY: measure measure-all measure-selftest sizes reproduce
+.PHONY: measure measure-all measure-selftest sizes host-logs reproduce
 
 measure:
 	$(MEASURE) --runtime $(RUNTIME) --model $(MODEL)
@@ -182,6 +182,36 @@ sizes:
 # No hardware: fake serial, a pty, command construction, --dry-run, log -> collect_static.
 measure-selftest:
 	python3 -m pytest -q tests/test_measure.py tests/test_device_logs.py
+
+# Host-run evidence for the frozen harness (v2): builds firmware/common/host_main.c + bench_main.c with
+# every generated model (mcugrad) and every onnx2c model, runs them, writes
+# results/logs/host/{mcugrad,onnx2c}_host_<model>.log (first line `# host: <cc --version>`; parse_uart
+# ignores it). out_hash is pass-0 only, so it is independent of BENCH_RUNS. TFLM host logs need a
+# tflite-micro host library (make m8-tflm) and are left untouched here.
+HOSTCC     ?= cc
+HOST_FLAGS  = -std=c99 -O2 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=199309L -DBENCH_BOARD='"host"' \
+              -Ifirmware/common
+host-logs:
+	@mkdir -p results/logs/host; t="$${TMPDIR:-/tmp}"; \
+	for m in $(notdir $(wildcard firmware/generated/*)); do \
+	  echo "=== host build: mcugrad $$m ==="; \
+	  $(HOSTCC) $(HOST_FLAGS) -Werror -Ifirmware/generated/$$m firmware/common/host_main.c \
+	    firmware/common/bench_main.c firmware/generated/$$m/model.c firmware/generated/$$m/testset.c \
+	    -o $$t/host_$$m || exit 1; \
+	  { echo "# host: $$($(HOSTCC) --version | head -n 1)"; $$t/host_$$m; } \
+	    > results/logs/host/mcugrad_host_$$m.log || exit 1; \
+	  python3 firmware/parse_uart.py results/logs/host/mcugrad_host_$$m.log >/dev/null || exit 1; \
+	done; \
+	for m in $(notdir $(wildcard firmware/onnx2c/models/*)); do \
+	  echo "=== host build: onnx2c $$m ==="; \
+	  $(HOSTCC) $(HOST_FLAGS) -Ifirmware/onnx2c/models/$$m -Ifirmware/generated/$$m \
+	    firmware/common/host_main.c firmware/common/bench_main.c firmware/onnx2c/models/$$m/model.c \
+	    firmware/generated/$$m/testset.c -o $$t/host_onnx2c_$$m -lm || exit 1; \
+	  { echo "# host: $$($(HOSTCC) --version | head -n 1)"; $$t/host_onnx2c_$$m; } \
+	    > results/logs/host/onnx2c_host_$$m.log || exit 1; \
+	  python3 firmware/parse_uart.py results/logs/host/onnx2c_host_$$m.log >/dev/null || exit 1; \
+	done; \
+	echo "skipping host TFLM logs: need a tflite-micro host library (make m8-tflm); tflm_host_*.log untouched"
 
 # Regenerate everything derived from results/*.csv. Figures need matplotlib; if they cannot be
 # generated the target FAILS (a paper built from stale figures is not a reproduction).
