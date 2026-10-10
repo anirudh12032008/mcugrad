@@ -15,13 +15,40 @@ make measure-all BOARD=rp2040             # every runtime x model, keeps going o
 make measure-selftest                     # no board: fake serial, pty, command construction
 ```
 
-`RUNTIME` is `mcugrad|tflm|tflm_ref|onnx2c`; `MEASURE_ARGS` takes `--skip-build --skip-flash --runs N --timeout S`. Files that appear,
-at the paths `collect_static.py` reads (table in section 2): `results/logs/device/[<runtime>/]<board>_<model>.log` plus `<log>.meta.json`
-(commit SHA and dirty flag, UTC time, host, port, build dir, compiler, `bench_runs`, elapsed) written atomically and only after
-`MCUGRAD_DONE` (an error line, stack-overflow warning, lost header or timeout writes nothing and exits non-zero);
-`results/sizes/[<runtime>/]<board>_<model>.size` from the fresh ELF; and `results/device.csv`, rewritten by `collect_static.py` (the
-script prints that board's rows and never types a number). Then review the `results/` diff, apply the section 5 sanity checks, commit.
-Not yet run on a board: only `--dry-run`, the fake-serial and pty tests. The manual procedure below is unchanged.
+`RUNTIME` is `mcugrad|tflm|tflm_ref|onnx2c`; `MEASURE_ARGS` takes `--skip-build --skip-flash --runs N --timeout S --tight-arena`
+and the recorded overrides `--allow-dirty --allow-unpinned --force --force-stale`. `BENCH_RUNS` is always passed explicitly (default 5;
+RP2040 `-DBENCH_RUNS=N`, ESP32-S3 `-DMCUGRAD_EXTRA_DEFS="BENCH_RUNS=N[;TFLM_ARENA_BYTES=n]"`, never `CMAKE_C_FLAGS`).
+
+- **Flash / port**: RP2040 is one `picotool load -f -x <uf2>`; before the port is opened (also with `--skip-flash`) `picotool reboot -f`
+  restarts the Pico so the `MCUGRAD_BEGIN` header is not lost, and both boards drop the input buffer after open (ESP32-S3 pulses RTS first).
+  If picotool cannot find the board, hold BOOTSEL, plug in, copy the `.uf2` to `/Volumes/RPI-RP2` and rerun with `--skip-build --skip-flash`.
+  Ports: `cu.usbmodem*`, `cu.usbserial*`, `cu.wchusbserial*`, `cu.SLAB*`; on ESP32-S3 a lone `usbmodem` is the native USB-JTAG port, plug the UART connector.
+- **Refused before anything is written**: a dirty `mcugrad/ firmware/ bench/` tree (`--allow-dirty`); an RP2040 TFLM build whose
+  `$PICO_TFLMICRO_PATH` (default `$HOME/pico-tflmicro`) is not at `dfea53b` (`--allow-unpinned`); with `--skip-build`, an ELF older than
+  `model.c/testset.c/model.h` (or the `.tflite` / onnx2c model dir) or whose `CMakeCache.txt` disagrees with the request on
+  `MCUGRAD_MODEL_DIR/MCUGRAD_TFLM_MODEL/MCUGRAD_ONNX2C_MODEL/TFLM_KERNELS/BENCH_RUNS` (`--force-stale`). Every override is recorded in meta.
+- **Log validation** (`validate_log`, gate = validity only): from the last `MCUGRAD_BEGIN`; `board`, `model`, `quant` (the `MODEL_QUANT` of the
+  header the image is built from: `int8_pc`, onnx2c `int8_qdq`), `runs` = requested, `n_images` = `TESTSET_N` of `firmware/generated/<model>/testset.h`
+  (missing header = error), `clock_hz` = 125000000 / 240000000, `harness_version=2`, the key set `firmware/parse_uart.py` needs plus
+  `out_hash out_hash_runs_equal stack_infer_bytes clock_measured_khz marker_pin us_run_medians correct`; mcugrad and onnx2c logs carry no
+  `runtime=` key, tflm logs carry `runtime=tflm` and `tflm_kernels=optimized|reference` (the right one) and `arena_capacity_bytes`. A log
+  with `MCUGRAD_ARGMAX`, `EMU_CALIB_CCOUNT`, `Guru Meditation`, `panic`, `MCUGRAD_ERROR` or `MCUGRAD_WARN` is rejected. A rejected or timed-out
+  capture is kept at `results/logs/device/failed/<utc>_<board>_<runtime>_<model>.log` (never read by `collect_static.py`); `.size`, `.log` and
+  `.log.meta.json` are written together only after a valid capture; an existing log is copied to `<log>.prev` first unless `--force`.
+- **Timeout**: 3 x the QEMU floor (`results/emulated.csv` `instr_median * runs * n / clock_hz`), at least 600 s; 3 h for the runtimes with no
+  emulated row (`tflm` optimized, `onnx2c`); `--timeout` overrides.
+- **`--tight-arena`** (`tflm`, `tflm_ref`): pass 1 builds with the default arena and is kept at `results/logs/device/<rt>/loose/<board>_<model>.log`;
+  pass 2 rebuilds with `arena_bytes` rounded up to 16 (RP2040 `-DMCUGRAD_TFLM_ARENA_BYTES=n`, ESP32-S3 `TFLM_ARENA_BYTES=n` in `MCUGRAD_EXTRA_DEFS`),
+  must report `arena_capacity_bytes == n` and the same `arena_bytes`, and only its log and `.size` are evidence.
+- **meta.json** adds `inputs_sha256`, `elf_sha256`, `log_sha256`, `compiler`, `tool_versions` (cmake, idf.py, picotool, pyserial),
+  `pico_tflmicro_rev` / `dependencies_lock_sha256`, `opt_flags` (`-O`/`-DNDEBUG` of `model.c`, `testset.c`, one TFLM kernel from
+  `compile_commands.json`), `console`, `tight_arena`, and `checks` (`correct_vs_host`, `out_hash_vs_host`, `out_hash_runs_equal`, `run_spread`,
+  `clock_measured`: pass/fail/warn/skip, recorded and never gating).
+
+Files that appear, at the paths `collect_static.py` reads (table in section 2): `results/logs/device/[<runtime>/]<board>_<model>.log` plus
+`<log>.meta.json`, `results/sizes/[<runtime>/]<board>_<model>.size` from the fresh ELF, and `results/device.csv`, rewritten by
+`collect_static.py` (the script prints that board's rows and never types a number). Then review the `results/` diff, apply the section 5 sanity
+checks, commit. Not yet run on a board: only `--dry-run`, the fake-serial and pty tests. The manual procedure below is unchanged.
 
 Fills the 22 `PENDING DEVICE` timing / accuracy / stack / clock cells of `results/device.csv`
 (columns `n, acc, cycles_median, us_median, stack_bytes, clock_hz`, plus `arena_bytes` for the 8
