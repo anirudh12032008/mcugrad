@@ -120,7 +120,8 @@ emu:
 # One board on the bus: build + flash + serial capture + collect_static (bench/measure.py,
 # docs/DEVICE_RUNBOOK.md section 0). Never writes device.csv itself; the log is the evidence.
 #   make measure BOARD=esp32s3 RUNTIME=tflm_ref MODEL=cifar_mobilenet PORT=/dev/cu.usbserial-0
-#   make measure MEASURE_ARGS="--dry-run"      (also --skip-build --skip-flash --runs N --timeout S)
+#   make measure MEASURE_ARGS="--dry-run"      (also --skip-build --skip-flash --runs N --timeout S
+#                                            --tight-arena --allow-dirty --allow-unpinned --force --force-stale)
 BOARD        ?= rp2040
 RUNTIME      ?= mcugrad
 MODEL        ?= mnist_cnn
@@ -154,12 +155,12 @@ measure-all:
 
 # No hardware: fake serial, a pty, command construction, --dry-run, log -> collect_static.
 measure-selftest:
-	python3 -m pytest -q tests/test_measure.py
+	python3 -m pytest -q tests/test_measure.py tests/test_device_logs.py
 
-# Regenerate everything derived from results/*.csv. Figures need matplotlib; a failure there is
-# reported but does not stop the doc-number check.
+# Regenerate everything derived from results/*.csv. Figures need matplotlib; if they cannot be
+# generated the target FAILS (a paper built from stale figures is not a reproduction).
 reproduce:
 	$(MAKE) -C paper tables
 	@MPLCONFIGDIR=$${TMPDIR:-/tmp}/mpl $(MAKE) -C paper figures \
-	  || echo "reproduce: WARNING figures step failed (matplotlib missing or sandboxed?); tables are done, continuing"
+	  || { echo "reproduce: FAILED: the figures could not be generated (matplotlib missing or sandboxed?): python3 -m pip install matplotlib"; exit 1; }
 	$(MAKE) check-docs
