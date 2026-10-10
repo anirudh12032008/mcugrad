@@ -169,12 +169,11 @@ def cell(board="rp2040", model="mnist_cnn", mc=None, tf=None, tr=None):
     """mcugrad / tflm / tflm_ref rows of one cell; defaults make every leg hold."""
     def runs(c, d=50):
         return ";".join(str(c + k * d) for k in (-2, -1, 0, 1, 2))
-    base = dict(correct=990, hash="deadbeef")
-    return [
-        drow(board, "mcugrad", model, us=12000, runs=runs(12000), static=23880, stack=2048, **{**base, **(mc or {})}),
-        drow(board, "tflm", model, us=20000, runs=runs(20000), static=29160, stack=4096, **{**base, **(tf or {})}),
-        drow(board, "tflm_ref", model, us=24000, runs=runs(24000), static=66468, stack=4096, **{**base, **(tr or {})}),
-    ]
+    def row(rt, d, static, stack, over):
+        return drow(board, rt, model, **{**dict(us=d, runs=runs(d), static=static, stack=stack,
+                                                correct=990, hash="deadbeef"), **(over or {})})
+    return [row("mcugrad", 12000, 23880, 2048, mc), row("tflm", 20000, 29160, 4096, tf),
+            row("tflm_ref", 24000, 66468, 4096, tr)]
 
 
 def lmcell(board="rp2040", model="mnist_cnn", mc=(9, 5), tf=(13, 80), tr=(13, 59)):
@@ -292,7 +291,8 @@ def test_tflm_optimised_output_difference_is_reported_not_refuting():
     assert claims()["DevTflmOptOutputDiffersEspCifarMobilenet"] == TODO
 
 
-def _all_cells(**over):
+def _all_cells(over=None):
+    over = over or {}
     rows, lmrows = [], []
     for b, t in (("rp2040", "Rp"), ("esp32s3", "Esp")):
         for mod, camel_mod in (("mnist_cnn", "MnistCnn"), ("cifar_mobilenet", "CifarMobilenet")):
@@ -308,7 +308,7 @@ def test_overall_holds_only_when_all_sixteen_legs_hold():
 
 
 def test_overall_refuted_if_any_leg_refuted_even_with_pending_legs():
-    rows, lmrows = _all_cells(**{("Esp", "MnistCnn"): dict(mc=dict(us=30000, runs="29900;29950;30000;30050;30100"))})
+    rows, lmrows = _all_cells({("Esp", "MnistCnn"): dict(mc=dict(us=30000, runs="29900;29950;30000;30050;30100"))})
     m = claims(rows, lmrows)
     assert leg(m, "L", "Esp", "MnistCnn") == "refuted" and m["DevClaimOverall"] == "refuted"
     assert m["DevClaimLegsRefuted"] == "1" and m["DevClaimLegsHolds"] == "15"
@@ -318,10 +318,10 @@ def test_overall_refuted_if_any_leg_refuted_even_with_pending_legs():
 
 def test_overall_inconclusive_vs_pending():
     wide = dict(mc=dict(us=12000, runs="11000;11500;12000;12500;24500"))
-    m = claims(*_all_cells(**{("Rp", "MnistCnn"): wide}))
+    m = claims(*_all_cells({("Rp", "MnistCnn"): wide}))
     assert m["DevClaimOverall"] == "inconclusive" and m["DevClaimLegsHolds"] == "15"
     # an unmeasured leg keeps the verdict open whatever else is inconclusive
-    m = claims(*_all_cells(**{("Rp", "MnistCnn"): wide, ("Esp", "MnistCnn"): dict(tr=dict(hash=P))}))
+    m = claims(*_all_cells({("Rp", "MnistCnn"): wide, ("Esp", "MnistCnn"): dict(tr=dict(hash=P))}))
     assert m["DevClaimOverall"] == TODO
     assert claims()["DevClaimOverall"] == TODO
 
