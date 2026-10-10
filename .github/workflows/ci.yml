@@ -27,6 +27,9 @@ jobs:
         # round-trip in tests/test_tflite_export.py. Nothing else the suite imports is
         # third-party (checked via grep over tests/*.py imports).
         run: pip install pytest numpy flatbuffers
+      - name: Measure selftest (no hardware)
+        # bench/measure.py over a fake serial and a pty; pyserial is its only extra dependency
+        run: pip install pyserial && make measure-selftest
       - name: Run tests
         run: python3 -m pytest -q
 
