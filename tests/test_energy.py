@@ -85,13 +85,14 @@ def test_energies_exact(tmp_path, fmt):
     assert rc == 0
     (row,) = _rows(out)
     assert list(row) == energy.HEADER
-    assert float(row["energy_uj_median"]) == pytest.approx(99.0, rel=1e-6)
-    assert float(row["energy_uj_min"]) == pytest.approx(66.0, rel=1e-6)
+    assert float(row["energy_uj_median"]) == pytest.approx(66.0, rel=1e-6)
+    assert float(row["energy_uj_min"]) == pytest.approx(33.0, rel=1e-6)
     assert float(row["energy_uj_max"]) == pytest.approx(99.0, rel=1e-6)
     assert float(row["power_mw_mean"]) == pytest.approx(33.0, rel=1e-6)
     assert float(row["supply_v"]) == pytest.approx(3.3)
     assert int(row["sample_rate_hz"]) == pytest.approx(100000, rel=1e-3)
-    assert (row["n"], row["runs"], row["commit"], row["date"]) == ("3", "1", "abc1234", "2026-01-01")
+    got = (row["n"], row["runs"], row["commit"], row["date"])
+    assert got == ("3", "1", "abc1234", "2026-01-01")
     assert row["log"] == str(tmp_path / "raw.csv")  # outside the repo: kept as given
 
 
@@ -124,9 +125,9 @@ def test_dry_run_prints_row_and_writes_nothing(tmp_path, capsys):
 
 
 def test_width_check_vs_us_median(tmp_path):
-    # median window is 300 high samples -> 3000 us
+    # median window is 200 high samples -> 2000 us
     extra = ["--expect-n", "3", "--expect-runs", "1"]
-    assert _run(tmp_path, "generic", *extra, "--us-median", "3010")[0] == 0
+    assert _run(tmp_path, "generic", *extra, "--us-median", "2010")[0] == 0
     assert json.loads((tmp_path / "raw.summary.json").read_text())["warnings"] == []
     assert _run(tmp_path, "generic", *extra, "--us-median", "2500")[0] == 0  # warning only
     warnings = json.loads((tmp_path / "raw.summary.json").read_text())["warnings"]
