@@ -72,7 +72,7 @@ make measure BOARD=rp2040 RUNTIME=tflm_ref MODEL=mnist_cnn [PORT=...]     # wrap
 Steps: (1) preflight: env from the runbook (`ARM_TOOLCHAIN`, `PICO_SDK_PATH`, `PICOTOOL_DIR`, `IDF_PATH`), pins
 (section 4), one board on the bus; (2) build with the exact commands of `docs/DEVICE_RUNBOOK.md` sections 3-4;
 (3) `size -A` to the `.size` path; (4) flash (`picotool load -f` + `reboot`; `idf.py flash`); (5) open the port,
-wait for `MCUGRAD_BEGIN` (`--boot-wait`), capture until `MCUGRAD_DONE`, `MCUGRAD_ERROR` or the deadline (3.4 table
+wait for `MCUGRAD_BEGIN` (`--boot-wait`), capture until `MCUGRAD_DONE`. Trailer (v2, appended before `MCUGRAD_DONE`, in this order): `harness_version=2`, `marker_pin` (GP15 / GPIO4 / none), `clock_measured_khz` (RP2040 `frequency_count_khz`; ESP32-S3 CCOUNT against `esp_timer` over 100 ms), `stack_infer_bytes` (repainted before the warm-up, read after the loop, before any print), `out_hash` (FNV-1a 32-bit, 8 lowercase hex digits, over every output byte of every pass, outside the timer, same function in `host_main.c`), `out_hash_runs_equal`. Readers (`parse_uart`, `collect_static`, `measure.py`) key on names, not positions, `MCUGRAD_ERROR` or the deadline (3.4 table
 x3 unless `--timeout`); (6) validate (6.3, validity only; result checks go to `meta.checks`); (6b) `--tight-arena` (`tflm`, `tflm_ref`): read
 `arena_bytes` from the first capture, rebuild with it 16-byte aligned, recapture; only the second log and `.size` are
 evidence and they take the normal paths, pass 1 is recorded in `meta.tight_arena`; (7) write `<stem>.log.part`, rename on success; an existing log needs
@@ -85,11 +85,7 @@ mismatch, flash < 4 MB). A deadline is a capture failure, not a data point.
 
 ### 2.2 Serial contract (from `firmware/common/bench_main.c`; `*` = tflm only, `firmware/tflm/common/tflm_main.cc`)
 
-`MCUGRAD_BEGIN`; `harness_version=2`, `board`, `model`, `quant`, `runtime=tflm`*, `clock_hz`, `clock_measured_khz`
-(RP2040 `frequency_count_khz`, checked against `clock_hz`), `marker_pin`; (silence: nothing prints inside the timed
-region); `runs`, `n_images`, `correct`, `accuracy` (`%lu.%04lu`), `out_hash` (FNV-1a over every output byte of every
-pass, computed outside the timer, same function in `host_main.c`), `out_hash_runs_equal`; for key in `us` (and `cycles`
-on ESP32-S3 only): `<key>_min`, `_mean`, `_max` (last pass), `_run_medians` (`a,b,c,d,e`), `_median`; `arena_bytes`,
+`MCUGRAD_BEGIN`; `board`, `model`, `quant`, `runtime=tflm`*, `tflm_kernels`*, `clock_hz`; (silence: nothing prints inside the timed region); `runs`, `n_images`, `correct`, `accuracy` (`%lu.%04lu`); for key in `cycles`, `us`: `<key>_min`, `_mean`, `_max` (last pass), `_run_medians` (`a,b,c,d,e`), `_median` (RP2040 `cycles` are derived from the µs timer and `make_tables.py` emits no RP2040 `CyclesMedian` macro); `arena_bytes`,
 `arena_capacity_bytes`*, `stack_infer_bytes` (stack repainted before the warm-up, read right after the loop before any
 print), `stack_high_water_bytes` (whole boot, kept for R), `static_ram_bytes`, `flash_bytes` (number or `SEE_IDF_SIZE`);
 `MCUGRAD_DONE`. ESP32-S3 also prints `heap_free_bytes`

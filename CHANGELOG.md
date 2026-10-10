@@ -6,7 +6,12 @@ dates are the tag commit dates.
 
 ## [Unreleased]
 
-- mcugrad-finish: device measurement harness (`make measure`), audit, generated LaTeX macros, paper revision (in progress)
+- mcugrad-finish (fin-m1..): `docs/AUDIT.md`; stale footprint refresh (`results/notes/size_refresh_2026-10-10.md`);
+  harness v2 (energy marker GPIO, `out_hash`, `stack_infer_bytes`, `clock_measured_khz`, `tflm_kernels`,
+  ESP32-S3 `-O3`+`NDEBUG` for every image, TFLM input copy inside the timer, pinned pico-tflmicro and
+  `dependencies.lock`); `bench/measure.py` + `make measure/measure-all/measure-selftest/sizes/host-logs/reproduce`;
+  `\Dev*`, `\DevClaim*`, `\Energy*` macros printing `\todo{MEASURE}` until a board runs; `bench/energy.py`;
+  `HARDWARE_TODO.md`, `docs/{SPEC,DESIGN,DECISIONS,BLOCKERS,PRIOR_ART,ENVIRONMENT,VERIFY_M2_M4,ENERGY_PROCEDURE}.md`
 
 ## [m9] - not yet tagged
 

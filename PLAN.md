@@ -15,7 +15,7 @@ measurement path, the audit, the macro plumbing and the paper revision.
       `docs/SPEC.md` with ONE falsifiable claim (fable) ✅ written, amended after the plan attack.
 - [x] **Step 2 Design** — `docs/DESIGN.md` (sonnet architect, 29a32bd); PLAN expanded; plan attacked by
       opus (17 findings, dispositions in DECISIONS 2026-10-10); DESIGN realignment running.
-- [ ] **Step 3 Walking skeleton** — `make measure-selftest`: fake pty board → log → `collect_static`
+- [x] **Step 3 Walking skeleton** (`make measure-selftest`: 120 passed on master) — `make measure-selftest`: fake pty board → log → `collect_static`
       → `device.csv` → `make_tables` → `\todo{MEASURE}`-free macro for the fake row; runs in CI.
 - [ ] **Step 4 Build** — M1..M6 below, red-team review (opus) after each, fixes as separate commits.
 - [ ] **Step 5 Verify** — full `make test` (≈31 min), ruff, `make measure-selftest`, QEMU rerun
@@ -35,13 +35,13 @@ measurement path, the audit, the macro plumbing and the paper revision.
 |---|---|---|---|---|
 | M1 | `docs/AUDIT.md`: every table cell and sentence lacking measured data | sonnet auditor | — | merged (2768e86); tag `fin-m1` once the size refresh lands |
 | M2 | device harness firmware: hardware timer, arena+stack high-water, flash from map, fixed serial format | existed; verified in `docs/VERIFY_M2_M4.md` (RP2040 cycles PARTIAL, stack over-reported, arena not right-sized, ESP32-S3 -O3/assert asymmetry) | — | verified, findings → M2b |
-| M2b | harness freeze: ESP32-S3 `-O3`+`NDEBUG` for every image, `bench_mark()` energy GPIO, `out_hash`, `stack_infer_bytes`, `clock_measured_khz`, TFLM input copy inside timer, pins (`dependencies.lock`, pico-tflmicro sha), `harness_version=2`; then rebuild all images, re-run `make emu`, tag `fin-m2` | opus firmware implementer | M2 | running |
-| M3 | `make measure`: build → flash → serial capture → `results/logs/device/*.log` + `.meta.json` → `device.csv` | sonnet implementer (`bench/measure.py`, tests first) | M2 | merged (51ba8c5..8eddfc2); follow-up M3b: `--tight-arena` two-pass, validity-only gate + `meta.checks`, header match, dirty-tree refusal, red-team fixes, `out_hash` column in `collect_static` | 
+| M2b | harness freeze: ESP32-S3 `-O3`+`NDEBUG` for every image, `bench_mark()` energy GPIO, `out_hash`, `stack_infer_bytes`, `clock_measured_khz`, TFLM input copy inside timer, pins (`dependencies.lock`, pico-tflmicro sha), `harness_version=2`; then rebuild all images, re-run `make emu`, tag `fin-m2` | opus firmware implementer | M2 | merged (c97ca91..0b5539f + red-team fixes); rebuild (`make sizes`) and `make emu` running; tag `fin-m2` after |
+| M3 | `make measure`: build → flash → serial capture → `results/logs/device/*.log` + `.meta.json` → `device.csv` | sonnet implementer (`bench/measure.py`, tests first) | M2 | merged (51ba8c5..8eddfc2); M3b merged (66b7303..a39c849: `--tight-arena`, validity gate, `meta.checks`, provenance, red-team H1-H4/M1-M4); `--sizes-only`/`make sizes` (cb27f82); `make host-logs` v2 host evidence | 
 | M4 | like-for-like TFLM baseline builds (reference + optimised kernels), same flags, both boards | existed; verified in `docs/VERIFY_M2_M4.md` + `bench/check_like_for_like.py` (F1 flags → M2b, F2 arena → M3b, F3 pins → M2b, F4 input copy → M2b) | M3 | verified, fixes scheduled |
 | M4 | like-for-like TFLM baseline builds (reference + optimised kernels), same flags, both boards | exists (`firmware/tflm/`); verifier re-checks flags and that `measure.py` covers `tflm`, `tflm_ref`, `onnx2c` | M3 | to verify |
 | M5 | generated LaTeX macros: `\Dev*`, `\DevLatRatio*`, `\DevPeakRam*`, `\Energy*`, `\todo{MEASURE}` | sonnet implementer (`bench/make_tables.py`, tests first) | — | merged (6234f26..93b351e) |
-| M5b | verdict macros `\DevClaim<Board><Model><Leg>` (holds/refuted/inconclusive/`\todo{MEASURE}`), `Correct`, `RunSpreadPct`, flash leg from linkmap, no RP2040 `CyclesMedian`; `bench/energy.py` raw-export → `energy.csv` | sonnet implementers | M5, M2b keys | energy running; verdicts pending red-team |
-| M6 | paper revised: claim/abstract match the numbers; pending cells `\todo{MEASURE}` | sonnet writer + opus reviewer | M1, M5 | pending |
+| M5b | verdict macros `\DevClaim<Board><Model><Leg>` (holds/refuted/inconclusive/`\todo{MEASURE}`), `Correct`, `RunSpreadPct`, flash leg from linkmap, no RP2040 `CyclesMedian`; `bench/energy.py` raw-export → `energy.csv` | sonnet implementers | M5, M2b keys | merged: energy pipeline (`bench/energy.py`, 12 tests), verdict macros (F holds ×4, 12 legs pending) |
+| M6 | paper revised: claim/abstract match the numbers; pending cells `\todo{MEASURE}` | sonnet writer + opus reviewer | M1, M5 | writer running; Xtensa sentence re-checked after `make emu` |
 
 ## Parallel waves
 
