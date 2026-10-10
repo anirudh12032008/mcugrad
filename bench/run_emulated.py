@@ -26,6 +26,7 @@ import argparse
 import concurrent.futures as cf
 import csv
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -414,15 +415,56 @@ def esp_project(runtime: str) -> Path:
     return FW / "esp32s3" if runtime == "mcugrad" else FW / "tflm" / "esp32s3"
 
 
+ASSERT_RE = re.compile(r"^CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_(\w+)=y", re.M)
+
+
+def _assert_setting(path: Path) -> str | None:
+    m = ASSERT_RE.search(path.read_text()) if path.exists() else None
+    return m.group(1) if m else None
+
+
+def quarantine_stale_sdkconfig(proj: Path, bdir: Path) -> Path | None:
+    """The build reuses <bdir>/sdkconfig (no set-target), so an old one would silently override a
+    changed sdkconfig.defaults. If its ASSERTIONS_* choice differs, move it aside and regenerate."""
+    cfg = bdir / "sdkconfig"
+    if not cfg.exists() or _assert_setting(cfg) == _assert_setting(proj / "sdkconfig.defaults"):
+        return None
+    moved = cfg.with_name(f"sdkconfig.stale-{time.strftime('%Y%m%d-%H%M%S')}")
+    cfg.rename(moved)
+    print(f"stale sdkconfig (assertions {_assert_setting(moved)} != defaults): moved to {moved}")
+    return moved
+
+
+def check_assertions_disabled(cfg: Path) -> None:
+    if _assert_setting(cfg) != "DISABLE":
+        raise SystemExit(f"{cfg}: need CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y (got "
+                         f"ASSERTIONS_{_assert_setting(cfg)}); counts would not be like-for-like "
+                         "with the -DNDEBUG RP2040 build")
+
+
+def model_o_flag(bdir: Path) -> str:
+    """The -O level the generated model.c was compiled with (build's compile_commands.json)."""
+    try:
+        for e in json.loads((bdir / "compile_commands.json").read_text()):
+            if e["file"].endswith("/model.c"):
+                flags = re.findall(r"(?<!\S)-O[0-9sgz]", e.get("command") or " ".join(e["arguments"]))
+                return flags[-1] if flags else "none"
+    except (OSError, ValueError, KeyError):
+        pass
+    return "unknown"
+
+
 def build_esp(runtime: str, model: str, env: dict) -> Path:
     proj = esp_project(runtime)
     bdir = f"build-emu-{model}"
+    quarantine_stale_sdkconfig(proj, proj / bdir)
     defs = [f"-DSDKCONFIG={proj / bdir / 'sdkconfig'}", "-DMCUGRAD_EXTRA_DEFS=" + ";".join(ESP_DEFS)]
     defs += ([f"-DMCUGRAD_MODEL_DIR={GEN / model}"] if runtime == "mcugrad"
              else [f"-DMCUGRAD_TFLM_MODEL={model}", "-DTFLM_KERNELS=reference"])
     # no `set-target` (it forces a full clean): IDF_TARGET + sdkconfig.defaults select esp32s3
     run([env["_IDF_PY"], IDF_PATH / "tools" / "idf.py", "-B", bdir, "-DIDF_TARGET=esp32s3", *defs,
          "build"], cwd=proj, env=env, stdout=subprocess.DEVNULL)
+    check_assertions_disabled(proj / bdir / "sdkconfig")
     return proj / bdir
 
 
@@ -454,7 +496,8 @@ def xtensa(models: set[str] | None, jobs: int, hosts: dict) -> list[dict[str, st
             text, wall = fut.result()
             name = f"xtensa_{runtime}_{model}.log"
             log_write(name, text, f"# idf.py qemu ({qv}) -M esp32s3 -icount shift="
-                                  f"{ESP_ICOUNT_SHIFT}; {tc}; wall {wall:.1f} s\n")
+                                  f"{ESP_ICOUNT_SHIFT}; {tc}; wall {wall:.1f} s; assertions_disabled=1; "
+                                  f"model.c {model_o_flag(bdirs[(runtime, model)])}\n")
             kv, dump = parse_log(text)
             k, excess = ccount_factor(text)
             cmp = compare_dumps(dump, hosts[model])
