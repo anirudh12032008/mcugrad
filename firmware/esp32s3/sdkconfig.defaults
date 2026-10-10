@@ -2,6 +2,8 @@ CONFIG_IDF_TARGET="esp32s3"
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=240
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# like-for-like with the RP2040 Release build (-DNDEBUG) and the TFLM component: assertions off
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y
 # main task runs the whole benchmark; do not let the task WDT complain about starved idle tasks
 CONFIG_ESP_TASK_WDT_INIT=n
 CONFIG_ESP_TASK_WDT=n

@@ -13,3 +13,11 @@ idf_component_register(
   PRIV_REQUIRES esp_timer esp_hw_support app_update bootloader_support heap)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE BENCH_BOARD="esp32s3")
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra)
+# -O3 follows IDF's -O2 on the command line and wins, for every TU here including model.c:
+# the same level the esp-tflite-micro component forces on itself (SPEC section 3.4).
+target_compile_options(${COMPONENT_LIB} PRIVATE -O3)
+# Extra compile definitions, empty by default (same hook as firmware/esp32s3/main/CMakeLists.txt):
+#   -DMCUGRAD_EXTRA_DEFS="BENCH_RUNS=1;BENCH_DUMP_ARGMAX;..."
+if(MCUGRAD_EXTRA_DEFS)
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE ${MCUGRAD_EXTRA_DEFS})
+endif()
