@@ -10,6 +10,9 @@
 #include "esp_ota_ops.h"
 #include "esp_image_format.h"
 #include "esp_heap_caps.h"
+#include "esp_rom_gpio.h"
+#include "soc/gpio_reg.h"
+#include "soc/gpio_sig_map.h"
 #include "platform.h"
 
 /* ESP-IDF linker symbols (also referenced by components/esp_system/startup.c) */
@@ -57,6 +60,38 @@ size_t bench_stack_high_water_bytes(void)
     return (size_t)CONFIG_ESP_MAIN_TASK_STACK_SIZE - (size_t)uxTaskGetStackHighWaterMark(NULL);
 }
 
+/* A true repaint: re-fill [stack start, caller frame - margin) with FreeRTOS's own 0xA5 fill byte,
+ * so uxTaskGetStackHighWaterMark() (which scans for that byte from the stack start) afterwards
+ * reports the minimum free space since the repaint. Only dead stack below the caller is
+ * written; an interrupt taken meanwhile pushes its frame below our sp and is dead on return. */
+#define STACK_PAINT_MARGIN 256   /* Xtensa windowed ABI: leave the spill areas of live frames */
+void bench_stack_repaint(void)
+{
+    bench_stack_paint(pxTaskGetStackStart(NULL), (char *)esp_cpu_get_sp() - STACK_PAINT_MARGIN);
+}
+size_t bench_stack_infer_bytes(void) { return bench_stack_high_water_bytes(); }
+
+/* Energy marker on GPIO4 (docs/DECISIONS.md 2026-10-10, item 5): one W1TS/W1TC register write.
+ * Routed through the IO_MUX/GPIO matrix with the ROM helpers (esp_rom and soc are IDF common
+ * components, so no driver dependency is added to the three images that share this file). */
+#define MARK_GPIO 4
+static void mark_init(void)
+{
+    esp_rom_gpio_pad_select_gpio(MARK_GPIO);
+    esp_rom_gpio_connect_out_signal(MARK_GPIO, SIG_GPIO_OUT_IDX, false, false);
+    REG_WRITE(GPIO_OUT_W1TC_REG, 1u << MARK_GPIO);
+    REG_WRITE(GPIO_ENABLE_W1TS_REG, 1u << MARK_GPIO);
+}
+void bench_mark(int level)
+{
+    REG_WRITE(level ? GPIO_OUT_W1TS_REG : GPIO_OUT_W1TC_REG, 1u << MARK_GPIO);
+}
+const char *bench_marker_pin(void) { return "GPIO4"; }
+
+/* No independent frequency counter is used on the ESP32-S3: this is the clock tree's own
+ * configured CPU frequency (the same source as clock_hz), printed so both boards carry the key. */
+uint32_t bench_clock_measured_khz(void) { return (uint32_t)(esp_clk_cpu_freq() / 1000); }
+
 #ifdef BENCH_EMU_CALIBRATE
 /* Emulator self-check, off by default (bench/run_emulated.py, results/notes/emulation.md):
  * the CCOUNT delta over exactly 2*n instructions (addi + bnez per iteration), interrupts
@@ -84,6 +119,7 @@ static void emu_calibrate(void)
 
 void app_main(void)
 {
+    mark_init();   /* marker low from boot */
     vTaskDelay(pdMS_TO_TICKS(500));
 #ifdef BENCH_EMU_CALIBRATE
     emu_calibrate();

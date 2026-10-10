@@ -38,9 +38,8 @@ else()
   endif()
   FetchContent_Declare(pico_tflmicro
     GIT_REPOSITORY https://github.com/raspberrypi/pico-tflmicro.git
-    GIT_TAG main
-    GIT_SHALLOW TRUE
-    ${_ptm_exclude})
+    GIT_TAG dfea53b977f131dc50d7060568ad4fd355d4d71e   # main as of 2026-10-10 (SPEC: dfea53b)
+    ${_ptm_exclude})   # no GIT_SHALLOW: a shallow clone cannot check out a commit sha
   FetchContent_MakeAvailable(pico_tflmicro)
 endif()
 
@@ -91,8 +90,11 @@ add_executable(mcugrad_tflm_bench
 
 target_include_directories(mcugrad_tflm_bench PRIVATE
   ../../common ${MCUGRAD_TFLM_MODEL_DIR} ${MCUGRAD_GEN_DIR})
+set(BENCH_RUNS 5 CACHE STRING "timed passes over the test set")   # never via CMAKE_C_FLAGS
 target_compile_definitions(mcugrad_tflm_bench PRIVATE
   BENCH_BOARD="rp2040"
+  BENCH_RUNS=${BENCH_RUNS}
+  TFLM_KERNELS_NAME="${TFLM_KERNELS}"   # printed as MCUGRAD_RESULT tflm_kernels=...
   TFLM_MODEL_H="${MCUGRAD_TFLM_MODEL}_model.h"
   PICO_STACK_SIZE=0x1000
   PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=3000)
