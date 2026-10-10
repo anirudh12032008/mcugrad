@@ -34,12 +34,16 @@ void bench_print(const char *fmt, ...)
 size_t bench_static_ram_bytes(void) { return (size_t)(&__bss_end__ - &__data_start__); }
 size_t bench_flash_bytes(void)      { return (size_t)(&__flash_binary_end - &__flash_binary_start); }
 
+/* High water before the pre-warm-up repaint (which erases the paint below it): kept so that
+ * stack_high_water_bytes stays whole-boot (stdio init, TFLM AllocateTensors), as in harness v1. */
+static size_t s_boot_hw;
+
 size_t bench_stack_high_water_bytes(void)
 {
     size_t total = (size_t)(&__StackTop - &__StackBottom);
     size_t untouched = bench_stack_untouched(&__StackBottom, &__StackTop);
     if (untouched == 0) bench_print("MCUGRAD_WARN stack overflowed below __StackBottom\n");
-    return total - untouched;
+    return total - untouched > s_boot_hw ? total - untouched : s_boot_hw;
 }
 
 static char *s_repaint_hi;   /* top of the last repaint: stack_infer_bytes counts up to here */
@@ -47,6 +51,7 @@ static char *s_repaint_hi;   /* top of the last repaint: stack_infer_bytes count
 /* Called by the bench loop just before the warm-up: everything below this frame is dead. */
 __attribute__((noinline)) void bench_stack_repaint(void)
 {
+    s_boot_hw = bench_stack_high_water_bytes();   /* before painting */
     s_repaint_hi = (char *)__builtin_frame_address(0) - STACK_PAINT_MARGIN;
     bench_stack_paint(&__StackBottom, s_repaint_hi);
 }
