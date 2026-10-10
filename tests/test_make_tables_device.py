@@ -154,3 +154,216 @@ def test_peak_ram_integer_kib_same_divisor_as_static_ram(tmp_path, monkeypatch):
     out = _run(tmp_path, monkeypatch, [MEAS[0]])
     assert r"\DevRpMcugradMnistCnnStaticRamKb}{23}" in out  # 23880 / 1024
     assert r"\DevPeakRamRpMcugradMnistCnn}{25}" in out  # 25928 / 1024
+
+
+# --- pre-registered verdicts: \DevClaim<Board><Model><Leg> (SPEC 2, DESIGN 6.4) ----------------
+
+def lm(board, rt, model, model_b, runtime_b, platform_b=100, testset_b=1000):
+    return [{"target": board, "runtime": rt, "model": model, "group": g, "flash_bytes": str(b),
+             "ram_bytes": "0", "source": "linkmap"}
+            for g, b in (("model", model_b), ("runtime", runtime_b), ("platform", platform_b),
+                         ("testset", testset_b))]
+
+
+def cell(board="rp2040", model="mnist_cnn", mc=None, tf=None, tr=None):
+    """mcugrad / tflm / tflm_ref rows of one cell; defaults make every leg hold."""
+    def runs(c, d=50):
+        return ";".join(str(c + k * d) for k in (-2, -1, 0, 1, 2))
+    base = dict(correct=990, hash="deadbeef")
+    return [
+        drow(board, "mcugrad", model, us=12000, runs=runs(12000), static=23880, stack=2048, **{**base, **(mc or {})}),
+        drow(board, "tflm", model, us=20000, runs=runs(20000), static=29160, stack=4096, **{**base, **(tf or {})}),
+        drow(board, "tflm_ref", model, us=24000, runs=runs(24000), static=66468, stack=4096, **{**base, **(tr or {})}),
+    ]
+
+
+def lmcell(board="rp2040", model="mnist_cnn", mc=(9, 5), tf=(13, 80), tr=(13, 59)):
+    return (lm(board, "mcugrad", model, *[x * 1024 for x in mc]) + lm(board, "tflm", model, *[x * 1024 for x in tf])
+            + lm(board, "tflm_ref", model, *[x * 1024 for x in tr]))
+
+
+def claims(rows=(), lmrows=()):
+    return mt.claim_macros(list(rows), list(lmrows))
+
+
+def leg(m, leg_, board="Rp", model="MnistCnn"):
+    return m[f"DevClaim{board}{model}{leg_}"]
+
+
+def test_all_legs_hold_for_one_cell_others_pending():
+    m = claims(cell(), lmcell())
+    assert [leg(m, x) for x in "LRFA"] == ["holds"] * 4
+    assert leg(m, "L", "Esp", "CifarMobilenet") == TODO
+    assert (m["DevClaimLegsHolds"], m["DevClaimLegsRefuted"], m["DevClaimLegsPending"]) == ("4", "0", "12")
+    assert m["DevClaimOverall"] == TODO  # 12 legs unmeasured: nothing is decided
+    assert len([k for k in m if k.startswith("DevClaim") and k[-1] in "LRFA" and "Legs" not in k]) == 16
+
+
+def test_leg_l_holds_refuted_inconclusive_pending():
+    assert leg(claims(cell()), "L") == "holds"
+    slow = dict(us=30000, runs="29900;29950;30000;30050;30100")
+    assert leg(claims(cell(mc=slow)), "L") == "refuted"
+    # the median is lower but the run-median ranges overlap -> inconclusive, not holds
+    assert leg(claims(cell(mc=dict(us=12000, runs="11000;11500;12000;12500;24500"))), "L") == "inconclusive"
+    # ranges that merely touch overlap too (holds needs max < min)
+    assert leg(claims(cell(mc=dict(us=23000, runs="22000;22500;23000;23500;23900"))), "L") == "inconclusive"
+    # equal medians, overlapping ranges
+    assert leg(claims(cell(mc=dict(us=24000, runs="23900;23950;24000;24050;24100"))), "L") == "inconclusive"
+    # ordered the wrong way but overlapping: inconclusive, not refuted
+    assert leg(claims(cell(mc=dict(us=25000, runs="24000;24500;25000;25500;26000"))), "L") == "inconclusive"
+    # pending when either side is
+    assert leg(claims(cell(tr=dict(us=P))), "L") == TODO
+    assert leg(claims(cell(mc=dict(runs=P))), "L") == TODO
+    assert leg(claims(cell(tr=dict(runs="1;2;nan;4;5"))), "L") == TODO
+    assert leg(claims(cell()[:2]), "L") == TODO  # no tflm_ref row at all
+
+
+def test_leg_l_ignores_tflm_optimised_kernels():
+    assert leg(claims(cell(tf=dict(us=1000, runs="900;950;1000;1050;1100"))), "L") == "holds"
+
+
+def test_leg_r_peak_ram_against_both_tflm_builds():
+    assert leg(claims(cell()), "R") == "holds"
+    # mcugrad 23880+2048 = 25928; beat tflm_ref but not tflm
+    assert leg(claims(cell(tf=dict(static=20000, stack=4096))), "R") == "refuted"
+    assert leg(claims(cell(tr=dict(static=20000, stack=4096))), "R") == "refuted"
+    assert leg(claims(cell(tf=dict(static=23880 + 2048 - 1000, stack=1000))), "R") == "refuted"  # equal: not <
+    assert leg(claims(cell(tf=dict(static=23880 + 2048 + 1 - 1000, stack=1000))), "R") == "holds"
+    for who in ("mc", "tf", "tr"):
+        assert leg(claims(cell(**{who: dict(stack=P)})), "R") == TODO, who
+        assert leg(claims(cell(**{who: dict(static=P)})), "R") == TODO, who
+
+
+def test_leg_f_model_plus_runtime_flash_only():
+    assert leg(claims(lmrows=lmcell()), "F") == "holds"
+    # platform and test-set groups are not in the comparison
+    assert leg(claims(lmrows=lm("rp2040", "mcugrad", "mnist_cnn", 9216, 5120, 10**7, 10**7) + lmcell()[4:]),
+               "F") == "holds"
+    assert leg(claims(lmrows=lmcell(mc=(70, 5))), "F") == "refuted"   # 75 vs tflm_ref 72
+    assert leg(claims(lmrows=lmcell(tr=(4, 10))), "F") == "refuted"   # equal to mcugrad's 14: not <
+    assert leg(claims(lmrows=lmcell(tf=(4, 10))), "F") == "refuted"
+    assert leg(claims(lmrows=lmcell()[:-4]), "F") == TODO  # tflm_ref missing from the link map
+    assert leg(claims(), "F") == TODO
+
+
+def test_leg_f_real_repo_linkmap_is_decided_for_all_four_cells():
+    import csv
+    with (ROOT / "results" / "sizes" / "linkmap.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    m = mt.claim_macros([], rows)
+    got = {(b, mod): leg(m, "F", b, mod) for b in ("Rp", "Esp") for mod in ("MnistCnn", "CifarMobilenet")}
+    assert got == {k: "holds" for k in got}, got
+    # same numbers as the table: model+runtime (M+R column), mcugrad below both TFLM builds
+    g = {(r["target"], r["runtime"], r["model"], r["group"]): int(r["flash_bytes"]) for r in rows}
+    for t in ("rp2040", "esp32s3"):
+        for mod in ("mnist_cnn", "cifar_mobilenet"):
+            mr = {rt: g[t, rt, mod, "model"] + g[t, rt, mod, "runtime"] for rt in ("mcugrad", "tflm", "tflm_ref")}
+            assert mr["mcugrad"] < mr["tflm"] and mr["mcugrad"] < mr["tflm_ref"], (t, mod, mr)
+
+
+def test_leg_a_output_identity_against_tflm_ref():
+    assert leg(claims(cell()), "A") == "holds"
+    assert leg(claims(cell(mc=dict(hash="deadbeee"))), "A") == "refuted"          # one bit in the hash
+    assert leg(claims(cell(tr=dict(hash="00000000"))), "A") == "refuted"
+    assert leg(claims(cell(mc=dict(correct=989))), "A") == "refuted"              # same hash, other count
+    assert leg(claims(cell(mc=dict(hash=P))), "A") == TODO
+    assert leg(claims(cell(tr=dict(correct=P))), "A") == TODO
+    assert leg(claims(cell(tr=dict(hash="xyz"))), "A") == TODO                    # not 8 hex chars
+    assert leg(claims(cell()[:2]), "A") == TODO
+    # a definite difference refutes even while the other columns are pending
+    assert leg(claims(cell(mc=dict(correct=989, hash=P))), "A") == "refuted"
+
+
+def test_leg_a_out_hash_runs_equal_column_when_present():
+    assert leg(claims(cell(mc=dict(runs_eq="1"), tr=dict(runs_eq="1"))), "A") == "holds"
+    assert leg(claims(cell(mc=dict(runs_eq="0"), tr=dict(runs_eq="1"))), "A") == "refuted"
+    assert leg(claims(cell(mc=dict(runs_eq="1"), tr=dict(runs_eq="no"))), "A") == "refuted"
+    assert leg(claims(cell(mc=dict(runs_eq="yes"), tr=dict(runs_eq="TRUE"))), "A") == "holds"
+    assert leg(claims(cell(mc=dict(runs_eq="1"), tr=dict(runs_eq=P))), "A") == TODO
+
+
+def test_tflm_optimised_output_difference_is_reported_not_refuting():
+    m = claims(cell(tf=dict(hash="cafef00d", correct=985)), lmcell())
+    assert m["DevTflmOptOutputDiffersRpMnistCnn"] == "yes"
+    assert leg(m, "A") == "holds"                      # A compares tflm_ref only
+    assert claims(cell(tf=dict(correct=985)))["DevTflmOptOutputDiffersRpMnistCnn"] == "yes"
+    assert claims(cell())["DevTflmOptOutputDiffersRpMnistCnn"] == "no"
+    assert claims(cell(tf=dict(hash=P)))["DevTflmOptOutputDiffersRpMnistCnn"] == TODO
+    assert claims()["DevTflmOptOutputDiffersEspCifarMobilenet"] == TODO
+
+
+def _all_cells(**over):
+    rows, lmrows = [], []
+    for b, t in (("rp2040", "Rp"), ("esp32s3", "Esp")):
+        for mod, camel_mod in (("mnist_cnn", "MnistCnn"), ("cifar_mobilenet", "CifarMobilenet")):
+            rows += cell(b, mod, **over.get((t, camel_mod), {}))
+            lmrows += lmcell(b, mod)
+    return rows, lmrows
+
+
+def test_overall_holds_only_when_all_sixteen_legs_hold():
+    m = claims(*_all_cells())
+    assert m["DevClaimOverall"] == "holds"
+    assert (m["DevClaimLegsHolds"], m["DevClaimLegsRefuted"], m["DevClaimLegsPending"]) == ("16", "0", "0")
+
+
+def test_overall_refuted_if_any_leg_refuted_even_with_pending_legs():
+    rows, lmrows = _all_cells(**{("Esp", "MnistCnn"): dict(mc=dict(us=30000, runs="29900;29950;30000;30050;30100"))})
+    m = claims(rows, lmrows)
+    assert leg(m, "L", "Esp", "MnistCnn") == "refuted" and m["DevClaimOverall"] == "refuted"
+    assert m["DevClaimLegsRefuted"] == "1" and m["DevClaimLegsHolds"] == "15"
+    m = claims(cell(mc=dict(hash="00000000")), lmcell())  # 3 of 4 legs hold, 12 pending, 1 refuted
+    assert m["DevClaimOverall"] == "refuted" and m["DevClaimLegsPending"] == "12"
+
+
+def test_overall_inconclusive_vs_pending():
+    wide = dict(mc=dict(us=12000, runs="11000;11500;12000;12500;24500"))
+    m = claims(*_all_cells(**{("Rp", "MnistCnn"): wide}))
+    assert m["DevClaimOverall"] == "inconclusive" and m["DevClaimLegsHolds"] == "15"
+    # an unmeasured leg keeps the verdict open whatever else is inconclusive
+    m = claims(*_all_cells(**{("Rp", "MnistCnn"): wide, ("Esp", "MnistCnn"): dict(tr=dict(hash=P))}))
+    assert m["DevClaimOverall"] == TODO
+    assert claims()["DevClaimOverall"] == TODO
+
+
+def test_device_macros_new_column_fields():
+    rows = cell(mc=dict(stack_infer_bytes=1536, clock_measured_khz=124998, out_hash="DEADBEEF"))
+    m = mt.device_macros(rows, [])
+    assert m["DevRpMcugradMnistCnnCorrect"] == "990"
+    assert m["DevRpMcugradMnistCnnRunSpreadPct"] == "1.7"          # (12100-11900)/12000*100
+    assert m["DevRpMcugradMnistCnnStackInferBytes"] == "1,536"
+    assert m["DevRpMcugradMnistCnnClockMeasuredMhz"] == "125.0"
+    assert m["DevRpMcugradMnistCnnOutHash"] == "deadbeef"
+    for bad in (P, "xyz", "123456789", "0xdeadbeef1", "nan"):
+        m = mt.device_macros(cell(mc=dict(out_hash=bad)), [])
+        assert m["DevRpMcugradMnistCnnOutHash"] == TODO, bad
+    m = mt.device_macros(cell(mc=dict(runs="1;2;x;4;5")), [])
+    assert m["DevRpMcugradMnistCnnRunSpreadPct"] == TODO
+    m = mt.device_macros([drow("rp2040", "mcugrad", "mnist_cnn")], [])
+    for f in ("Correct", "RunSpreadPct", "StackInferBytes", "ClockMeasuredMhz", "OutHash"):
+        assert m[f"DevRpMcugradMnistCnn{f}"] == TODO, f
+
+
+def test_csv_without_new_columns_still_works(tmp_path, monkeypatch):
+    out = _run(tmp_path, monkeypatch, MEAS)  # HDR: none of the six new columns
+    assert r"\DevClaimRpMnistCnnL}{" + TODO + "}" in out
+    assert r"\DevClaimOverall}{" + TODO + "}" in out
+    assert r"\DevRpMcugradMnistCnnCorrect}{" + TODO + "}" in out
+
+
+def test_claims_flow_through_device_numbers(tmp_path, monkeypatch):
+    import csv
+    rows, lmrows = _all_cells()
+    res, tab = _setup(tmp_path, [_csv(r) for r in rows], hdr=HDR2)
+    (res / "sizes").mkdir()
+    with (res / "sizes" / "linkmap.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(lmrows[0]))
+        w.writeheader()
+        w.writerows(lmrows)
+    monkeypatch.setattr(mt, "RESULTS", res)
+    monkeypatch.setattr(mt, "TABLES", tab)
+    mt.device_numbers()
+    out = (tab / "numbers.tex").read_text()
+    assert r"\newcommand{\DevClaimOverall}{holds}" in out
+    assert r"\newcommand{\DevClaimRpMnistCnnL}{holds}" in out
+    assert r"\newcommand{\DevClaimLegsHolds}{16}" in out
