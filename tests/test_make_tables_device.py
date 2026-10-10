@@ -31,7 +31,9 @@ def drow(board, runtime, model, fusion="on", **kw):
     """A full device.csv row (all PENDING DEVICE unless overridden) as a dict."""
     r = {c: P for c in COLS}
     r.update(board=board, runtime=runtime, model=model, quant="int8", fusion=fusion, planner="on")
-    r.update({k: str(v) for k, v in kw.items()})
+    alias = {"us": "us_median", "runs": "us_run_medians", "static": "static_ram_bytes",
+             "stack": "stack_bytes", "hash": "out_hash", "runs_eq": "out_hash_runs_equal"}
+    r.update({alias.get(k, k): str(v) for k, v in kw.items()})
     return r
 
 

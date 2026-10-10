@@ -8,6 +8,7 @@ Usage: python bench/make_tables.py [results_dir] [tables_dir]
 from __future__ import annotations
 
 import csv
+import re
 import sys
 from pathlib import Path
 
@@ -648,12 +649,36 @@ TODO_MEASURE = r"\todo{MEASURE}"
 _BOARD = {"rp2040": "Rp", "esp32s3": "Esp"}
 
 
-def _val(s: str, fmt) -> str:
-    """fmt(float) for a numeric cell, \\todo{MEASURE} for PENDING DEVICE / empty / absent."""
-    try:
-        return fmt(float(s))
-    except (TypeError, ValueError):
+_NUM = re.compile(r"[0-9]+(\.[0-9]+)?")  # plain non-negative decimals only: no nan/inf/e-notation/sign
+
+
+def _f(s) -> float | None:
+    """A csv cell as a float, or None for PENDING DEVICE / empty / absent / anything not a plain decimal."""
+    return float(s) if isinstance(s, str) and _NUM.fullmatch(s) else None
+
+
+def _val(s, fmt) -> str:
+    """fmt(float) for a plain-decimal cell, \\todo{MEASURE} for PENDING DEVICE / empty / absent / nan / inf."""
+    v = _f(s)
+    return TODO_MEASURE if v is None else fmt(v)
+
+
+def _runs(s) -> list[float] | None:
+    """us_run_medians cell 'a;b;c;d;e' -> floats, None unless every part is a plain decimal."""
+    v = [_f(p) for p in s.split(";")] if isinstance(s, str) else []
+    return v if v and None not in v else None
+
+
+def _leg_l(a: dict[str, str], b: dict[str, str]) -> str:
+    """Leg L of runtime row a against b: holds / refuted / inconclusive (run-median ranges
+    [min,max] overlap, touching included) / \\todo{MEASURE} while either side is pending."""
+    ua, ub = _f(a.get("us_median")), _f(b.get("us_median"))
+    ra, rb = _runs(a.get("us_run_medians")), _runs(b.get("us_run_medians"))
+    if ua is None or ub is None or ra is None or rb is None:
         return TODO_MEASURE
+    if min(ra) <= max(rb) and min(rb) <= max(ra):
+        return "inconclusive"
+    return "holds" if ua < ub else "refuted"
 
 
 _FIELDS = {  # Field -> (device.csv column, formatter)
@@ -677,21 +702,23 @@ def device_macros(dev, energy) -> dict[str, str]:
             for r in dev or [] if r["planner"] == "on" and r["board"] in _BOARD]
     for b, rt, mod, nf, r in rows:
         for field, (col, fmt) in _FIELDS.items():
-            m[f"Dev{b}{rt}{mod}{nf}{field}"] = _val(r[col], fmt)
-        # peak RAM = static RAM + stack high-water mark; todo while either is pending
-        try:
-            m[f"DevPeakRam{b}{rt}{mod}{nf}"] = f"{(float(r['static_ram_bytes']) + float(r['stack_bytes'])) / 1024:.1f}"
-        except ValueError:
-            m[f"DevPeakRam{b}{rt}{mod}{nf}"] = TODO_MEASURE
+            if field == "CyclesMedian" and b == "Rp":
+                continue  # RP2040 cycles would be time_us_64()*125 (no DWT on the M0+): not emitted
+            m[f"Dev{b}{rt}{mod}{nf}{field}"] = _val(r.get(col), fmt)
+        # peak RAM = static RAM + stack high-water mark; todo while either is pending.
+        # "KB" in these macros is KiB (divisor 1024), as in StaticRamKb / ArenaKb / FlashKb above.
+        sr, sk = _f(r.get("static_ram_bytes")), _f(r.get("stack_bytes"))
+        m[f"DevPeakRam{b}{rt}{mod}{nf}"] = TODO_MEASURE if sr is None or sk is None else f"{(sr + sk) / 1024:,.0f}"
         if not nf:
             m[f"Energy{b}{rt}{mod}Uj"] = m[f"Energy{b}{rt}{mod}Mw"] = TODO_MEASURE
     ours = {(b, mod): r for b, rt, mod, nf, r in rows if rt == "Mcugrad" and not nf}
     for b, rt, mod, nf, r in rows:
         if rt != "Mcugrad" and not nf and (b, mod) in ours:
-            try:
-                m[f"DevLatRatio{b}{rt}{mod}"] = f"{float(r['us_median']) / float(ours[(b, mod)]['us_median']):.2f}"
-            except (ValueError, ZeroDivisionError):
-                m[f"DevLatRatio{b}{rt}{mod}"] = TODO_MEASURE
+            us, uo = _f(r.get("us_median")), _f(ours[(b, mod)].get("us_median"))
+            if _leg_l(ours[(b, mod)], r) == "inconclusive":
+                m[f"DevLatRatio{b}{rt}{mod}"] = "inconclusive"  # the run-median ranges overlap: no ratio claim
+            else:
+                m[f"DevLatRatio{b}{rt}{mod}"] = TODO_MEASURE if us is None or not uo else f"{us / uo:.2f}"
     m["DevRowsTotal"] = str(len(dev or []))
     m["DevRowsMeasured"] = str(sum(_val(r["us_median"], str) != TODO_MEASURE for r in dev or []))
     for r in energy or []:
@@ -717,12 +744,12 @@ def device_latency_todo(dev) -> None:
 
 def device_numbers() -> None:
     """Dev*/Energy* macros appended to numbers.tex, plus the \\todo fallback right after its
-    header line (\\providecommand: main.tex may define \\todo itself) and the latency table."""
+    header line (\\AtBeginDocument + \\providecommand: main.tex or a package may define \\todo itself) and the latency table."""
     dev = read("device.csv")
     _append_macros(device_macros(dev, read("energy.csv")), "device/energy")
     p = TABLES / "numbers.tex"
     head, _, rest = p.read_text().partition("\n")
-    line = "\\providecommand{\\todo}[1]{\\textbf{[#1]}}"
+    line = "\\AtBeginDocument{\\providecommand{\\todo}[1]{\\textbf{[#1]}}}"
     if line not in rest:
         p.write_text(f"{head}\n{line}\n{rest}")
     device_latency_todo(dev)
