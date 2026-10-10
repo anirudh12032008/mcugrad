@@ -19,8 +19,10 @@ add_executable(mcugrad_bench
   ${MCUGRAD_MODEL_DIR}/testset.c)
 
 target_include_directories(mcugrad_bench PRIVATE ../common ${MCUGRAD_MODEL_DIR})
+set(BENCH_RUNS 5 CACHE STRING "timed passes over the test set")   # never via CMAKE_C_FLAGS
 target_compile_definitions(mcugrad_bench PRIVATE
   BENCH_BOARD="rp2040"
+  BENCH_RUNS=${BENCH_RUNS}
   PICO_STACK_SIZE=0x1000          # whole SCRATCH_Y; painted at boot for the high-water mark
   PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=3000)
 target_compile_options(mcugrad_bench PRIVATE -Wall -Wextra)
