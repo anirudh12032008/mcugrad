@@ -90,3 +90,10 @@ The Claude Code sandbox (macOS Seatbelt) blocks the Apple xcrun shim from writin
 ## System packages installed by this run
 
 none yet
+
+
+## System packages installed by this run
+
+| what | where | how | why |
+|---|---|---|---|
+| pico-tflmicro at `dfea53b977f131dc50d7060568ad4fd355d4d71e` (19 MB) | `.deps/pico-tflmicro` (gitignored, project-local) | `git clone https://github.com/raspberrypi/pico-tflmicro .deps/pico-tflmicro && git -C .deps/pico-tflmicro checkout dfea53b` (2026-10-10; the sandbox denies writes to a nested `.git/`, so the clone ran unsandboxed) | RP2040 TFLM baseline images (`firmware/tflm/rp2040`), pinned per `results/MILESTONE_8.md`; the `Makefile` and `bench/measure.py` prefer this path when it exists |

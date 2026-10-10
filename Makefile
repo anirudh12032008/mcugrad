@@ -52,7 +52,7 @@ fuzz:
 ARM_TOOLCHAIN     ?= $(HOME)/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi
 XTENSA_TOOLCHAIN  ?= $(HOME)/.espressif-toolchain/xtensa-esp-elf
 PICO_SDK_PATH     ?= $(HOME)/pico-sdk
-PICO_TFLMICRO_PATH ?= $(HOME)/pico-tflmicro
+PICO_TFLMICRO_PATH ?= $(if $(wildcard $(CURDIR)/.deps/pico-tflmicro),$(CURDIR)/.deps/pico-tflmicro,$(HOME)/pico-tflmicro)
 PICOTOOL_DIR      ?= /opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
 M7_MODELS         ?= $(notdir $(wildcard firmware/generated/*))
 

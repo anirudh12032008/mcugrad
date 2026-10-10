@@ -20,3 +20,4 @@ firmware/tflm/esp32s3/dependencies.lock
 firmware/onnx2c/rp2040/build*/
 firmware/onnx2c/esp32s3/build*/
 .claude/worktrees/
+.deps/

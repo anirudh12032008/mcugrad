@@ -82,7 +82,10 @@ def cfg() -> dict[str, str]:
         "ARM_TOOLCHAIN": e.get("ARM_TOOLCHAIN") or
         f"{home}/.arm-toolchain/arm-gnu-toolchain-15.3.rel1-darwin-arm64-arm-none-eabi",
         "PICO_SDK_PATH": e.get("PICO_SDK_PATH") or f"{home}/pico-sdk",
-        "PICO_TFLMICRO_PATH": e.get("PICO_TFLMICRO_PATH") or f"{home}/pico-tflmicro",
+        # project-local checkout first (docs/ENVIRONMENT.md), then the documented $HOME one
+        "PICO_TFLMICRO_PATH": e.get("PICO_TFLMICRO_PATH") or (
+            str(ROOT / ".deps" / "pico-tflmicro") if (ROOT / ".deps" / "pico-tflmicro").is_dir()
+            else f"{home}/pico-tflmicro"),
         "PICOTOOL_DIR": e.get("PICOTOOL_DIR") or
         "/opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool",
         "IDF_PATH": e.get("IDF_PATH") or f"{home}/esp/esp-idf",
