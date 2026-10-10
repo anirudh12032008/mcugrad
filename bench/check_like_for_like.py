@@ -78,12 +78,12 @@ def check_sdkconfig(root: Path) -> tuple[bool, str]:
 
 
 def check_esp_o3(root: Path) -> tuple[bool, str]:
-    """mcugrad and onnx2c main components add -O3 after IDF's -O2 (esp-tflite-micro forces -O3)."""
+    """Every ESP32-S3 main component adds -O3 after IDF's -O2 (esp-tflite-micro forces -O3)."""
     pat = re.compile(r"target_compile_options\(\$\{COMPONENT_LIB\}\s+PRIVATE[^)]*\s-O3[\s)]")
-    bad = [d for d in (f"{FW}/esp32s3", f"{FW}/onnx2c/esp32s3")
+    bad = [d for d in ESP
            if not pat.search(re.sub(r"#.*", "", read(root, f"{d}/CMakeLists.txt")
                                     + read(root, f"{d}/main/CMakeLists.txt")))]
-    return not bad, f"no -O3 on the main component: {bad}" if bad else "-O3 on both main components"
+    return not bad, f"no -O3 on the main component: {bad}" if bad else f"-O3 on all {len(ESP)} main components"
 
 
 def check_runs(root: Path) -> tuple[bool, str]:
