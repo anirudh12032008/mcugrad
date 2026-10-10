@@ -1,5 +1,28 @@
 # Device runbook: from nothing to a filled `results/device.csv`
 
+## 0. Fast path: `make measure`
+
+One board on USB, toolchain env vars exported as in the block below (`bench/measure.py` reads the same `ARM_TOOLCHAIN`,
+`PICO_SDK_PATH`, `PICO_TFLMICRO_PATH`, `PICOTOOL_DIR`, `IDF_PATH`) and `python3 -m pip install pyserial`. It does sections 2-5:
+build, `size -A`, flash, serial capture to `MCUGRAD_DONE`, `bench/collect_static.py`. With exactly one `/dev/cu.usbmodem*`,
+`cu.usbserial*` or `cu.SLAB*` present the port is auto-discovered, otherwise pass `PORT=`.
+
+```sh
+make measure BOARD=rp2040 RUNTIME=mcugrad MODEL=mnist_cnn MEASURE_ARGS=--dry-run          # print every command, touch nothing
+make measure BOARD=rp2040  RUNTIME=mcugrad  MODEL=mnist_cnn                                # Pico: picotool reflashes (BOOTSEL once)
+make measure BOARD=esp32s3 RUNTIME=tflm_ref MODEL=cifar_mobilenet PORT=/dev/cu.usbserial-0 # ESP32-S3: the UART port
+make measure-all BOARD=rp2040             # every runtime x model, keeps going on failure, prints a summary
+make measure-selftest                     # no board: fake serial, pty, command construction
+```
+
+`RUNTIME` is `mcugrad|tflm|tflm_ref|onnx2c`; `MEASURE_ARGS` takes `--skip-build --skip-flash --runs N --timeout S`. Files that appear,
+at the paths `collect_static.py` reads (table in section 2): `results/logs/device/[<runtime>/]<board>_<model>.log` plus `<log>.meta.json`
+(commit SHA and dirty flag, UTC time, host, port, build dir, compiler, `bench_runs`, elapsed) written atomically and only after
+`MCUGRAD_DONE` (an error line, stack-overflow warning, lost header or timeout writes nothing and exits non-zero);
+`results/sizes/[<runtime>/]<board>_<model>.size` from the fresh ELF; and `results/device.csv`, rewritten by `collect_static.py` (the
+script prints that board's rows and never types a number). Then review the `results/` diff, apply the section 5 sanity checks, commit.
+Not yet run on a board: only `--dry-run`, the fake-serial and pty tests. The manual procedure below is unchanged.
+
 Fills the 22 `PENDING DEVICE` timing / accuracy / stack / clock cells of `results/device.csv`
 (columns `n, acc, cycles_median, us_median, stack_bytes, clock_hz`, plus `arena_bytes` for the 8
 TFLM rows) for RP2040 and ESP32-S3, for the runtimes `mcugrad`, `tflm` (+ `tflm_ref`) and `onnx2c`.
