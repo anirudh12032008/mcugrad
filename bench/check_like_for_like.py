@@ -70,7 +70,20 @@ def check_sdkconfig(root: Path) -> tuple[bool, str]:
                      r"CONFIG_ESP_CONSOLE_UART_BAUDRATE|CONFIG_ESPTOOLPY_FLASHSIZE)=(.*)$", re.M)
     cfg = {d: tuple(sorted(pat.findall(read(root, f"{d}/sdkconfig.defaults")))) for d in ESP}
     ok, v = agree(cfg)
-    return ok, f"{len(v)} keys identical ({', '.join(k for k, _ in v)})" if ok else str(v)
+    if not ok:
+        return False, str(v)
+    if ("CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE", "y") not in v:   # SPEC 3.4: NDEBUG
+        return False, "CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y missing"
+    return True, f"{len(v)} keys identical ({', '.join(k for k, _ in v)})"
+
+
+def check_esp_o3(root: Path) -> tuple[bool, str]:
+    """mcugrad and onnx2c main components add -O3 after IDF's -O2 (esp-tflite-micro forces -O3)."""
+    pat = re.compile(r"target_compile_options\(\$\{COMPONENT_LIB\}\s+PRIVATE[^)]*\s-O3[\s)]")
+    bad = [d for d in (f"{FW}/esp32s3", f"{FW}/onnx2c/esp32s3")
+           if not pat.search(re.sub(r"#.*", "", read(root, f"{d}/CMakeLists.txt")
+                                    + read(root, f"{d}/main/CMakeLists.txt")))]
+    return not bad, f"no -O3 on the main component: {bad}" if bad else "-O3 on both main components"
 
 
 def check_runs(root: Path) -> tuple[bool, str]:
@@ -100,7 +113,7 @@ def check_keys(root: Path) -> tuple[bool, str]:
 
 CHECKS = [("a rp2040 build type + stack", check_rp2040), ("b shared testset.c", check_testset),
           ("c esp32s3 sdkconfig", check_sdkconfig), ("d BENCH_RUNS", check_runs),
-          ("e MCUGRAD_RESULT keys", check_keys)]
+          ("e MCUGRAD_RESULT keys", check_keys), ("f esp32s3 -O3", check_esp_o3)]
 
 
 def run(root: Path = ROOT) -> list[tuple[str, bool, str]]:
