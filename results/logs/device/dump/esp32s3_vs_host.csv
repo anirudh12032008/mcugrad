@@ -1,0 +1,11 @@
+runtime,model,n,argmax_agree,logits_identical
+mcugrad,mnist_cnn,1000,1000/1000,1000/1000
+mcugrad,mnist_cnn_nofuse,1000,1000/1000,1000/1000
+mcugrad,cifar_mobilenet,400,400/400,400/400
+mcugrad,cifar_mobilenet_nofuse,400,400/400,400/400
+TFLM (esp-nn),mnist_cnn,1000,1000/1000,1000/1000
+TFLM (esp-nn),cifar_mobilenet,400,400/400,400/400
+TFLM (reference),mnist_cnn,1000,1000/1000,1000/1000
+TFLM (reference),cifar_mobilenet,400,400/400,400/400
+onnx2c,mnist_cnn,1000,1000/1000,873/1000
+onnx2c,cifar_mobilenet,400,395/400,1/400

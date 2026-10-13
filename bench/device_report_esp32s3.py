@@ -364,6 +364,59 @@ def verdict_page(pdf, rows, info):
     plt.close(fig)
 
 
+def dump_compare() -> list[list[str]]:
+    """Per-image agreement of the board's logits dump (results/logs/device/dump/) with the host
+    build's (results/logs/emu/host_<model>.log), via bench/run_emulated.py's own comparator."""
+    sys.path.insert(0, str(ROOT / "bench"))
+    import run_emulated as emu
+    out = []
+    for sub, rt in RUNTIMES:
+        for m in MODELS:
+            f = LOGS / "dump" / sub / f"esp32s3_{m}.log"
+            host = ROOT / "results" / "logs" / "emu" / f"host_{m}.log"
+            if not f.exists() or not host.exists():
+                continue
+            try:
+                _, dev = emu.parse_log(f.read_text(errors="replace").replace("\r", ""))
+            except ValueError:
+                continue
+            _, ref = emu.parse_log(host.read_text(errors="replace"))
+            c = emu.compare_dumps(dev, ref)
+            out.append([rt, m, str(c["n"]), f"{c['argmax_agree']}/{c['n']}", f"{c['identical']}/{c['n']}"])
+    return out
+
+
+def dump_page(pdf) -> None:
+    rows = dump_compare()
+    if not rows:
+        return
+    fig = plt.figure(figsize=(11, 8.5))
+    fig.text(0.05, 0.93, "Board vs host, image by image", fontsize=20, weight="bold", color=INK)
+    fig.text(0.05, 0.895, "Every test image's raw int8 logits from the ESP32-S3 compared with the host (x86/arm64) "
+             "build of the same mcugrad C. TFLM/onnx2c compared against the same host reference.",
+             fontsize=9, color=INK2)
+    ax = fig.add_axes([0.05, 0.5, 0.9, 0.36])
+    ax.axis("off")
+    cells = [r + ["✓ bit-identical" if r[4].split("/")[0] == r[2] else "✗ differs"] for r in rows]
+    t = ax.table(cellText=cells, colLabels=["runtime", "model", "images", "argmax agree", "logits identical", "verdict"],
+                 cellLoc="left", colLoc="left", bbox=[0, 0, 1, 1])
+    t.auto_set_font_size(False)
+    t.set_fontsize(9)
+    for (i, j), c in t.get_celld().items():
+        c.set_edgecolor(GRID)
+        if i == 0:
+            c.set_text_props(weight="bold")
+            c.set_facecolor("#f3f2ee")
+        elif j == 5:
+            c.get_text().set_color(GOOD if cells[i - 1][5].startswith("✓") else BAD)
+            c.set_text_props(weight="bold")
+    pdf.savefig(fig)
+    plt.close(fig)
+    with (LOGS / "dump" / "esp32s3_vs_host.csv").open("w") as f:
+        f.write("runtime,model,n,argmax_agree,logits_identical\n")
+        f.writelines(",".join(r) + "\n" for r in rows)
+
+
 def main() -> None:
     rows = load(LOGS)
     chip = "ESP32-S3"
@@ -380,6 +433,7 @@ def main() -> None:
         relative_page(pdf, rows)
         chart_page(pdf, rows)
         clock_page(pdf, rows)
+        dump_page(pdf)
         title_page(pdf, rows, info)
     print(OUT)
 
