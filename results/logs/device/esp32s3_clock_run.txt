@@ -1,0 +1,48 @@
+[12:20:46] mcugrad/mnist_cnn@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/esp32s3_mnist_cnn.log
+[12:23:35] mcugrad/mnist_cnn_nofuse@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/esp32s3_mnist_cnn_nofuse.log
+[12:29:31] mcugrad/cifar_mobilenet@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/esp32s3_cifar_mobilenet.log
+[12:36:00] mcugrad/cifar_mobilenet_nofuse@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/esp32s3_cifar_mobilenet_nofuse.log
+[12:39:13] mcugrad/cifar_mobilenet_randinit@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/esp32s3_cifar_mobilenet_randinit.log
+[12:40:51] tflm/mnist_cnn@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/tflm/esp32s3_mnist_cnn.log
+[12:43:17] tflm/cifar_mobilenet@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/tflm/esp32s3_cifar_mobilenet.log
+[13:02:11] tflm_ref/mnist_cnn-ref@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/tflm_ref/esp32s3_mnist_cnn.log
+[13:46:19] tflm_ref/cifar_mobilenet-ref@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/tflm_ref/esp32s3_cifar_mobilenet.log
+[13:48:58] onnx2c/mnist_cnn@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/onnx2c/esp32s3_mnist_cnn.log
+[13:54:11] onnx2c/cifar_mobilenet@160MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock160/onnx2c/esp32s3_cifar_mobilenet.log
+
+SUMMARY
+  ok   mcugrad/mnist_cnn@160MHz
+  ok   mcugrad/mnist_cnn_nofuse@160MHz
+  ok   mcugrad/cifar_mobilenet@160MHz
+  ok   mcugrad/cifar_mobilenet_nofuse@160MHz
+  ok   mcugrad/cifar_mobilenet_randinit@160MHz
+  ok   tflm/mnist_cnn@160MHz
+  ok   tflm/cifar_mobilenet@160MHz
+  ok   tflm_ref/mnist_cnn-ref@160MHz
+  ok   tflm_ref/cifar_mobilenet-ref@160MHz
+  ok   onnx2c/mnist_cnn@160MHz
+  ok   onnx2c/cifar_mobilenet@160MHz
+[13:58:23] mcugrad/mnist_cnn@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/esp32s3_mnist_cnn.log
+[14:03:25] mcugrad/mnist_cnn_nofuse@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/esp32s3_mnist_cnn_nofuse.log
+[14:14:13] mcugrad/cifar_mobilenet@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/esp32s3_cifar_mobilenet.log
+[14:26:04] mcugrad/cifar_mobilenet_nofuse@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/esp32s3_cifar_mobilenet_nofuse.log
+[14:31:43] mcugrad/cifar_mobilenet_randinit@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/esp32s3_cifar_mobilenet_randinit.log
+[14:34:42] tflm/mnist_cnn@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/tflm/esp32s3_mnist_cnn.log
+[14:38:17] tflm/cifar_mobilenet@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/tflm/esp32s3_cifar_mobilenet.log
+[15:15:20] tflm_ref/mnist_cnn-ref@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/tflm_ref/esp32s3_mnist_cnn.log
+[16:43:15] tflm_ref/cifar_mobilenet-ref@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/tflm_ref/esp32s3_cifar_mobilenet.log
+[16:47:55] onnx2c/mnist_cnn@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/onnx2c/esp32s3_mnist_cnn.log
+[16:57:16] onnx2c/cifar_mobilenet@80MHz: DONE -> /Users/anirudh/mcugrad/results/logs/device/clock80/onnx2c/esp32s3_cifar_mobilenet.log
+
+SUMMARY
+  ok   mcugrad/mnist_cnn@80MHz
+  ok   mcugrad/mnist_cnn_nofuse@80MHz
+  ok   mcugrad/cifar_mobilenet@80MHz
+  ok   mcugrad/cifar_mobilenet_nofuse@80MHz
+  ok   mcugrad/cifar_mobilenet_randinit@80MHz
+  ok   tflm/mnist_cnn@80MHz
+  ok   tflm/cifar_mobilenet@80MHz
+  ok   tflm_ref/mnist_cnn-ref@80MHz
+  ok   tflm_ref/cifar_mobilenet-ref@80MHz
+  ok   onnx2c/mnist_cnn@80MHz
+  ok   onnx2c/cifar_mobilenet@80MHz
