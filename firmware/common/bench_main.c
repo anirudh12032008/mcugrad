@@ -16,6 +16,17 @@
 #define BENCH_RUNS 5
 #endif
 
+/* Boards whose test set is not byte-addressable (ESP8266: flash allows aligned 32-bit reads
+ * only) define BENCH_FETCH_IMAGE: the board copies image i into bench_image_buf before the
+ * timer starts. Everywhere else the model reads the test set in place. */
+#ifdef BENCH_FETCH_IMAGE
+extern int8_t bench_image_buf[MODEL_INPUT_BYTES];
+void bench_fetch_image(int i);
+#define BENCH_IMAGE(i) bench_image_buf
+#else
+#define BENCH_IMAGE(i) testset_images[i]
+#endif
+
 static uint32_t s_cycles[TESTSET_N];
 static uint32_t s_us[TESTSET_N];
 static int8_t   s_out[MODEL_OUTPUT_BYTES];
@@ -90,15 +101,21 @@ void mcugrad_bench_run(void)
     bench_print("MCUGRAD_RESULT clock_hz=%lu\n", (unsigned long)bench_clock_hz());
 
     bench_stack_repaint();                 /* stack_infer_bytes covers warm-up + timed passes */
-    model_run(testset_images[0], s_out);   /* warm-up (XIP cache), untimed */
+#ifdef BENCH_FETCH_IMAGE
+    bench_fetch_image(0);
+#endif
+    model_run(BENCH_IMAGE(0), s_out);      /* warm-up (XIP cache), untimed */
 
     for (r = 0; r < BENCH_RUNS; r++) {
         uint32_t h = BENCH_FNV1A_INIT;
         for (i = 0; i < TESTSET_N; i++) {
+#ifdef BENCH_FETCH_IMAGE
+            bench_fetch_image(i);                  /* untimed */
+#endif
             bench_mark(1);
             uint32_t c0 = bench_cycles();
             uint64_t t0 = bench_micros();
-            model_run(testset_images[i], s_out);
+            model_run(BENCH_IMAGE(i), s_out);
             uint64_t t1 = bench_micros();
             uint32_t c1 = bench_cycles();
             bench_mark(0);
