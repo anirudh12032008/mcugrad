@@ -149,7 +149,14 @@ def main() -> int:
                 uf2 = next(iter(glob.glob(str(bdir / "*.uf2"))), None)
             if not uf2:
                 raise RuntimeError(f"no .uf2 in {bdir}")
-            run([PICOTOOL, "load", "-f", "-v", "-x", uf2], buildlog)
+            try:
+                run([PICOTOOL, "load", "-f", "-v", "-x", uf2], buildlog)
+            except RuntimeError:   # macOS: -f's reboot re-enumerates slower than picotool waits
+                t0 = time.monotonic()
+                while time.monotonic() - t0 < 15 and subprocess.run(
+                        [PICOTOOL, "info"], capture_output=True).returncode:
+                    time.sleep(0.5)
+                run([PICOTOOL, "load", "-v", "-x", uf2], buildlog)
             for i, suffix in enumerate(("", ".rep2")[:a.reps]):
                 if i:
                     run([PICOTOOL, "reboot", "-f"], buildlog)

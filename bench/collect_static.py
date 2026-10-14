@@ -59,7 +59,7 @@ sys.path.insert(0, str(ROOT / "firmware"))
 import parse_uart  # noqa: E402  (repo-local, stdlib only)
 
 PENDING = "PENDING DEVICE"
-BOARDS = ("rp2040", "esp32s3")
+BOARDS = ("rp2040", "esp32s3", "esp32")   # esp32: original ESP32 (WROVER), no .size files; sizes from the board log
 NOFUSE = "_nofuse"       # firmware/generated/<model>_nofuse -> model=<model>, fusion=off
 COLS = ["board", "runtime", "model", "quant", "fusion", "planner", "n", "acc",
         "cycles_median", "us_median", "arena_bytes", "static_ram_bytes",
