@@ -2,21 +2,29 @@
 \toprule
 Board & Runtime & Model & Flash & RAM & Arena \\
 \midrule
-rp2040 & mcugrad & cifar\_mobilenet & 98 & 31 & 20 \\
-rp2040 & mcugrad & mnist\_cnn & 52 & 23 & 8 \\
-esp32s3 & mcugrad & cifar\_mobilenet & 238 & 37 & 20 \\
-esp32s3 & mcugrad & mnist\_cnn & 200 & 29 & 8 \\
-rp2040 & tflm & cifar\_mobilenet & 222 & 110 & --- \\
-rp2040 & tflm & mnist\_cnn & 172 & 65 & --- \\
-esp32s3 & tflm & cifar\_mobilenet & 359 & 113 & --- \\
-esp32s3 & tflm & mnist\_cnn & 287 & 68 & --- \\
-rp2040 & tflm\_ref & cifar\_mobilenet & 187 & 110 & --- \\
-rp2040 & tflm\_ref & mnist\_cnn & 149 & 65 & --- \\
-esp32s3 & tflm\_ref & cifar\_mobilenet & 325 & 113 & --- \\
-esp32s3 & tflm\_ref & mnist\_cnn & 272 & 68 & --- \\
+rp2040 & mcugrad & cifar\_mobilenet & 100 & 31 & 20 \\
+rp2040 & mcugrad & mnist\_cnn & 54 & 23 & 8 \\
+esp32s3 & mcugrad & cifar\_mobilenet & 252 & 37 & 20 \\
+esp32s3 & mcugrad & mnist\_cnn & 204 & 29 & 8 \\
+esp32 & mcugrad & cifar\_mobilenet & 191 & 33 & 20 \\
+esp32 & mcugrad & mnist\_cnn & 143 & 25 & 8 \\
+rp2040 & tflm & cifar\_mobilenet & 222 & 110 & 44 \\
+rp2040 & tflm & mnist\_cnn & 172 & 65 & 9 \\
+esp32s3 & tflm & cifar\_mobilenet & 361 & 113 & 44 \\
+esp32s3 & tflm & mnist\_cnn & 289 & 68 & 9 \\
+esp32 & tflm & cifar\_mobilenet & 263 & 109 & 44 \\
+esp32 & tflm & mnist\_cnn & 206 & 64 & 9 \\
+rp2040 & tflm\_ref & cifar\_mobilenet & 187 & 110 & 44 \\
+rp2040 & tflm\_ref & mnist\_cnn & 149 & 65 & 9 \\
+esp32s3 & tflm\_ref & cifar\_mobilenet & 326 & 113 & 44 \\
+esp32s3 & tflm\_ref & mnist\_cnn & 274 & 68 & 9 \\
+esp32 & tflm\_ref & cifar\_mobilenet & 256 & 109 & 44 \\
+esp32 & tflm\_ref & mnist\_cnn & 203 & 64 & 9 \\
 rp2040 & onnx2c & cifar\_mobilenet & 103 & 203 & 192 \\
 rp2040 & onnx2c & mnist\_cnn & 56 & 95 & 80 \\
-esp32s3 & onnx2c & cifar\_mobilenet & 242 & 209 & 192 \\
-esp32s3 & onnx2c & mnist\_cnn & 200 & 101 & 80 \\
+esp32s3 & onnx2c & cifar\_mobilenet & 253 & 209 & 192 \\
+esp32s3 & onnx2c & mnist\_cnn & 205 & 101 & 80 \\
+esp32 & onnx2c & cifar\_mobilenet & --- & --- & 192 \\
+esp32 & onnx2c & mnist\_cnn & 145 & 97 & 80 \\
 \bottomrule
 \end{tabular}

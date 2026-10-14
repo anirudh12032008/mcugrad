@@ -2,21 +2,29 @@
 \toprule
 Board & Runtime & Model & Latency (ms) & Acc (\%) & Stack (B) \\
 \midrule
-rp2040 & mcugrad & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & mcugrad & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & mcugrad & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & mcugrad & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & tflm & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & tflm & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & tflm & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & tflm & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & tflm\_ref & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & tflm\_ref & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & tflm\_ref & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & tflm\_ref & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & onnx2c & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-rp2040 & onnx2c & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & onnx2c & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
-esp32s3 & onnx2c & mnist\_cnn & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
+rp2040 & mcugrad & cifar\_mobilenet & 179.54 & 83.25 & 816 \\
+rp2040 & mcugrad & mnist\_cnn & 30.05 & 98.20 & 764 \\
+esp32s3 & mcugrad & cifar\_mobilenet & 99.69 & 83.25 & 1,536 \\
+esp32s3 & mcugrad & mnist\_cnn & 14.39 & 98.20 & 1,536 \\
+esp32 & mcugrad & cifar\_mobilenet & 113.08 & 83.25 & 1,376 \\
+esp32 & mcugrad & mnist\_cnn & 17.08 & 98.20 & 1,376 \\
+rp2040 & tflm & cifar\_mobilenet & 215.62 & 83.25 & 1,708 \\
+rp2040 & tflm & mnist\_cnn & 42.83 & 98.20 & 1,692 \\
+esp32s3 & tflm & cifar\_mobilenet & 25.93 & 83.25 & 2,776 \\
+esp32s3 & tflm & mnist\_cnn & 6.72 & 98.20 & 2,480 \\
+esp32 & tflm & cifar\_mobilenet & 137.17 & 83.25 & 1,844 \\
+esp32 & tflm & mnist\_cnn & 31.27 & 98.20 & 1,852 \\
+rp2040 & tflm\_ref & cifar\_mobilenet & 588.67 & 83.25 & 1,236 \\
+rp2040 & tflm\_ref & mnist\_cnn & 118.34 & 98.20 & 1,384 \\
+esp32s3 & tflm\_ref & cifar\_mobilenet & 858.69 & 83.25 & 2,152 \\
+esp32s3 & tflm\_ref & mnist\_cnn & 144.86 & 98.20 & 2,136 \\
+esp32 & tflm\_ref & cifar\_mobilenet & 381.94 & 83.25 & 1,844 \\
+esp32 & tflm\_ref & mnist\_cnn & 68.79 & 98.20 & 1,844 \\
+rp2040 & onnx2c & cifar\_mobilenet & 2480.07 & 83.25 & 764 \\
+rp2040 & onnx2c & mnist\_cnn & 383.36 & 98.20 & 776 \\
+esp32s3 & onnx2c & cifar\_mobilenet & 85.15 & 83.50 & 1,528 \\
+esp32s3 & onnx2c & mnist\_cnn & 16.26 & 98.20 & 1,528 \\
+esp32 & onnx2c & cifar\_mobilenet & \todo{MEASURE} & \todo{MEASURE} & \todo{MEASURE} \\
+esp32 & onnx2c & mnist\_cnn & 17.53 & 98.20 & 1,372 \\
 \bottomrule
 \end{tabular}

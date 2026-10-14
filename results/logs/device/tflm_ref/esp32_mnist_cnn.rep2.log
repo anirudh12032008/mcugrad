@@ -1,0 +1,90 @@
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:5180
+ho 0 tail 12 room 4
+load:0x40078000,len:15340
+load:0x40080400,len:3800
+entry 0x40080624
+I (29) boot: ESP-IDF v5.5.5 2nd stage bootloader
+I (29) boot: compile time Oct 13 2026 18:49:49
+I (29) boot: Multicore bootloader
+I (31) boot: chip revision: v3.1
+I (33) boot.esp32: SPI Speed      : 40MHz
+I (37) boot.esp32: SPI Mode       : DIO
+I (41) boot.esp32: SPI Flash Size : 4MB
+I (44) boot: Enabling RNG early entropy source...
+I (49) boot: Partition Table:
+I (51) boot: ## Label            Usage          Type ST Offset   Length
+I (58) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (64) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (71) boot:  2 factory          factory app      00 00 00010000 00300000
+I (77) boot: End of partition table
+I (81) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=ca1cch (827852) map
+I (371) esp_image: segment 1: paddr=000da1f4 vaddr=3ffb0000 size=01d58h (  7512) load
+I (374) esp_image: segment 2: paddr=000dbf54 vaddr=40080000 size=040c4h ( 16580) load
+I (381) esp_image: segment 3: paddr=000e0020 vaddr=400d0020 size=1bae4h (113380) map
+I (421) esp_image: segment 4: paddr=000fbb0c vaddr=400840c4 size=06a14h ( 27156) load
+I (432) esp_image: segment 5: paddr=00102528 vaddr=50000000 size=00020h (    32) load
+I (438) boot: Loaded app from partition at offset 0x10000
+I (438) boot: Disabling RNG early entropy source...
+I (450) cpu_start: Multicore app
+I (459) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (459) cpu_start: Pro cpu start user code
+I (459) cpu_start: cpu freq: 240000000 Hz
+I (461) app_init: Application information:
+I (465) app_init: Project name:     mcugrad_tflm_bench
+I (469) app_init: App version:      fin-m1-45-g9075222-dirty
+I (475) app_init: Compile time:     Oct 13 2026 18:50:24
+I (480) app_init: ELF file SHA256:  c2147d60d...
+I (484) app_init: ESP-IDF:          v5.5.5
+I (488) efuse_init: Min chip rev:     v0.0
+I (492) efuse_init: Max chip rev:     v3.99 
+I (496) efuse_init: Chip rev:         v3.1
+I (500) heap_init: Initializing. RAM available for dynamic allocation:
+I (506) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (511) heap_init: At 3FFC0018 len 0001FFE8 (127 KiB): DRAM
+I (516) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (522) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (527) heap_init: At 4008AAD8 len 00015528 (85 KiB): IRAM
+I (534) spi_flash: detected chip: generic
+I (536) spi_flash: flash io: dio
+I (540) main_task: Started on CPU0
+I (540) main_task: Calling app_main()
+MCUGRAD_RESULT heap_free_bytes=237856
+MCUGRAD_BEGIN
+MCUGRAD_RESULT board=esp32s3
+MCUGRAD_RESULT model=mnist_cnn
+MCUGRAD_RESULT quant=int8_pc
+MCUGRAD_RESULT runtime=tflm
+MCUGRAD_RESULT clock_hz=240000000
+MCUGRAD_RESULT runs=5
+MCUGRAD_RESULT n_images=1000
+MCUGRAD_RESULT correct=982
+MCUGRAD_RESULT accuracy=0.9820
+MCUGRAD_RESULT cycles_min=16490175
+MCUGRAD_RESULT cycles_mean=16510279
+MCUGRAD_RESULT cycles_max=16540800
+MCUGRAD_RESULT cycles_run_medians=16510141,16510306,16510023,16510282,16510087
+MCUGRAD_RESULT cycles_median=16510141
+MCUGRAD_RESULT us_min=68709
+MCUGRAD_RESULT us_mean=68792
+MCUGRAD_RESULT us_max=68920
+MCUGRAD_RESULT us_run_medians=68792,68792,68791,68792,68791
+MCUGRAD_RESULT us_median=68792
+MCUGRAD_RESULT arena_bytes=9532
+MCUGRAD_RESULT arena_capacity_bytes=47744
+MCUGRAD_RESULT stack_high_water_bytes=1844
+MCUGRAD_RESULT static_ram_bytes=65552
+MCUGRAD_RESULT flash_bytes=992624
+MCUGRAD_RESULT harness_version=2
+MCUGRAD_RESULT marker_pin=GPIO4
+MCUGRAD_RESULT clock_measured_khz=240001
+MCUGRAD_RESULT stack_infer_bytes=1348
+MCUGRAD_RESULT out_hash=600e5883
+MCUGRAD_RESULT out_hash_runs_equal=1
+MCUGRAD_RESULT tflm_kernels=reference
+MCUGRAD_DONE

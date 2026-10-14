@@ -49,13 +49,16 @@ RP2040 the generated MNIST model needs \LinkmapRpMcugradMnistCnnModelRuntimeKb\,
 runtime flash against \LinkmapRpTflmMnistCnnModelRuntimeKb\,KB for TFLM
 and \LinkmapRpOnnxTwocMnistCnnModelRuntimeKb\,KB for the onnx2c code generator (linker map), and
 \StaticRamRpMnistCnn\,KB of static RAM against \StaticRamRpTflmMnistCnnTightArena\,KB for TFLM
-with a host-measured right-sized arena and \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c. Under
-ARMv6-M emulation it retires
-\EmuArmRatioCifarMobilenet--\EmuArmRatioMnistCnn$\times$ fewer instructions per inference than
-TFLM with reference kernels (instruction counts, not latency). We also state a pre-registered,
-falsifiable device claim with its refutation rule. Its flash leg already holds from linker maps
-on both boards; its latency, peak-RAM and accuracy legs (\DevClaimLegsPending\ verdicts) await a
-board, so this paper reports no measured latency.
+with a host-measured right-sized arena and \StaticRamRpOnnxTwocMnistCnn\,KB for onnx2c. On a
+Raspberry Pi Pico it runs MNIST in \DevRpMcugradMnistCnnMsMedian\,ms and the CIFAR-10 MobileNet in
+\DevRpMcugradCifarMobilenetMsMedian\,ms, \DevLatRatioRpTflmMnistCnn$\times$ and
+\DevLatRatioRpTflmCifarMobilenet$\times$ faster than TFLM with CMSIS-NN kernels and
+\DevLatRatioRpTflmRefMnistCnn$\times$ and \DevLatRatioRpTflmRefCifarMobilenet$\times$ faster than
+TFLM with reference kernels, with output identical to TFLM's on every test image. On an ESP32-S3
+it beats TFLM's reference kernels by \DevLatRatioEspTflmRefMnistCnn$\times$ and
+\DevLatRatioEspTflmRefCifarMobilenet$\times$, but TFLM with the vendor's SIMD ESP-NN kernels is
+faster than it. A pre-registered, falsifiable device claim, tested on both boards, holds in all
+\DevClaimLegsHolds\ of its leg verdicts.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -116,10 +119,8 @@ plus stack high-water) than TFLM with either reference or vendor-optimized kerne
 reporting output and top-1 accuracy identical to TFLM's reference kernels on the embedded test
 set. One cell (one board, one model) failing one leg refutes it, with no averaging, and a
 latency win whose run-medians overlap is \emph{inconclusive}. Vendor-optimized kernels and
-onnx2c are reported, not claimed. Leg F is decided today from linker maps and reads \DevClaimRpMnistCnnF, \DevClaimRpCifarMobilenetF,
-\DevClaimEspMnistCnnF\ and \DevClaimEspCifarMobilenetF\ for the RP2040 and ESP32-S3 cells of
-\texttt{mnist\_cnn} and \texttt{cifar\_mobilenet}. Legs L, R and A await a board, and the
-overall verdict reads \DevClaimOverall.
+onnx2c are reported, not claimed. Leg F is decided from linker maps and legs L, R and A from
+on-device captures (Sec.~\ref{sec:claim}); the overall verdict reads \DevClaimOverall.
 
 \section{Related Work}
 \textbf{Runtimes and generators.} TFLM~\cite{david2021tflm} is the reference MCU
@@ -237,10 +238,10 @@ of the linked ELF, captured under \texttt{results/sizes/}. The GNU \texttt{ld} m
 attributes every flash byte to the \emph{model} (weights, requantization tables), the
 \emph{runtime} (kernels, interpreter), the \emph{platform} (SDK, C library, harness) or the
 embedded \emph{test set}~\cite{banbury2021micronets}, with groups summing to the ELF total to
-the byte. Runtimes are compared on model plus runtime. No board was available for this paper, so every
-latency, on-device accuracy and stack cell is \todo{MEASURE}. Sec.~\ref{sec:footprint} reports
+the byte. Runtimes are compared on model plus runtime. Latency, on-device accuracy and stack are
+captured on a Raspberry Pi Pico~WH and an ESP32-S3 board. Sec.~\ref{sec:footprint} reports
 what the ELFs and the host determine, Sec.~\ref{sec:emu} what QEMU determines, and
-Sec.~\ref{sec:claim} the state of the device claim.
+Sec.~\ref{sec:claim} the device measurements and the claim.
 
 \subsection{Device measurement protocol}\label{sec:protocol}
 One path leads into \texttt{results/device.csv}: \texttt{make measure} builds an image, flashes
@@ -393,8 +394,8 @@ no kernel or planner bug; weights and data are random, so it tests the compiler,
 \centering\caption{Flash excluding the embedded test set (so still including SDK, C library and
 harness), static RAM (.data + .bss, including the arena) and planned arena, in KB, from the
 linked ELFs. TFLM's static RAM includes its shipped, over-provisioned arena; its Arena cell is
---- because the arena it needs is measured on the device, which is pending (the host-measured
-figure is in the text). Arena is not one quantity across runtimes.}
+--- because its interpreter sizes the arena at run time (the host-measured
+right-sized figure is in the text). Arena is not one quantity across runtimes.}
 \label{tab:device}
 \fittable{\input{tables/device}}
 \end{table}
@@ -490,8 +491,25 @@ Cortex-M0 model is not an RP2040, and the comparison is against TFLM's portable 
 isolating interpreter and kernel-structure overhead from vendor SIMD. CMSIS-NN and ESP-NN
 latency is reported, not claimed (Sec.~\ref{sec:claim}).
 
-\subsection{Device claim status}\label{sec:claim}
-No board was attached for this paper, so the claim is tested only in part. Leg F is decided from
+\subsection{On-device results and claim}\label{sec:claim}
+Table~\ref{tab:latency} gives the on-device medians. Its \texttt{esp32} rows are an original
+ESP32 (WROVER, Xtensa LX6), measured after the claim was registered and outside it; onnx2c's
+\texttt{cifar\_mobilenet} does not link there (static RAM exceeds DRAM). On the RP2040, TFLM takes
+\DevLatRatioRpTflmMnistCnn$\times$ (\texttt{mnist\_cnn}) and \DevLatRatioRpTflmCifarMobilenet$\times$
+(\texttt{cifar\_mobilenet}) mcugrad's latency with CMSIS-NN kernels, \DevLatRatioRpTflmRefMnistCnn$\times$
+and \DevLatRatioRpTflmRefCifarMobilenet$\times$ with reference kernels, and onnx2c, whose QDQ graph
+runs in soft float on the M0+, \DevLatRatioRpOnnxTwocMnistCnn$\times$ and
+\DevLatRatioRpOnnxTwocCifarMobilenet$\times$. On the ESP32-S3 the reference-kernel ratios are
+\DevLatRatioEspTflmRefMnistCnn$\times$ and \DevLatRatioEspTflmRefCifarMobilenet$\times$, but TFLM with
+ESP-NN's SIMD kernels takes only \DevLatRatioEspTflmMnistCnn$\times$ and
+\DevLatRatioEspTflmCifarMobilenet$\times$ mcugrad's scalar C, and onnx2c
+\DevLatRatioEspOnnxTwocMnistCnn$\times$ and \DevLatRatioEspOnnxTwocCifarMobilenet$\times$. Fusion
+lowers RP2040 latency from \DevRpMcugradMnistCnnNofuseMsMedian\ to \DevRpMcugradMnistCnnMsMedian\,ms
+and from \DevRpMcugradCifarMobilenetNofuseMsMedian\ to \DevRpMcugradCifarMobilenetMsMedian\,ms. Peak
+RAM on the RP2040 is \DevPeakRamRpMcugradMnistCnn\ and \DevPeakRamRpMcugradCifarMobilenet\,KB against
+\DevPeakRamRpTflmMnistCnn\ and \DevPeakRamRpTflmCifarMobilenet\,KB for TFLM. Every fused mcugrad and TFLM
+capture of a model on a board reports the same output hash (e.g.\ \DevRpMcugradMnistCnnOutHash\ for
+\texttt{mnist\_cnn}), so leg A holds bit-exactly, not only in accuracy. Leg F is decided from
 the linker maps and reads \DevClaimRpMnistCnnF, \DevClaimRpCifarMobilenetF,
 \DevClaimEspMnistCnnF\ and \DevClaimEspCifarMobilenetF\ in the four cells. The model-plus-runtime
 flash behind it (KB; mcugrad against TFLM with vendor and with reference kernels) is, on the
@@ -506,22 +524,19 @@ and \LinkmapEspTflmRefMnistCnnModelRuntimeKb\ for \texttt{mnist\_cnn} and
 for \texttt{cifar\_mobilenet}. Of the sixteen leg verdicts \DevClaimLegsHolds\ hold,
 \DevClaimLegsRefuted\ are refuted, \DevClaimLegsInconclusive\ are inconclusive and
 \DevClaimLegsPending\ are pending (Table~\ref{tab:latency} shows the latency cells), so the
-claim as a whole reads \DevClaimOverall. We make no latency statement: the QEMU instruction
-ratios (Sec.~\ref{sec:emu}) are a reason to expect leg L to hold on a Cortex-M0+, not evidence
-for it.
+claim as a whole reads \DevClaimOverall.
 \begin{table}[t]
-\centering\caption{On-device median latency, accuracy and stack high-water per image. This
-table awaits a board: cells are generated and will fill from results/device.csv; none
-is estimated or taken from emulation.}
+\centering\caption{On-device median latency (median of five run-medians), accuracy and stack
+high-water per image, from results/device.csv; nothing is estimated or taken from emulation.}
 \label{tab:latency}
 \fittable{\input{tables/device_latency}}
 \end{table}
 
 \section{Limitations and Threats to Validity}
-Every latency, on-device accuracy and stack cell awaits a board (emulation, Sec.~\ref{sec:emu},
-is no substitute; the procedure is in \texttt{HARDWARE\_TODO.md}). Energy per inference needs a
-bench instrument and is not measured (\EnergyRpMcugradMnistCnnUj\,$\mu$J for \texttt{mnist\_cnn}
-on the RP2040); no energy claim is made.
+Device results come from one board of each kind; we did not measure chip-to-chip spread.
+mcugrad's kernels are scalar C, so a runtime with vendor SIMD kernels (ESP-NN on the ESP32-S3) can
+beat it, and does. Energy per inference needs a bench instrument and is not measured; no energy
+claim is made.
 
 \textbf{Measurement caveats.} RP2040 ``cycles'' are the microsecond timer scaled by the clock
 (no DWT on the Cortex-M0+), the same measurement as the time. Stack high-water is not comparable
@@ -564,8 +579,8 @@ differential check at every stage. The checks found one portability rule: requan
 multipliers must be derived from float32 scales, or a runtime silently disagrees with TFLM on
 a measurable fraction of images, occasionally in the predicted class, while agreeing on
 accuracy. On the RP2040 the generated code needs a fraction of the interpreter's flash and, against
-onnx2c, of the RAM. On-device latency, tested against a pre-registered refutation rule, is the
-next measurement.
+onnx2c, of the RAM, and on a Pico it is faster than TFLM even with CMSIS-NN kernels, so the
+pre-registered claim holds on both boards.
 
 \section*{Acknowledgment}
 Claude (Anthropic) was used for code, experiment orchestration and drafting under the

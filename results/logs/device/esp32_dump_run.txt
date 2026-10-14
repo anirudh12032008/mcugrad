@@ -1,0 +1,1 @@
+/var/folders/f_/wys08scj45573rh37ntrx02h0000gn/T//esp32_chain.sh:6: no such file or directory: python3 bench/device_run_esp32s3.py --chip esp32 --port /dev/cu.usbserial-0001

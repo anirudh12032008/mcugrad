@@ -1,0 +1,44 @@
+[20:38:51] mcugrad/mnist_cnn[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_mnist_cnn.log
+[20:40:20] mcugrad/mnist_cnn[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_mnist_cnn.rep2.log
+[20:42:23] mcugrad/mnist_cnn_nofuse[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_mnist_cnn_nofuse.log
+[20:44:13] mcugrad/mnist_cnn_nofuse[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_mnist_cnn_nofuse.rep2.log
+[20:48:43] mcugrad/cifar_mobilenet[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet.log
+[20:52:36] mcugrad/cifar_mobilenet[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet.rep2.log
+[20:58:04] mcugrad/cifar_mobilenet_nofuse[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet_nofuse.log
+[21:02:55] mcugrad/cifar_mobilenet_nofuse[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet_nofuse.rep2.log
+[21:05:16] mcugrad/cifar_mobilenet_randinit[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet_randinit.log
+[21:07:13] mcugrad/cifar_mobilenet_randinit[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32_cifar_mobilenet_randinit.rep2.log
+[21:10:15] tflm/mnist_cnn[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32_mnist_cnn.log
+[21:12:54] tflm/mnist_cnn[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32_mnist_cnn.rep2.log
+[21:18:14] tflm/cifar_mobilenet[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32_cifar_mobilenet.log
+[21:22:52] tflm/cifar_mobilenet[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32_cifar_mobilenet.rep2.log
+[21:28:57] tflm_ref/mnist_cnn-ref[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32_mnist_cnn.log
+[21:34:44] tflm_ref/mnist_cnn-ref[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32_mnist_cnn.rep2.log
+[21:48:14] tflm_ref/cifar_mobilenet-ref[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32_cifar_mobilenet.log
+[22:01:02] tflm_ref/cifar_mobilenet-ref[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32_cifar_mobilenet.rep2.log
+[22:02:52] onnx2c/mnist_cnn[esp32]: DONE -> /Users/anirudh/mcugrad/results/logs/device/onnx2c/esp32_mnist_cnn.log
+[22:04:22] onnx2c/mnist_cnn[esp32].rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/onnx2c/esp32_mnist_cnn.rep2.log
+[22:04:25] onnx2c/cifar_mobilenet[esp32]: -p /dev/cu.usbserial-0001 flash failed in /Users/anirudh/mcugrad/firmware/onnx2c/esp32s3/build-esp32-cifar_mobilenet, see /Users/anirudh/mcugrad/results/logs/device/onnx2c/esp32_cifar_mobilenet.build.txt
+
+SUMMARY
+  ok   mcugrad/mnist_cnn[esp32]
+  ok   mcugrad/mnist_cnn[esp32].rep2
+  ok   mcugrad/mnist_cnn_nofuse[esp32]
+  ok   mcugrad/mnist_cnn_nofuse[esp32].rep2
+  ok   mcugrad/cifar_mobilenet[esp32]
+  ok   mcugrad/cifar_mobilenet[esp32].rep2
+  ok   mcugrad/cifar_mobilenet_nofuse[esp32]
+  ok   mcugrad/cifar_mobilenet_nofuse[esp32].rep2
+  ok   mcugrad/cifar_mobilenet_randinit[esp32]
+  ok   mcugrad/cifar_mobilenet_randinit[esp32].rep2
+  ok   tflm/mnist_cnn[esp32]
+  ok   tflm/mnist_cnn[esp32].rep2
+  ok   tflm/cifar_mobilenet[esp32]
+  ok   tflm/cifar_mobilenet[esp32].rep2
+  ok   tflm_ref/mnist_cnn-ref[esp32]
+  ok   tflm_ref/mnist_cnn-ref[esp32].rep2
+  ok   tflm_ref/cifar_mobilenet-ref[esp32]
+  ok   tflm_ref/cifar_mobilenet-ref[esp32].rep2
+  ok   onnx2c/mnist_cnn[esp32]
+  ok   onnx2c/mnist_cnn[esp32].rep2
+  FAIL onnx2c/cifar_mobilenet[esp32]

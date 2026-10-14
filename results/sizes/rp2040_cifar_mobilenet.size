@@ -1,30 +1,30 @@
 firmware/rp2040/build-cifar_mobilenet/mcugrad_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   47396   268435712
-.rodata               1278304   268483112
-.binary_info               44   269761416
+.text                   48460   268435712
+.rodata               1278536   268484176
+.binary_info               44   269762712
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
 .tdata                      0   536875048
 .tbss                       0   536875048
-.bss                    27584   536875056
-.heap                    2048   536902640
+.bss                    27592   536875056
+.heap                    2048   536902648
 .scratch_x                  0   537133056
 .scratch_y                  0   537137152
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            234734           0
-.debug_abbrev           38624           0
-.debug_loclists        173144           0
-.debug_aranges           6112           0
-.debug_rnglists         25995           0
-.debug_line            190645           0
-.debug_str              37033           0
-.debug_frame            12772           0
+.debug_info            237354           0
+.debug_abbrev           38916           0
+.debug_loclists        174242           0
+.debug_aranges           6152           0
+.debug_rnglists         26122           0
+.debug_line            192050           0
+.debug_str              37208           0
+.debug_frame            12888           0
 .debug_line_str           834           0
-Total                 2083867
+Total                 2091044
 
 
