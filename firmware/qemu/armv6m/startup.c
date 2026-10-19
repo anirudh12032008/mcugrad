@@ -81,12 +81,38 @@ int DebugVsnprintf(char *buffer, size_t buf_size, const char *format, va_list vl
 size_t bench_static_ram_bytes(void) { return (size_t)(&__bss_end__ - &__data_start__); }
 size_t bench_flash_bytes(void)      { return (size_t)(uintptr_t)&__flash_end__; }
 
+/* High water before the pre-warm-up repaint (which erases the paint below it): kept so that
+ * stack_high_water_bytes stays whole-boot, as in harness v1 (same as firmware/rp2040/main.c). */
+static size_t s_boot_hw;
+
 size_t bench_stack_high_water_bytes(void)
 {
     size_t total = (size_t)(&__StackTop - &__StackBottom);
     size_t untouched = bench_stack_untouched(&__StackBottom, &__StackTop);
     if (untouched == 0) bench_print("MCUGRAD_WARN stack overflowed below __StackBottom\n");
-    return total - untouched;
+    return total - untouched > s_boot_hw ? total - untouched : s_boot_hw;
+}
+
+/* No marker pin and no clock under emulation; the stack repaint is real (same as RP2040). */
+void bench_mark(int level)              { (void)level; }
+const char *bench_marker_pin(void)      { return "none"; }
+uint32_t bench_clock_measured_khz(void) { return 0; }
+
+static char *s_repaint_hi;   /* top of the last repaint: stack_infer_bytes counts up to here */
+
+__attribute__((noinline)) void bench_stack_repaint(void)
+{
+    s_boot_hw = bench_stack_high_water_bytes();   /* before painting */
+    s_repaint_hi = (char *)__builtin_frame_address(0) - STACK_PAINT_MARGIN;
+    bench_stack_paint(&__StackBottom, s_repaint_hi);
+}
+
+/* From the deepest byte touched since the repaint up to __StackTop, the same reference point as
+ * stack_high_water_bytes, so the two keys are comparable (infer <= high water). */
+size_t bench_stack_infer_bytes(void)
+{
+    if (!s_repaint_hi) return 0;
+    return (size_t)(&__StackTop - &__StackBottom) - bench_stack_untouched(&__StackBottom, s_repaint_hi);
 }
 
 #ifdef EMU_CALIBRATE

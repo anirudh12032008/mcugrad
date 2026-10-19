@@ -1,4 +1,4 @@
-firmware/tflm/esp32s3/build-cifar_mobilenet-ref/mcugrad_tflm_bench.elf  :
+build-cifar_mobilenet-ref/mcugrad_tflm_bench.elf  :
 section                   size         addr
 .rtc.text                    0   1611653120
 .rtc.force_fast              0   1611653120
@@ -6,35 +6,35 @@ section                   size         addr
 .rtc.force_slow             32   1342177280
 .rtc_reserved               24   1611661288
 .iram0.vectors            1028   1077362688
-.iram0.text              54451   1077363716
+.iram0.text              54487   1077363716
 .dram0.dummy             39168   1070104576
 .dram0.data              11796   1070143744
 .noinit                      0   1070155540
-.dram0.bss              103816   1070155552
-.flash.text             140876   1107296288
+.dram0.bss              103832   1070155552
+.flash.text             142008   1107296288
 .flash_rodata_dummy     196608   1006632992
 .flash.appdesc             256   1006829600
-.flash.rodata          1353516   1006829856
+.flash.rodata          1353788   1006829856
 .ext_ram.dummy         1572832   1006632992
-.iram0.text_end             73   1077418167
+.iram0.text_end             37   1077418203
 .iram0.data                  0   1077418240
 .iram0.bss                   0   1077418240
-.dram0.heap_start            0   1070259368
-.debug_aranges           26904            0
-.debug_info            5734649            0
-.debug_abbrev           287704            0
-.debug_line            1456875            0
-.debug_frame             64400            0
-.debug_str             1151375            0
-.debug_loc              926506            0
-.debug_ranges           138904            0
+.dram0.heap_start            0   1070259384
+.debug_aranges           26944            0
+.debug_info            5735858            0
+.debug_abbrev           287958            0
+.debug_line            1460176            0
+.debug_frame             64520            0
+.debug_str             1152195            0
+.debug_loc              928962            0
+.debug_ranges           139104            0
 .debug_line_str           6100            0
 .debug_loclists          40309            0
 .debug_rnglists           1596            0
 .comment                    84            0
 .xtensa.info                56            0
-.xt.prop                   996            0
+.xt.prop                  1320            0
 .xt.lit                      8            0
-Total                 13310942
+Total                 13321086
 
 

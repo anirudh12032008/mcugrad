@@ -7,7 +7,7 @@ latency, RAM, flash and accuracy over UART/USB as `MCUGRAD_RESULT key=value` lin
 common/   bench_main.c (portable loop), platform.h (board hooks), model_api.h, testset_api.h
 common/stub/   fake model.[ch] + testset.[ch] so everything builds before codegen exists
 common/host_main.c   host build of the same loop (sanity check, no hardware)
-rp2040/   pico-sdk project        esp32s3/   ESP-IDF v5 project
+rp2040/   pico-sdk project        esp32s3/   ESP-IDF v5 project      esp8266/   arduino-cli sketch (MNIST)
 parse_uart.py   log -> CSV row
 qemu/     ARMv6-M bare-metal port + instruction-count TCG plugin for QEMU (bench/run_emulated.py,
           results/notes/emulation.md): target-ISA correctness + instruction counts, NOT latency
@@ -85,6 +85,37 @@ idf.py size            # if the log says flash_bytes=SEE_IDF_SIZE, paste "Total 
 A build dir created before this partition table landed must be deleted (or `idf.py fullclean`)
 before rebuilding: sdkconfig changes like `CONFIG_PARTITION_TABLE_CUSTOM` don't apply to a
 build dir that was already configured.
+
+## ESP8266 (MNIST only)
+
+Needs `arduino-cli` (`brew install arduino-cli`) with the ESP8266 Arduino core 3.1.2:
+```
+arduino-cli config init --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+arduino-cli core update-index && arduino-cli core install esp8266:esp8266
+```
+The core's toolchain (xtensa-lx106 gcc 10.3) is x86_64 only, so on Apple Silicon it runs under Rosetta.
+The core's pre-build hook writes into `~/Library/Arduino15`, so a sandboxed shell can't run the build.
+
+`esp8266/mcugrad_bench/` is a sketch that wraps the shared loop without editing generated files:
+`board_esp8266.cpp` has the hooks (CCOUNT cycles, `micros64()`, the 4 KB cont-stack high water, no
+marker pin), and three `*_esp8266.c` shims `#include` `bench_main.c`, `model.c` and `testset.c` from
+the `-I` path. The model's weights stay in `.rodata`, which the ESP8266 keeps in DRAM. DRAM is about
+80 KB and flash only allows aligned 32-bit reads, so the shim moves `testset_images` (784 KB) into
+flash (`.irom.text`). `bench_main.c` is built with `BENCH_FETCH_IMAGE`, and the board copies each
+image to RAM with `memcpy_P` (and feeds the watchdog) before the timer starts. This only takes
+effect under that `#ifdef`, so other boards build exactly as before. The test set fills most of the
+1 MB flash window the CPU can map (irom 97% used, about 19 KB left), so the 10k-image set would not fit.
+
+```
+python3 bench/device_run_esp8266.py --build-only [--mhz 160] [--board nodemcuv2]   # build only
+python3 bench/device_run_esp8266.py --port /dev/cu.usbserial-XXXX [--mhz 160]       # build, flash, capture
+```
+Logs go to `results/logs/device/esp8266/esp8266_<model>.log` (80 MHz, the chip default), or to
+`.../esp8266/clock160/` for 160 MHz. Boards with a NodeMCU/Wemos-style auto-reset circuit (RTS to
+EN, DTR to GPIO0) flash and reset unattended. A bare ESP-01/ESP-12 module on a plain USB-serial
+adapter needs GPIO0 held low (FLASH button) while reset is pressed to flash, then GPIO0 released
+and reset pressed again to run. macOS 11+ ships drivers for CH340 and CP2102 (and FTDI), so the board
+appears as `/dev/cu.usbserial-*` (on older macOS with WCH's own driver, `/dev/cu.wchusbserial*`).
 
 ## Collecting the number
 

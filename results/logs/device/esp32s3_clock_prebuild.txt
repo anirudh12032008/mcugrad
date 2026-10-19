@@ -1,0 +1,48 @@
+[10:24:20] mcugrad/mnist_cnn@80MHz: built
+[10:25:42] mcugrad/mnist_cnn_nofuse@80MHz: built
+[10:26:59] mcugrad/cifar_mobilenet@80MHz: built
+[10:28:16] mcugrad/cifar_mobilenet_nofuse@80MHz: built
+[10:29:28] mcugrad/cifar_mobilenet_randinit@80MHz: built
+[10:32:47] tflm/mnist_cnn@80MHz: built
+[10:35:48] tflm/cifar_mobilenet@80MHz: built
+[10:38:35] tflm_ref/mnist_cnn-ref@80MHz: built
+[10:41:21] tflm_ref/cifar_mobilenet-ref@80MHz: built
+[10:42:31] onnx2c/mnist_cnn@80MHz: built
+[10:43:46] onnx2c/cifar_mobilenet@80MHz: built
+
+SUMMARY
+  ok   mcugrad/mnist_cnn@80MHz
+  ok   mcugrad/mnist_cnn_nofuse@80MHz
+  ok   mcugrad/cifar_mobilenet@80MHz
+  ok   mcugrad/cifar_mobilenet_nofuse@80MHz
+  ok   mcugrad/cifar_mobilenet_randinit@80MHz
+  ok   tflm/mnist_cnn@80MHz
+  ok   tflm/cifar_mobilenet@80MHz
+  ok   tflm_ref/mnist_cnn-ref@80MHz
+  ok   tflm_ref/cifar_mobilenet-ref@80MHz
+  ok   onnx2c/mnist_cnn@80MHz
+  ok   onnx2c/cifar_mobilenet@80MHz
+[10:45:01] mcugrad/mnist_cnn@160MHz: built
+[10:46:08] mcugrad/mnist_cnn_nofuse@160MHz: built
+[10:47:22] mcugrad/cifar_mobilenet@160MHz: built
+[10:48:44] mcugrad/cifar_mobilenet_nofuse@160MHz: built
+[10:49:57] mcugrad/cifar_mobilenet_randinit@160MHz: built
+[10:53:18] tflm/mnist_cnn@160MHz: built
+[10:56:06] tflm/cifar_mobilenet@160MHz: built
+[10:58:49] tflm_ref/mnist_cnn-ref@160MHz: built
+[11:01:41] tflm_ref/cifar_mobilenet-ref@160MHz: built
+[11:02:49] onnx2c/mnist_cnn@160MHz: built
+[11:04:04] onnx2c/cifar_mobilenet@160MHz: built
+
+SUMMARY
+  ok   mcugrad/mnist_cnn@160MHz
+  ok   mcugrad/mnist_cnn_nofuse@160MHz
+  ok   mcugrad/cifar_mobilenet@160MHz
+  ok   mcugrad/cifar_mobilenet_nofuse@160MHz
+  ok   mcugrad/cifar_mobilenet_randinit@160MHz
+  ok   tflm/mnist_cnn@160MHz
+  ok   tflm/cifar_mobilenet@160MHz
+  ok   tflm_ref/mnist_cnn-ref@160MHz
+  ok   tflm_ref/cifar_mobilenet-ref@160MHz
+  ok   onnx2c/mnist_cnn@160MHz
+  ok   onnx2c/cifar_mobilenet@160MHz

@@ -1,0 +1,24 @@
+[17:25:20] mcugrad/mnist_cnn+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/esp32s3_mnist_cnn.log
+[17:27:11] mcugrad/mnist_cnn_nofuse+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/esp32s3_mnist_cnn_nofuse.log
+[17:29:40] mcugrad/cifar_mobilenet+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/esp32s3_cifar_mobilenet.log
+[17:32:16] mcugrad/cifar_mobilenet_nofuse+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/esp32s3_cifar_mobilenet_nofuse.log
+[17:34:56] mcugrad/cifar_mobilenet_randinit+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/esp32s3_cifar_mobilenet_randinit.log
+[17:44:45] tflm/mnist_cnn+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/tflm/esp32s3_mnist_cnn.log
+[17:57:33] tflm/cifar_mobilenet+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/tflm/esp32s3_cifar_mobilenet.log
+[18:03:31] tflm_ref/mnist_cnn-ref+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/tflm_ref/esp32s3_mnist_cnn.log
+[18:13:03] tflm_ref/cifar_mobilenet-ref+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/tflm_ref/esp32s3_cifar_mobilenet.log
+[18:15:52] onnx2c/mnist_cnn+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/onnx2c/esp32s3_mnist_cnn.log
+[18:18:29] onnx2c/cifar_mobilenet+dump: DONE -> /Users/anirudh/mcugrad/results/logs/device/dump/onnx2c/esp32s3_cifar_mobilenet.log
+
+SUMMARY
+  ok   mcugrad/mnist_cnn+dump
+  ok   mcugrad/mnist_cnn_nofuse+dump
+  ok   mcugrad/cifar_mobilenet+dump
+  ok   mcugrad/cifar_mobilenet_nofuse+dump
+  ok   mcugrad/cifar_mobilenet_randinit+dump
+  ok   tflm/mnist_cnn+dump
+  ok   tflm/cifar_mobilenet+dump
+  ok   tflm_ref/mnist_cnn-ref+dump
+  ok   tflm_ref/cifar_mobilenet-ref+dump
+  ok   onnx2c/mnist_cnn+dump
+  ok   onnx2c/cifar_mobilenet+dump

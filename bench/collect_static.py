@@ -40,7 +40,9 @@ Every section with a non-zero load address must be named in FLASH/RAM/RESERVED b
 an unknown one is an error rather than a silently wrong total.
 
 Device cells come from `results/logs/device/<board>_<model>.log` (a captured UART session)
-parsed with firmware/parse_uart.py. Anything neither file provides is `PENDING DEVICE`.
+parsed with firmware/parse_uart.py. Anything neither file provides is `PENDING DEVICE`. Only the
+exact `<stem>.log` names are read: `loose/` (--tight-arena pass 1), `failed/`, `*.prev` and
+`*.meta.json` beside them are never evidence.
 
     python3 bench/collect_static.py            # rewrite results/device.csv
     python3 bench/collect_static.py --selftest
@@ -57,15 +59,20 @@ sys.path.insert(0, str(ROOT / "firmware"))
 import parse_uart  # noqa: E402  (repo-local, stdlib only)
 
 PENDING = "PENDING DEVICE"
-BOARDS = ("rp2040", "esp32s3")
+BOARDS = ("rp2040", "esp32s3", "esp32")   # esp32: original ESP32 (WROVER), no .size files; sizes from the board log
 NOFUSE = "_nofuse"       # firmware/generated/<model>_nofuse -> model=<model>, fusion=off
 COLS = ["board", "runtime", "model", "quant", "fusion", "planner", "n", "acc",
         "cycles_median", "us_median", "arena_bytes", "static_ram_bytes",
-        "flash_bytes", "stack_bytes", "clock_hz"]
+        "flash_bytes", "stack_bytes", "clock_hz",
+        # harness_version=2 additions (PENDING DEVICE for a log from an older image)
+        "correct", "us_run_medians", "out_hash", "stack_infer_bytes", "clock_measured_khz",
+        "harness_version"]
 # log key -> csv column (static_ram/flash deliberately absent: the size file wins)
 FROM_LOG = {"n": "n_images", "acc": "accuracy", "cycles_median": "cycles_median",
             "us_median": "us_median", "stack_bytes": "stack_high_water_bytes",
-            "clock_hz": "clock_hz"}
+            "clock_hz": "clock_hz", "correct": "correct", "us_run_medians": "us_run_medians",
+            "out_hash": "out_hash", "stack_infer_bytes": "stack_infer_bytes",
+            "clock_measured_khz": "clock_measured_khz", "harness_version": "harness_version"}
 SECTION = re.compile(r"^(\.\S+)\s+(\d+)\s+(\d+)\s*$", re.M)
 # `size -A` cannot distinguish .data from .bss by anything but its name, so classify by name.
 # Only sections this repo has actually linked are listed. A new target's sections are an
@@ -151,6 +158,7 @@ def row(board: str, name: str, results: Path, generated: Path, runtime: str = "m
     if log_file.exists():
         kv = parse_uart.parse(log_file.read_text(errors="replace"))
         r.update({col: kv[key] for col, key in FROM_LOG.items() if key in kv})
+        r["us_run_medians"] = r["us_run_medians"].replace(",", ";")   # one CSV cell
         if runtime != "mcugrad" and "arena_bytes" in kv:
             r["arena_bytes"] = kv["arena_bytes"]
         for col, key in (("static_ram_bytes", "static_ram_bytes"), ("flash_bytes", "flash_bytes")):

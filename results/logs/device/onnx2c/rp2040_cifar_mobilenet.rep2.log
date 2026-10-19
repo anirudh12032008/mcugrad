@@ -1,0 +1,5 @@
+MCUGRAD_BEGIN
+MCUGRAD_RESULT board=rp2040
+MCUGRAD_RESULT model=cifar_mobilenet
+MCUGRAD_RESULT quant=int8_qdq
+MCUGRAD_RESULT clock_hz=125000000

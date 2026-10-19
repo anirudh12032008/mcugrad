@@ -10,6 +10,9 @@
 #include "esp_ota_ops.h"
 #include "esp_image_format.h"
 #include "esp_heap_caps.h"
+#include "esp_rom_gpio.h"
+#include "soc/gpio_reg.h"
+#include "soc/gpio_sig_map.h"
 #include "platform.h"
 
 /* ESP-IDF linker symbols (also referenced by components/esp_system/startup.c) */
@@ -52,10 +55,67 @@ size_t bench_flash_bytes(void)
 
 /* FreeRTOS pre-fills the task stack with 0xA5 and tracks the minimum free space;
  * on ESP-IDF's port uxTaskGetStackHighWaterMark() is in bytes. */
-size_t bench_stack_high_water_bytes(void)
+static size_t stack_used_since_paint(void)
 {
     return (size_t)CONFIG_ESP_MAIN_TASK_STACK_SIZE - (size_t)uxTaskGetStackHighWaterMark(NULL);
 }
+
+/* High water before the pre-warm-up repaint (which erases the fill below it): kept so that
+ * stack_high_water_bytes stays whole-boot (TFLM AllocateTensors, first printf), as in v1. */
+static size_t s_boot_hw;
+
+size_t bench_stack_high_water_bytes(void)
+{
+    size_t now = stack_used_since_paint();
+    return now > s_boot_hw ? now : s_boot_hw;
+}
+
+/* A true repaint: re-fill [stack start, caller frame - margin) with FreeRTOS's own 0xA5 fill byte,
+ * so uxTaskGetStackHighWaterMark() (which scans for that byte from the stack start) afterwards
+ * reports the minimum free space since the repaint. Only dead stack below the caller is
+ * written; an interrupt taken meanwhile pushes its frame below our sp and is dead on return. */
+#define STACK_PAINT_MARGIN 256   /* Xtensa windowed ABI: leave the spill areas of live frames */
+void bench_stack_repaint(void)
+{
+    s_boot_hw = stack_used_since_paint();   /* before painting */
+    bench_stack_paint(pxTaskGetStackStart(NULL), (char *)esp_cpu_get_sp() - STACK_PAINT_MARGIN);
+}
+size_t bench_stack_infer_bytes(void) { return stack_used_since_paint(); }
+
+/* Energy marker on GPIO4 (docs/DECISIONS.md 2026-10-10, item 5): one W1TS/W1TC register write.
+ * Routed through the IO_MUX/GPIO matrix with the ROM helpers (esp_rom and soc are IDF common
+ * components, so no driver dependency is added to the three images that share this file). */
+#define MARK_GPIO 4
+static void mark_init(void)
+{
+    esp_rom_gpio_pad_select_gpio(MARK_GPIO);
+    esp_rom_gpio_connect_out_signal(MARK_GPIO, SIG_GPIO_OUT_IDX, false, false);
+    REG_WRITE(GPIO_OUT_W1TC_REG, 1u << MARK_GPIO);
+    REG_WRITE(GPIO_ENABLE_W1TS_REG, 1u << MARK_GPIO);
+}
+void bench_mark(int level)
+{
+    REG_WRITE(level ? GPIO_OUT_W1TS_REG : GPIO_OUT_W1TC_REG, 1u << MARK_GPIO);
+}
+const char *bench_marker_pin(void) { return "GPIO4"; }
+
+/* CPU clock measured, not configured: CCOUNT ticks over >= 100 ms of esp_timer (driven from the
+ * 40 MHz XTAL via the systimer, independent of the CPU PLL). Measured once in app_main before
+ * MCUGRAD_BEGIN; interrupts are left as they are (a tick ISR only adds a few us of CCOUNT). */
+static uint32_t s_clock_measured_khz;
+
+static void measure_clock(void)
+{
+    uint32_t c0 = esp_cpu_get_cycle_count(), c1;
+    int64_t t0 = esp_timer_get_time(), t1;
+    do {
+        t1 = esp_timer_get_time();
+    } while (t1 - t0 < 100000);
+    c1 = esp_cpu_get_cycle_count();
+    s_clock_measured_khz = (uint32_t)((uint64_t)(c1 - c0) * 1000u / (uint64_t)(t1 - t0));
+}
+
+uint32_t bench_clock_measured_khz(void) { return s_clock_measured_khz; }
 
 #ifdef BENCH_EMU_CALIBRATE
 /* Emulator self-check, off by default (bench/run_emulated.py, results/notes/emulation.md):
@@ -84,12 +144,14 @@ static void emu_calibrate(void)
 
 void app_main(void)
 {
+    mark_init();   /* marker low from boot */
     vTaskDelay(pdMS_TO_TICKS(500));
 #ifdef BENCH_EMU_CALIBRATE
     emu_calibrate();
 #endif
     bench_print("MCUGRAD_RESULT heap_free_bytes=%lu\n",
                 (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    measure_clock();
     mcugrad_bench_run();
     for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
 }

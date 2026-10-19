@@ -32,3 +32,6 @@ if(TFLM_KERNELS STREQUAL "reference")
 elseif(NOT TFLM_KERNELS STREQUAL "optimized")
   message(FATAL_ERROR "TFLM_KERNELS must be optimized or reference, got '${TFLM_KERNELS}'")
 endif()
+# printed as MCUGRAD_RESULT tflm_kernels=..., so a tflm and a tflm_ref log can be told apart
+idf_component_get_property(_main_lib main COMPONENT_LIB)
+target_compile_definitions(${_main_lib} PRIVATE TFLM_KERNELS_NAME="${TFLM_KERNELS}")

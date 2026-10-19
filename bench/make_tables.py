@@ -8,6 +8,8 @@ Usage: python bench/make_tables.py [results_dir] [tables_dir]
 from __future__ import annotations
 
 import csv
+import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -640,3 +642,220 @@ def host_tflm_n() -> None:
 
 if __name__ == "__main__":
     host_tflm_n()
+
+
+# --- device latency / accuracy / stack / energy macros (append-only) --------------------------
+
+TODO_MEASURE = r"\todo{MEASURE}"
+_BOARD = {"rp2040": "Rp", "esp32s3": "Esp"}
+
+
+_NUM = re.compile(r"[0-9]+(\.[0-9]+)?")  # plain non-negative decimals only: no nan/inf/e-notation/sign
+
+
+def _f(s) -> float | None:
+    """A csv cell as a float, or None for PENDING DEVICE / empty / absent / anything not a plain decimal."""
+    return float(s) if isinstance(s, str) and _NUM.fullmatch(s) else None
+
+
+def _val(s, fmt) -> str:
+    """fmt(float) for a plain-decimal cell, \\todo{MEASURE} for PENDING DEVICE / empty / absent / nan / inf."""
+    v = _f(s)
+    return TODO_MEASURE if v is None else fmt(v)
+
+
+def _runs(s) -> list[float] | None:
+    """us_run_medians cell 'a;b;c;d;e' -> floats, None unless every part is a plain decimal."""
+    v = [_f(p) for p in s.split(";")] if isinstance(s, str) else []
+    return v if v and None not in v else None
+
+
+def _leg_l(a: dict[str, str], b: dict[str, str]) -> str:
+    """Leg L of runtime row a against b: holds / refuted / inconclusive (run-median ranges
+    [min,max] overlap, touching included) / \\todo{MEASURE} while either side is pending."""
+    ua, ub = _f(a.get("us_median")), _f(b.get("us_median"))
+    ra, rb = _runs(a.get("us_run_medians")), _runs(b.get("us_run_medians"))
+    if ua is None or ub is None or ra is None or rb is None:
+        return TODO_MEASURE
+    if min(ra) <= max(rb) and min(rb) <= max(ra):
+        return "inconclusive"
+    return "holds" if ua < ub else "refuted"
+
+
+_FIELDS = {  # Field -> (device.csv column, formatter)
+    "UsMedian": ("us_median", lambda v: f"{v:,.0f}"),
+    "MsMedian": ("us_median", lambda v: f"{v / 1000:.1f}"),
+    "CyclesMedian": ("cycles_median", lambda v: f"{v:,.0f}"),
+    "Acc": ("acc", lambda v: f"{100 * v:.2f}"),
+    "N": ("n", lambda v: f"{v:,.0f}"),
+    "StackBytes": ("stack_bytes", lambda v: f"{v:,.0f}"),
+    "ClockMhz": ("clock_hz", lambda v: f"{v / 1e6:.0f}"),
+    "ArenaKb": ("arena_bytes", lambda v: f"{v / 1024:,.0f}"),
+    "StaticRamKb": ("static_ram_bytes", lambda v: f"{v / 1024:,.0f}"),
+    "FlashKb": ("flash_bytes", lambda v: f"{v / 1024:,.0f}"),
+    # harness v2 columns (bench/collect_static.py appends them; absent in an older device.csv -> todo)
+    "Correct": ("correct", lambda v: f"{v:,.0f}"),
+    "StackInferBytes": ("stack_infer_bytes", lambda v: f"{v:,.0f}"),
+    "ClockMeasuredMhz": ("clock_measured_khz", lambda v: f"{v / 1000:.1f}"),
+}
+
+
+def device_macros(dev, energy) -> dict[str, str]:
+    m: dict[str, str] = {}
+    rows = [(_BOARD[r["board"]], camel(r["runtime"]), camel(r["model"]),
+             "" if r["fusion"] == "on" else "Nofuse", r)
+            for r in dev or [] if r["planner"] == "on" and r["board"] in _BOARD]
+    for b, rt, mod, nf, r in rows:
+        for field, (col, fmt) in _FIELDS.items():
+            if field == "CyclesMedian" and b == "Rp":
+                continue  # RP2040 cycles would be time_us_64()*125 (no DWT on the M0+): not emitted
+            m[f"Dev{b}{rt}{mod}{nf}{field}"] = _val(r.get(col), fmt)
+        m[f"Dev{b}{rt}{mod}{nf}RunSpreadPct"] = _spread_pct(r)
+        m[f"Dev{b}{rt}{mod}{nf}OutHash"] = _hash8(r.get("out_hash")) or TODO_MEASURE
+        # peak RAM = static RAM + stack high-water mark; todo while either is pending.
+        # "KB" in these macros is KiB (divisor 1024), as in StaticRamKb / ArenaKb / FlashKb above.
+        pk = _peak(r)
+        m[f"DevPeakRam{b}{rt}{mod}{nf}"] = TODO_MEASURE if pk is None else f"{pk / 1024:,.0f}"
+        if not nf:
+            m[f"Energy{b}{rt}{mod}Uj"] = m[f"Energy{b}{rt}{mod}Mw"] = TODO_MEASURE
+    ours = {(b, mod): r for b, rt, mod, nf, r in rows if rt == "Mcugrad" and not nf}
+    for b, rt, mod, nf, r in rows:
+        if rt != "Mcugrad" and not nf and (b, mod) in ours:
+            us, uo = _f(r.get("us_median")), _f(ours[(b, mod)].get("us_median"))
+            if _leg_l(ours[(b, mod)], r) == "inconclusive":
+                m[f"DevLatRatio{b}{rt}{mod}"] = "inconclusive"  # the run-median ranges overlap: no ratio claim
+            else:
+                m[f"DevLatRatio{b}{rt}{mod}"] = TODO_MEASURE if us is None or not uo else f"{us / uo:.2f}"
+    m["DevRowsTotal"] = str(len(dev or []))
+    m["DevRowsMeasured"] = str(sum(_val(r["us_median"], str) != TODO_MEASURE for r in dev or []))
+    for r in energy or []:
+        k = f"Energy{_BOARD.get(r['board'], camel(r['board']))}{camel(r['runtime'])}{camel(r['model'])}"
+        m[f"{k}Uj"] = _val(r["energy_uj_median"], lambda v: f"{v:,.0f}")
+        m[f"{k}Mw"] = _val(r["power_mw_mean"], lambda v: f"{v:.1f}")
+    return m
+
+
+def device_latency_todo(dev) -> None:
+    """paper/tables/device_latency.tex: Board | Runtime | Model | Latency | Acc | Stack, with
+    \\todo{MEASURE} (not ---) in pending cells. Overwrites the older 8-column table; randinit
+    omitted (its accuracy is never reported), as in device.tex."""
+    rows = [[tex(r["board"]), tex(r["runtime"]), tex(r["model"]),
+             _val(r["us_median"], lambda v: f"{v / 1000:.2f}"),
+             _val(r["acc"], lambda v: f"{100 * v:.2f}"),
+             _val(r["stack_bytes"], lambda v: f"{v:,.0f}")]
+            for r in dev or [] if r["fusion"] == "on" and r["planner"] == "on"
+            and not r["model"].endswith("_randinit")]
+    write("device_latency", "lllrrr",
+          ["Board", "Runtime", "Model", "Latency (ms)", "Acc (\\%)", "Stack (B)"], rows)
+
+
+def _hash8(s) -> str | None:
+    """out_hash cell -> 8 lowercase hex chars (an optional 0x prefix is dropped), else None."""
+    m = re.fullmatch(r"(?:0x)?([0-9a-fA-F]{8})", s) if isinstance(s, str) else None
+    return m.group(1).lower() if m else None
+
+
+def _spread_pct(r: dict[str, str]) -> str:
+    """(max - min) / median of the per-run medians * 100, one decimal."""
+    v = _runs(r.get("us_run_medians"))
+    med = statistics.median(v) if v else 0
+    return f"{(max(v) - min(v)) / med * 100:.1f}" if v and med else TODO_MEASURE
+
+
+def _peak(r: dict[str, str]) -> float | None:
+    """Peak RAM in bytes = static RAM + stack high-water mark; None while either is pending."""
+    sr, sk = _f(r.get("static_ram_bytes")), _f(r.get("stack_bytes"))
+    return None if sr is None or sk is None else sr + sk
+
+
+def _lt_both(x: float | None, y1: float | None, y2: float | None) -> str:
+    """holds iff x < y1 and x < y2 (equal is not smaller); todo while any is pending."""
+    if x is None or y1 is None or y2 is None:
+        return TODO_MEASURE
+    return "holds" if x < y1 and x < y2 else "refuted"
+
+
+def _flash_mr(groups: dict[str, str]) -> float | None:
+    """Link-map model + runtime flash of one build (test set and platform excluded)."""
+    a, b = _f(groups.get("model")), _f(groups.get("runtime"))
+    return None if a is None or b is None else a + b
+
+
+def _flag(s) -> bool | None:
+    s = s.strip().lower() if isinstance(s, str) else ""
+    return True if s in ("1", "yes", "true") else False if s in ("0", "no", "false") else None
+
+
+def _leg_a(a: dict[str, str], b: dict[str, str]) -> str:
+    """Leg A, a (mcugrad) against b (tflm_ref): equal `correct` and `out_hash`, and, where the
+    column exists, out_hash_runs_equal true on both. Any definite difference refutes (even while
+    other cells are pending); otherwise pending cells keep it open."""
+    ca, cb = _f(a.get("correct")), _f(b.get("correct"))
+    ha, hb = _hash8(a.get("out_hash")), _hash8(b.get("out_hash"))
+    flags = [_flag(r["out_hash_runs_equal"]) for r in (a, b) if "out_hash_runs_equal" in r]
+    if (ca is not None and cb is not None and ca != cb) or (ha and hb and ha != hb) or False in flags:
+        return "refuted"
+    if None in (ca, cb, ha, hb) or None in flags:
+        return TODO_MEASURE
+    return "holds"
+
+
+def _differs(a: dict[str, str], b: dict[str, str]) -> str:
+    """yes / no / todo: do the optimised-kernel TFLM outputs (a) differ from the reference ones (b)?"""
+    ca, cb = _f(a.get("correct")), _f(b.get("correct"))
+    ha, hb = _hash8(a.get("out_hash")), _hash8(b.get("out_hash"))
+    if (ca is not None and cb is not None and ca != cb) or (ha and hb and ha != hb):
+        return "yes"
+    return TODO_MEASURE if None in (ca, cb, ha, hb) else "no"
+
+
+_CLAIM_MODELS = ("mnist_cnn", "cifar_mobilenet")
+
+
+def claim_macros(dev, linkmap_rows) -> dict[str, str]:
+    """The pre-registered verdicts (SPEC 2, DESIGN 6.4): DevClaim<Rp|Esp><Model><L|R|F|A> per
+    cell, DevTflmOptOutputDiffers<Board><Model>, DevClaimOverall and DevClaimLegs{Holds,Refuted,
+    Inconclusive,Pending}. L/R/A read device.csv (fused, planned rows), F the linker-map
+    model+runtime split. Overall: refuted if any leg is refuted; holds iff all 16 hold; else todo
+    while any leg is pending, else inconclusive."""
+    by = {(r["board"], r["runtime"], r["model"]): r for r in dev or []
+          if r.get("fusion", "on") == "on" and r.get("planner", "on") == "on"}
+    groups: dict[tuple[str, str, str], dict[str, str]] = {}
+    for r in linkmap_rows or []:
+        groups.setdefault((r["target"], r["runtime"], r["model"]), {})[r["group"]] = r["flash_bytes"]
+    m: dict[str, str] = {}
+    legs: list[str] = []
+    for board, b in _BOARD.items():
+        for model in _CLAIM_MODELS:
+            ours, tf, tr = (by.get((board, rt, model), {}) for rt in ("mcugrad", "tflm", "tflm_ref"))
+            fl = [_flash_mr(groups.get((board, rt, model), {})) for rt in ("mcugrad", "tflm", "tflm_ref")]
+            v = {"L": _leg_l(ours, tr), "R": _lt_both(_peak(ours), _peak(tf), _peak(tr)),
+                 "F": _lt_both(*fl), "A": _leg_a(ours, tr)}
+            for name, verdict in v.items():
+                m[f"DevClaim{b}{camel(model)}{name}"] = verdict
+            m[f"DevTflmOptOutputDiffers{b}{camel(model)}"] = _differs(tf, tr)
+            legs += v.values()
+    n = {k: legs.count(k) for k in ("holds", "refuted", "inconclusive", TODO_MEASURE)}
+    m["DevClaimLegsHolds"], m["DevClaimLegsRefuted"] = str(n["holds"]), str(n["refuted"])
+    m["DevClaimLegsInconclusive"], m["DevClaimLegsPending"] = str(n["inconclusive"]), str(n[TODO_MEASURE])
+    m["DevClaimOverall"] = ("refuted" if n["refuted"] else "holds" if n["holds"] == len(legs)
+                            else TODO_MEASURE if n[TODO_MEASURE] else "inconclusive")
+    return m
+
+
+def device_numbers() -> None:
+    """Dev*/Energy* macros appended to numbers.tex, plus the \\todo fallback right after its
+    header line (\\AtBeginDocument + \\providecommand: main.tex or a package may define \\todo itself) and the latency table."""
+    dev = read("device.csv")
+    _append_macros({**device_macros(dev, read("energy.csv")), **claim_macros(dev, read("sizes/linkmap.csv"))},
+                   "device/energy/claim")
+    p = TABLES / "numbers.tex"
+    head, _, rest = p.read_text().partition("\n")
+    line = "\\AtBeginDocument{\\providecommand{\\todo}[1]{\\textbf{[#1]}}}"
+    if line not in rest:
+        p.write_text(f"{head}\n{line}\n{rest}")
+    device_latency_todo(dev)
+
+
+if __name__ == "__main__":
+    device_numbers()

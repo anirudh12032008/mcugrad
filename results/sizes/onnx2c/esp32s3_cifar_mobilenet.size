@@ -6,33 +6,33 @@ section                  size         addr
 .rtc.force_slow            32   1342177280
 .rtc_reserved              24   1611661288
 .iram0.vectors           1028   1077362688
-.iram0.text             54451   1077363716
+.iram0.text             54487   1077363716
 .dram0.dummy            39168   1070104576
 .dram0.data             11796   1070143744
 .noinit                     0   1070155540
-.dram0.bss             202632   1070155544
-.flash.text             91408   1107296288
+.dram0.bss             202640   1070155544
+.flash.text            102268   1107296288
 .flash_rodata_dummy    131072   1006632992
 .flash.appdesc            256   1006764064
-.flash.rodata         1318380   1006764320
+.flash.rodata         1318220   1006764320
 .ext_ram.dummy        1507296   1006632992
-.iram0.text_end            73   1077418167
+.iram0.text_end            37   1077418203
 .iram0.data                 0   1077418240
 .iram0.bss                  0   1077418240
-.dram0.heap_start           0   1070358176
-.debug_aranges          22400            0
-.debug_info           1745492            0
-.debug_abbrev          186446            0
-.debug_line           1045369            0
-.debug_frame            53200            0
-.debug_str             229793            0
-.debug_loc             444552            0
-.debug_ranges           76792            0
+.dram0.heap_start           0   1070358184
+.debug_aranges          22432            0
+.debug_info           1748691            0
+.debug_abbrev          186636            0
+.debug_line           1101909            0
+.debug_frame            53296            0
+.debug_str             230306            0
+.debug_loc             474335            0
+.debug_ranges           82672            0
 .debug_line_str          6013            0
 .debug_loclists         39932            0
 .debug_rnglists          1564            0
 .comment                   84            0
 .xtensa.info               56            0
-Total                 7209309
+Total                 7316250
 
 

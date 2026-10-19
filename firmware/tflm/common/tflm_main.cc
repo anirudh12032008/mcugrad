@@ -23,6 +23,7 @@
 
 extern "C" {
 #include "platform.h"
+#include "bench_hash.h"
 }
 
 #ifndef TFLM_MODEL_H
@@ -34,6 +35,10 @@ extern "C" {
 }
 
 #define STACK_PATTERN 0xA5A5A5A5u
+#define BENCH_HARNESS_VERSION 2 /* same as bench_main.c */
+#ifndef TFLM_KERNELS_NAME /* set from TFLM_KERNELS by firmware/tflm/{rp2040,esp32s3}/CMakeLists.txt */
+#define TFLM_KERNELS_NAME "unknown"
+#endif
 /* Same protocol as firmware/common/bench_main.c: the whole test set is timed BENCH_RUNS
  * times after one untimed warm-up; accuracy from run 0; the reported median is the median
  * over runs of each run's per-image median (results/schema.md). */
@@ -143,20 +148,27 @@ void mcugrad_bench_run(void) {
     return;
   }
 
+  bench_stack_repaint(); /* stack_infer_bytes covers warm-up + timed passes */
   for (int b = 0; b < MODEL_INPUT_BYTES; b++) in->data.int8[b] = testset_images[0][b];
   interpreter.Invoke(); /* warm-up (XIP cache), untimed */
 
-  int correct = 0;
+  int correct = 0, hash_runs_equal = 1;
+  uint32_t out_hash = 0;
   for (int r = 0; r < BENCH_RUNS; r++) {
+  uint32_t h = BENCH_FNV1A_INIT;
   for (int i = 0; i < TESTSET_N; i++) {
-    for (int b = 0; b < MODEL_INPUT_BYTES; b++) in->data.int8[b] = testset_images[i][b];
+    bench_mark(1);
     uint32_t c0 = bench_cycles();
     uint64_t t0 = bench_micros();
+    /* the input copy is timed: both runtimes time flash input -> logits (SPEC section 3.4) */
+    for (int b = 0; b < MODEL_INPUT_BYTES; b++) in->data.int8[b] = testset_images[i][b];
     interpreter.Invoke();
     uint64_t t1 = bench_micros();
     uint32_t c1 = bench_cycles();
+    bench_mark(0);
     g_cycles[i] = c1 - c0; /* mod 2^32 on purpose */
     g_us[i] = (uint32_t)(t1 - t0);
+    h = bench_fnv1a(h, out->data.int8, MODEL_OUTPUT_BYTES); /* outside the timer */
     if (r == 0 && argmax8(out->data.int8, MODEL_OUTPUT_BYTES) == (int)testset_labels[i]) correct++;
 #ifdef TFLM_DUMP_ARGMAX
     if (r == 0) {
@@ -170,11 +182,16 @@ void mcugrad_bench_run(void) {
     }
 #endif
   }
+  if (r == 0)
+    out_hash = h;
+  else if (h != out_hash)
+    hash_runs_equal = 0;
   if (r < BENCH_RUNS - 1) { /* last run's arrays stay unsorted for stats() */
     g_run_med_cycles[r] = sort_median(g_cycles, TESTSET_N);
     g_run_med_us[r] = sort_median(g_us, TESTSET_N);
   }
   }
+  size_t stack_infer = bench_stack_infer_bytes(); /* before any print */
   bench_print("MCUGRAD_RESULT runs=%d\n", BENCH_RUNS);
   bench_print("MCUGRAD_RESULT n_images=%d\n", TESTSET_N);
   bench_print("MCUGRAD_RESULT correct=%d\n", correct);
@@ -197,6 +214,13 @@ void mcugrad_bench_run(void) {
     else
       bench_print("MCUGRAD_RESULT flash_bytes=SEE_IDF_SIZE\n");
   }
+  bench_print("MCUGRAD_RESULT harness_version=%d\n", BENCH_HARNESS_VERSION);
+  bench_print("MCUGRAD_RESULT marker_pin=%s\n", bench_marker_pin());
+  bench_print("MCUGRAD_RESULT clock_measured_khz=%lu\n", (unsigned long)bench_clock_measured_khz());
+  bench_print("MCUGRAD_RESULT stack_infer_bytes=%lu\n", (unsigned long)stack_infer);
+  bench_print("MCUGRAD_RESULT out_hash=%08lx\n", (unsigned long)out_hash);
+  bench_print("MCUGRAD_RESULT out_hash_runs_equal=%d\n", hash_runs_equal);
+  bench_print("MCUGRAD_RESULT tflm_kernels=%s\n", TFLM_KERNELS_NAME);
   bench_print("MCUGRAD_DONE\n");
 }
 

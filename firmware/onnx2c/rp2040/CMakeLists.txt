@@ -33,8 +33,10 @@ add_executable(mcugrad_onnx2c_bench
 
 target_include_directories(mcugrad_onnx2c_bench PRIVATE
   ${MCUGRAD_ONNX2C_MODEL_DIR} ../../common ${MCUGRAD_GEN_DIR})
+set(BENCH_RUNS 5 CACHE STRING "timed passes over the test set")   # never via CMAKE_C_FLAGS
 target_compile_definitions(mcugrad_onnx2c_bench PRIVATE
   BENCH_BOARD="rp2040"
+  BENCH_RUNS=${BENCH_RUNS}
   PICO_STACK_SIZE=0x1000
   PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=3000)
 target_compile_options(mcugrad_onnx2c_bench PRIVATE -Wall -Wextra)

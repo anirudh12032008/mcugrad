@@ -5,12 +5,26 @@
 #include "platform.h"
 #include "model_api.h"
 #include "testset_api.h"
+#include "bench_hash.h"
 
 #define STACK_PATTERN 0xA5A5A5A5u
+/* 2: bench_mark, out_hash, stack_infer_bytes, clock_measured_khz (fin-m2 harness freeze) */
+#define BENCH_HARNESS_VERSION 2
 /* MLPerf Tiny-style protocol: the whole test set is timed BENCH_RUNS times and the reported
  * median is the median over runs of each run's per-image median (see results/schema.md). */
 #ifndef BENCH_RUNS
 #define BENCH_RUNS 5
+#endif
+
+/* Boards whose test set is not byte-addressable (ESP8266: flash allows aligned 32-bit reads
+ * only) define BENCH_FETCH_IMAGE: the board copies image i into bench_image_buf before the
+ * timer starts. Everywhere else the model reads the test set in place. */
+#ifdef BENCH_FETCH_IMAGE
+extern int8_t bench_image_buf[MODEL_INPUT_BYTES];
+void bench_fetch_image(int i);
+#define BENCH_IMAGE(i) bench_image_buf
+#else
+#define BENCH_IMAGE(i) testset_images[i]
 #endif
 
 static uint32_t s_cycles[TESTSET_N];
@@ -76,7 +90,9 @@ static int argmax8(const int8_t *v, int n)
 
 void mcugrad_bench_run(void)
 {
-    int i, r, correct = 0;
+    int i, r, correct = 0, hash_runs_equal = 1;
+    uint32_t out_hash = 0;
+    size_t stack_infer;
 
     bench_print("MCUGRAD_BEGIN\n");
     bench_print("MCUGRAD_RESULT board=%s\n", BENCH_BOARD);
@@ -84,17 +100,28 @@ void mcugrad_bench_run(void)
     bench_print("MCUGRAD_RESULT quant=%s\n", MODEL_QUANT);
     bench_print("MCUGRAD_RESULT clock_hz=%lu\n", (unsigned long)bench_clock_hz());
 
-    model_run(testset_images[0], s_out);   /* warm-up (XIP cache), untimed */
+    bench_stack_repaint();                 /* stack_infer_bytes covers warm-up + timed passes */
+#ifdef BENCH_FETCH_IMAGE
+    bench_fetch_image(0);
+#endif
+    model_run(BENCH_IMAGE(0), s_out);      /* warm-up (XIP cache), untimed */
 
     for (r = 0; r < BENCH_RUNS; r++) {
+        uint32_t h = BENCH_FNV1A_INIT;
         for (i = 0; i < TESTSET_N; i++) {
+#ifdef BENCH_FETCH_IMAGE
+            bench_fetch_image(i);                  /* untimed */
+#endif
+            bench_mark(1);
             uint32_t c0 = bench_cycles();
             uint64_t t0 = bench_micros();
-            model_run(testset_images[i], s_out);
+            model_run(BENCH_IMAGE(i), s_out);
             uint64_t t1 = bench_micros();
             uint32_t c1 = bench_cycles();
+            bench_mark(0);
             s_cycles[i] = c1 - c0;                 /* mod 2^32 on purpose */
             s_us[i]     = (uint32_t)(t1 - t0);
+            h = bench_fnv1a(h, s_out, MODEL_OUTPUT_BYTES);   /* outside the timer */
             if (r == 0 && argmax8(s_out, MODEL_OUTPUT_BYTES) == (int)testset_labels[i]) correct++;
 #ifdef BENCH_DUMP_ARGMAX
             /* per-image argmax + raw int8 logits (outside the timed region), the same line
@@ -109,11 +136,14 @@ void mcugrad_bench_run(void)
             }
 #endif
         }
+        if (r == 0) out_hash = h;
+        else if (h != out_hash) hash_runs_equal = 0;
         if (r < BENCH_RUNS - 1) {                  /* last run's arrays stay unsorted for stats() */
             s_run_med_cycles[r] = sort_median(s_cycles, TESTSET_N);
             s_run_med_us[r]     = sort_median(s_us, TESTSET_N);
         }
     }
+    stack_infer = bench_stack_infer_bytes();       /* before any print */
     bench_print("MCUGRAD_RESULT runs=%d\n", BENCH_RUNS);
     bench_print("MCUGRAD_RESULT n_images=%d\n", TESTSET_N);
     bench_print("MCUGRAD_RESULT correct=%d\n", correct);
@@ -132,5 +162,11 @@ void mcugrad_bench_run(void)
         if (fb) bench_print("MCUGRAD_RESULT flash_bytes=%lu\n", (unsigned long)fb);
         else    bench_print("MCUGRAD_RESULT flash_bytes=SEE_IDF_SIZE\n");
     }
+    bench_print("MCUGRAD_RESULT harness_version=%d\n", BENCH_HARNESS_VERSION);
+    bench_print("MCUGRAD_RESULT marker_pin=%s\n", bench_marker_pin());
+    bench_print("MCUGRAD_RESULT clock_measured_khz=%lu\n", (unsigned long)bench_clock_measured_khz());
+    bench_print("MCUGRAD_RESULT stack_infer_bytes=%lu\n", (unsigned long)stack_infer);
+    bench_print("MCUGRAD_RESULT out_hash=%08lx\n", (unsigned long)out_hash);
+    bench_print("MCUGRAD_RESULT out_hash_runs_equal=%d\n", hash_runs_equal);
     bench_print("MCUGRAD_DONE\n");
 }

@@ -1,0 +1,34 @@
+[10:21:16] mcugrad/mnist_cnn_nofuse: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_mnist_cnn_nofuse.log
+[10:22:47] mcugrad/mnist_cnn_nofuse.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_mnist_cnn_nofuse.rep2.log
+[10:27:12] mcugrad/cifar_mobilenet: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet.log
+[10:30:34] mcugrad/cifar_mobilenet.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet.rep2.log
+[10:36:03] mcugrad/cifar_mobilenet_nofuse: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet_nofuse.log
+[10:39:48] mcugrad/cifar_mobilenet_nofuse.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet_nofuse.rep2.log
+[10:42:48] mcugrad/cifar_mobilenet_randinit: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet_randinit.log
+[10:44:31] mcugrad/cifar_mobilenet_randinit.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/esp32s3_cifar_mobilenet_randinit.rep2.log
+[10:46:39] tflm/cifar_mobilenet: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32s3_cifar_mobilenet.log
+[10:47:34] tflm/cifar_mobilenet.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm/esp32s3_cifar_mobilenet.rep2.log
+[11:00:45] tflm_ref/mnist_cnn-ref: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32s3_mnist_cnn.log
+[11:12:53] tflm_ref/mnist_cnn-ref.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32s3_mnist_cnn.rep2.log
+[11:42:37] tflm_ref/cifar_mobilenet-ref: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32s3_cifar_mobilenet.log
+[12:11:18] tflm_ref/cifar_mobilenet-ref.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/tflm_ref/esp32s3_cifar_mobilenet.rep2.log
+[12:15:10] onnx2c/cifar_mobilenet: DONE -> /Users/anirudh/mcugrad/results/logs/device/onnx2c/esp32s3_cifar_mobilenet.log
+[12:18:03] onnx2c/cifar_mobilenet.rep2: DONE -> /Users/anirudh/mcugrad/results/logs/device/onnx2c/esp32s3_cifar_mobilenet.rep2.log
+
+SUMMARY
+  ok   mcugrad/mnist_cnn_nofuse
+  ok   mcugrad/mnist_cnn_nofuse.rep2
+  ok   mcugrad/cifar_mobilenet
+  ok   mcugrad/cifar_mobilenet.rep2
+  ok   mcugrad/cifar_mobilenet_nofuse
+  ok   mcugrad/cifar_mobilenet_nofuse.rep2
+  ok   mcugrad/cifar_mobilenet_randinit
+  ok   mcugrad/cifar_mobilenet_randinit.rep2
+  ok   tflm/cifar_mobilenet
+  ok   tflm/cifar_mobilenet.rep2
+  ok   tflm_ref/mnist_cnn-ref
+  ok   tflm_ref/mnist_cnn-ref.rep2
+  ok   tflm_ref/cifar_mobilenet-ref
+  ok   tflm_ref/cifar_mobilenet-ref.rep2
+  ok   onnx2c/cifar_mobilenet
+  ok   onnx2c/cifar_mobilenet.rep2
