@@ -1,4 +1,4 @@
-# Milestone 8 — TFLite Micro baseline
+# Milestone 8: TFLite Micro baseline
 
 Python 3.14.5, macOS (Apple silicon), Apple clang 21.0.0, `arm-none-eabi-gcc` 15.3.1
 (Arm GNU toolchain 15.3.rel1), cmake 4.4.3, git `ea719dc` (+ uncommitted M7/M8 work).
@@ -9,13 +9,13 @@ Re-measured at `fa072e4` (+ uncommitted M9 work) after the float32-scale quantiz
 400-image CIFAR test set and the ESP-IDF v5.5.5 install.
 
 No board is attached, so every on-device cell is `PENDING DEVICE`; the host cross-check below
-is real and was run on this machine. **TensorFlow is still not a dependency anywhere** — the
+is real and was run on this machine. **TensorFlow is still not a dependency anywhere**: the
 `.tflite` files are hand-encoded flatbuffers (`bench/tflite_export/`) and the only TFLM code is
 the C++ runtime, which lives under `firmware/tflm/` and is never imported by `mcugrad/`.
 
 Two things changed since M8 first ran, both in mcugrad's favour:
 
-* **`cifar_mobilenet` is now bit-exact against TFLM too** — 0 of 4000 int8 logit elements
+* **`cifar_mobilenet` is now bit-exact against TFLM too**: 0 of 4000 int8 logit elements
   differ, where M8 recorded 13 of 10000. The cause was mcugrad baking requant multipliers from
   float64 scales; see "Root cause of the former 13/10000 mismatch" below.
 * **The ESP32-S3 TFLM sizes are real for both models**, and the RP2040 `cifar_mobilenet` TFLM
@@ -26,7 +26,7 @@ Two things changed since M8 first ran, both in mcugrad's favour:
 
 ## Scope delivered
 
-- `bench/export_tflite.py` — runs the **same** pipeline as `bench/bench_codegen.py`
+- `bench/export_tflite.py`: runs the **same** pipeline as `bench/bench_codegen.py`
   (`load .mcg -> trace -> passes.optimize -> collect_ranges(512) -> quantize(per_channel=True)`),
   then serialises the int8 IR graph to a TFLite flatbuffer instead of C99. It does not emit a
   test set at all: the one `bench/bench_codegen.py` already wrote is what both firmwares
@@ -34,21 +34,21 @@ Two things changed since M8 first ran, both in mcugrad's favour:
   `firmware/tflm/models/`: `<m>.tflite`, `<m>_model.{h,c}` (the same bytes as a 16-byte-aligned
   C array + the `MODEL_*` macros + the exact `MicroMutableOpResolver` op list) and
   no test-set copy: the TFLM builds compile `firmware/generated/<m>/testset.c` directly.
-- `firmware/tflm/common/tflm_main.cc` — drop-in replacement for `firmware/common/bench_main.c`:
+- `firmware/tflm/common/tflm_main.cc`: drop-in replacement for `firmware/common/bench_main.c`:
   same loop, same `MCUGRAD_RESULT` keys, parsed by `firmware/parse_uart.py` **unchanged**. The
   board hook files are reused, not duplicated (`firmware/rp2040/main.c`,
   `firmware/esp32s3/main/main.c`, `firmware/common/host_main.c`, `firmware/common/platform.h`).
 - `firmware/tflm/rp2040/` (pico-sdk + `pico-tflmicro`) and `firmware/tflm/esp32s3/`
   (ESP-IDF + the `espressif/esp-tflite-micro` managed component); `firmware/tflm/build_host.sh`
   for the no-board build.
-- `bench/compare_tflm_host.py` — stdlib-only per-image cross-check: builds and runs the host
+- `bench/compare_tflm_host.py`: stdlib-only per-image cross-check: builds and runs the host
   TFLM binary with `-DTFLM_DUMP_ARGMAX`, drives `firmware/generated/<model>/host_build/libmodel`
   over the images parsed out of the same `testset.c`, and reports argmax agreement, images with
   byte-identical int8 logit vectors and differing logit elements into
   `results/logs/host/tflm_vs_mcugrad_<model>.log`. Run by `make m8-tflm`; it exits non-zero if
   any logit element differs.
 - The `runtime=tflm` rows of `results/device.csv`. (M8 shipped a separate
-  `bench/collect_tflm_static.py` -> `results/device_tflm_pending.csv`; both are gone —
+  `bench/collect_tflm_static.py` -> `results/device_tflm_pending.csv`; both are gone:
   `bench/collect_static.py` now writes both runtimes into the one CSV, which is what the
   `runtime` column in `results/schema.md` was for.)
 - Two exporter bugs found and fixed (below), each with a regression test in
@@ -82,7 +82,7 @@ operands, via `nhwc()`), so `TRANSPOSE` nodes round-trip. A per-tensor activatio
 `python3 bench/export_tflite.py --calib 512` (tens of minutes wall, dominated by the
 pure-Python fp32 calibration interpreter; ~2 min of it is `mnist_cnn`). The M8 run typed
 `--n 1000` as well; that flag only ever echoed itself into the summary line and was removed in
-review — `n_images` below is now read back from `firmware/generated/<model>/testset.h`, which is
+review. `n_images` below is now read back from `firmware/generated/<model>/testset.h`, which is
 the count the firmware actually compiles:
 
 ```
@@ -92,7 +92,7 @@ wrote /Users/anirudh/mcugrad/firmware/tflm/models (mcugrad C models for the same
 ```
 Re-exported after the float32-scale quantizer fix, so the `.tflite` and the generated `model.c`
 are the same model down to the requant multipliers. `tflite_bytes`, `n_tensors`, `n_ops` and
-`opcodes` are unchanged from M8 — only constant *values* moved. The export was run twice against
+`opcodes` are unchanged from M8; only constant *values* moved. The export was run twice against
 the same checkpoints and all six files in `firmware/tflm/models/` came out **byte-identical**
 (`shasum -a 256`), i.e. the exporter is deterministic.
 
@@ -101,8 +101,8 @@ the same checkpoints and all six files in `firmware/tflm/models/` came out **byt
 | mnist_cnn | 10 | 22 | TRANSPOSE, PAD, CONV_2D, MAX_POOL_2D, RESHAPE, FULLY_CONNECTED | 13,296 B | 9,200 B | 51,983 B |
 | cifar_mobilenet | 23 | 60 | PAD, CONV_2D, DEPTHWISE_CONV_2D, AVERAGE_POOL_2D, RESHAPE, FULLY_CONNECTED | 68,000 B | 40,232 B | 206,569 B |
 
-The TFLM builds compile `firmware/generated/<model>/testset.c` itself — via
-`firmware/common/testset_api.h`, the same header the mcugrad firmware uses — so both runtimes see
+The TFLM builds compile `firmware/generated/<model>/testset.c` itself (via
+`firmware/common/testset_api.h`, the same header the mcugrad firmware uses), so both runtimes see
 exactly the same quantised int8 images (1000 for `mnist_cnn`, 400 for `cifar_mobilenet`) by
 construction, not by comparison. (The first M8 run used a byte-identical
 `<model>_testset.{h,c}` copy under `firmware/tflm/models/`; that copy is gone and nothing
@@ -132,7 +132,7 @@ Three environment notes, all recorded because they cost time:
   `.download_complete` stamp. Nothing in this repo pins that MD5.
 - `build_host.sh` must pass **`-DTF_LITE_STATIC_MEMORY`** (and the rest of the library's
   `COMMON_FLAGS`). That macro changes the `TfLiteTensor` layout; without it the caller reads
-  the wrong struct fields — `tensor->type` came back as `FLOAT32` on an int8 model, and
+  the wrong struct fields: `tensor->type` came back as `FLOAT32` on an int8 model, and
   `tensor->dims` segfaulted.
 
 ### Accuracy and per-image agreement vs mcugrad's generated C
@@ -189,7 +189,7 @@ with the per-node localisation and the decisive experiment, are in
    (`kernel_util.cc`, `PopulateConvolutionQuantizationParams`).
 3. Float32 rounding of those three scales moves the Q31 multiplier by up to ~1.5e-7 relative
    (observed max 159 of 2^31), which flips a result only when `SRDHM` lands within that distance
-   of a rounding boundary — e.g. `6463.499949` vs `6463.500032` on image 300, node 6.
+   of a rounding boundary (e.g. `6463.499949` vs `6463.500032` on image 300, node 6).
 4. It did so for **803 of 810** multipliers in `cifar_mobilenet` and **34 of 34** in `mnist_cnn`:
    `mnist_cnn`'s original "bit-exact" result was luck, not agreement.
 5. The first divergence was a plain `CONV_2D` on two of the five images and the *first* op of the
@@ -209,7 +209,7 @@ with the per-node localisation and the decisive experiment, are in
 10. The consequence for the paper: identical arithmetic with TFLite is now **by construction**,
     not by measurement, and `mnist_cnn`'s bit-exactness is structural rather than a coincidence.
 
-### Host latency and arena (indicative only — this is a laptop, not an MCU)
+### Host latency and arena (indicative only: this is a laptop, not an MCU)
 
 `us_median` here is wall-clock on macOS/arm64, so it says nothing about device latency; the
 `arena_bytes` column is real and is what matters for the memory table. Both harnesses use the
@@ -238,9 +238,9 @@ the RP2040/ESP32-S3 one, and it is `PENDING DEVICE`.
 TFLM's arena also holds per-tensor metadata and its own bookkeeping, and TFLM's `PAD` outputs
 are separate buffers, so the arena figures are not a like-for-like planner comparison; the
 mcugrad numbers are activation bytes only. `arena_used_bytes()` is unchanged from M8 on both
-models (10,368 / 46,800) — the float32-scale fix moves constants, not buffer sizes.
+models (10,368 / 46,800): the float32-scale fix moves constants, not buffer sizes.
 
-## RP2040 cross-compile (real, this machine — build only, no board)
+## RP2040 cross-compile (real, this machine; build only, no board)
 
 ```
 git clone --depth 1 https://github.com/raspberrypi/pico-tflmicro $TMPDIR/pico-tflmicro
@@ -261,7 +261,7 @@ Pico's 2 MB flash.
 Two things in `firmware/tflm/rp2040/CMakeLists.txt` exist only to make pico-tflmicro usable
 here, both commented in place:
 
-- `add_subdirectory(... EXCLUDE_FROM_ALL)` — pico-tflmicro also defines ~200 of its own kernel
+- `add_subdirectory(... EXCLUDE_FROM_ALL)`: pico-tflmicro also defines ~200 of its own kernel
   test executables, which a plain `cmake --build` would build.
 - `detection_postprocess.cpp` is dropped from the `pico-tflmicro` target: it instantiates the
   flatbuffer *writer* templates, which pico-tflmicro's vendored flatbuffers cannot compile with
@@ -287,7 +287,7 @@ Totals use `bench/collect_static.py`'s classifier (flash = `.boot2 + .text + .ro
 `.heap`, `.stack_dummy`, `.stack1_dummy` are link reservations and excluded). Each pair carries
 the same test set in `.rodata` (785,000 B / 1,229,200 B); subtracting it, code+data is 53,112 B
 for mcugrad against 176,368 B for TFLM on `mnist_cnn`, and 104,256 B against 227,600 B on
-`cifar_mobilenet` — TFLM's interpreter plus its reference kernels costs roughly 100-135 KB of
+`cifar_mobilenet`: TFLM's interpreter plus its reference kernels costs roughly 100-135 KB of
 `.text`+`.bss` that mcugrad's straight-line generated C does not need. Static RAM is the sharper
 contrast: 23,880 vs 66,536 B on `mnist_cnn` and 31,720 vs 112,296 B on `cifar_mobilenet`, though
 the TFLM figure there includes the generous arena capacity (next paragraph).
@@ -313,7 +313,7 @@ property of the test set, not of TFLM: the mcugrad build of the same model overf
 region by 1,071,796 B (`results/MILESTONE_7.md`). With the emitted set cut to 400 images
 (1,229,200 B; `results/MILESTONE_6.md`) **both** runtimes link, and both rows above are real.
 
-## ESP32-S3 cross-compile (real, this machine — build only, no board)
+## ESP32-S3 cross-compile (real, this machine; build only, no board)
 
 ESP-IDF v5.5.5 with the `espressif/esp-tflite-micro ~1.3.0` managed component (which pulls
 `espressif__esp-nn`); versions and install log in `results/notes/esp32s3_build.md`.
@@ -328,9 +328,9 @@ for M in mnist_cnn cifar_mobilenet; do
 done
 ```
 
-Both projects now use a custom `partitions.csv` — a single 3 MB `factory` app partition
+Both projects now use a custom `partitions.csv`, a single 3 MB `factory` app partition
 (`nvs` 0x6000, `phy_init` 0x1000, `factory` 0x300000 at 0x10000) in place of IDF's default
-`SINGLE_APP_LARGE` table (1,536,000 B) — and require a flash module >= 4 MB
+`SINGLE_APP_LARGE` table (1,536,000 B), and require a flash module >= 4 MB
 (`CONFIG_ESPTOOLPY_FLASHSIZE_4MB`); see `results/notes/esp32s3_build.md` and
 `firmware/README.md`. `mnist_cnn` and the mcugrad `cifar_mobilenet` were rebuilt against it too,
 so every row below is measured against the identical layout; their `flash_bytes`/
@@ -344,9 +344,9 @@ depend on the partition table).
 | cifar_mobilenet | mcugrad | 1,473,239 | 1,473,239 | 37,796 | `results/sizes/esp32s3_cifar_mobilenet.size` |
 | cifar_mobilenet | tflm | 1,597,003 | 1,597,003 | 115,708 | `results/sizes/tflm/esp32s3_cifar_mobilenet.size` |
 
-`flash_bytes` equals `idf.py size`'s "Total image size" to the byte on every link — all four now
+`flash_bytes` equals `idf.py size`'s "Total image size" to the byte on every link; all four now
 fit. IRAM occupancy is 55,563 B for the TFLM builds (55,479 B for mcugrad) and is deliberately
-not in `static_ram_bytes` — see `results/sizes/README.md`.
+not in `static_ram_bytes` (see `results/sizes/README.md`).
 
 **The TFLM `cifar_mobilenet` image now fits, with the 3 MB `factory` partition.** At 400 images
 it is 1,597,120 B (`.bin`); IDF's `app_check_size` passed with 0x17a140 B (1,548,608 B, 49%)
@@ -356,11 +356,11 @@ free against the 0x300000 B partition:
 mcugrad_tflm_bench.bin binary size 0x185ec0 bytes. Smallest app partition is 0x300000 bytes. 0x17a140 bytes (49%) free.
 ```
 Against the old `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE` partition (0x177000 = 1,536,000 B) the
-same image was **61,120 B (0xeec0) over** — the gap was TFLM's ~125 KB of interpreter and
+same image was **61,120 B (0xeec0) over**; the gap was TFLM's ~125 KB of interpreter and
 kernels, not the images, since the mcugrad build of the same model and test set fit that table
 with 62,761 B to spare (64,573 B before the int8 kernel optimisation). Its `results/device.csv` cells are now real
 (`static_ram_bytes=115708`, `flash_bytes=1597003`); latency/accuracy/arena stay
-`PENDING DEVICE`, same as every other on-device cell — no board is attached. The
+`PENDING DEVICE`, same as every other on-device cell: no board is attached. The
 `OVERSIZE-testset400` size files have been deleted; `results/sizes/tflm/esp32s3_cifar_mobilenet.size`
 and `.idfsize` are the real ones.
 
@@ -378,7 +378,7 @@ nothing has to be merged by hand any more. The `runtime=tflm` half:
 | esp32s3 | tflm | mnist_cnn | int8 | on | on | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | PENDING DEVICE | 69924 | 1079351 | PENDING DEVICE | PENDING DEVICE |
 
 `arena_bytes` is `PENDING DEVICE` on every row because, unlike the mcugrad rows (where it is a
-`#define` in `model.h`), TFLM only reports it at run time — the host runs measure 10,368 B and
+`#define` in `model.h`), TFLM only reports it at run time; the host runs measure 10,368 B and
 46,800 B, but a 32-bit target's per-tensor metadata is smaller, so those are not device figures.
 The `esp32s3 / cifar_mobilenet` row's `static_ram_bytes`/`flash_bytes` are now real too: the
 custom 3 MB `factory` partition (`results/notes/esp32s3_build.md`) lets that build pass
@@ -386,7 +386,7 @@ custom 3 MB `factory` partition (`results/notes/esp32s3_build.md`) lets that bui
 `rp2040` `static_ram_bytes`/`flash_bytes` cells are real; only the timing/accuracy/arena cells
 on every row wait on a board.
 
-### TFLM with reference kernels (`runtime=tflm_ref`, build only — no board)
+### TFLM with reference kernels (`runtime=tflm_ref`; build only, no board)
 
 Reviewer request: a TFLM build whose int8 kernels are TFLM's portable reference C rather than
 the vendor-optimized ones, so the on-device latency can split interpreter overhead from kernel
@@ -397,12 +397,12 @@ quality alone). Both projects take `-DTFLM_KERNELS=reference` (default `optimize
 * **RP2040** (`firmware/tflm/rp2040/CMakeLists.txt`): every `kernels/cmsis_nn/*.cpp` is dropped
   from `pico-tflmicro`, and upstream `kernels/{conv,depthwise_conv,fully_connected,pooling}.cc`
   are fetched at tflite-micro `87d5152` (SHA-256 pinned), the head pico-tflmicro `dfea53b`
-  synced from — its `*_common.cpp`/`.h` for those ops are byte-identical to that commit's modulo
+  synced from; its `*_common.cpp`/`.h` for those ops are byte-identical to that commit's modulo
   the sync's `CMSIS_NN`->`ARDUINO` rewrite. `arm-none-eabi-nm` on both ELFs: **0** `arm_*`
   symbols (the optimized `mnist_cnn` ELF has 37); the map shows `Register_CONV_2D` etc. resolved
   from `conv.cc.o`, not `cmsis_nn/conv.cpp.o`.
 * **ESP32-S3** (`firmware/tflm/esp32s3/CMakeLists.txt`): esp-nn's Kconfig `CONFIG_NN_ANSI_C` was
-  not used — it only swaps esp-nn's assembly for esp-nn's own C (`esp_nn_*_ansi`), still behind
+  not used: it only swaps esp-nn's assembly for esp-nn's own C (`esp_nn_*_ansi`), still behind
   the component's `kernels/esp_nn/*.cc` glue. Instead the project drops those glue files and
   restores the upstream `kernels/{add,conv,depthwise_conv,fully_connected,mul,pooling,softmax}.cc`
   the component ships but removes, plus `-UESP_NN`. `xtensa-esp32s3-elf-nm`: **0** `esp_nn*`
@@ -421,8 +421,8 @@ Static sizes (`size -A` -> `results/sizes/tflm_ref/<board>_<model>.size`, collec
 The reference kernels are smaller than CMSIS-NN / ESP-NN; static RAM barely moves (it is the
 tensor arena). Latency, accuracy, stack and arena_bytes are `PENDING DEVICE`.
 
-On-device procedure — identical to the one below except for the flag, the build dir and the
-`tflm_ref` log directory:
+On-device procedure (identical to the one below except for the flag, the build dir and the
+`tflm_ref` log directory):
 
 ```
 # --- RP2040 ------------------------------------------------------------------
@@ -486,7 +486,7 @@ cmake --build firmware/tflm/rp2040/build-mnist_cnn --target mcugrad_tflm_bench -
 # --- ESP32-S3 ----------------------------------------------------------------
 . ~/esp/esp-idf/export.sh
 cd firmware/tflm/esp32s3
-M=mnist_cnn                                      # or cifar_mobilenet — both fit the 3 MB partition
+M=mnist_cnn                                      # or cifar_mobilenet; both fit the 3 MB partition
 idf.py -B build-$M -DSDKCONFIG=build-$M/sdkconfig -DMCUGRAD_TFLM_MODEL=$M build
 idf.py -B build-$M -p /dev/tty.usbmodem* flash
 idf.py -B build-$M -p /dev/tty.usbmodem* monitor \
@@ -533,16 +533,16 @@ repo). Structure is therefore always verified by reflection instead, via
   that a derived bias scale equals `in_scale * w_scale[c]`, and that every const buffer holds
   exactly `prod(shape) * itemsize` bytes. Its fixture was rewritten to mcugrad's `[K,N]` matmul
   convention, which is what hid bug 1.
-- `test_real_mnist_cnn_structure` — the committed `firmware/tflm/models/mnist_cnn.tflite`: the
+- `test_real_mnist_cnn_structure` (the committed `firmware/tflm/models/mnist_cnn.tflite`): the
   exact 10-operator sequence, 22 tensors, input/output names/shapes/types, per-channel weight
   scale counts and axes, `int32` bias with scale `== in_scale * w_scale[c]`, pass-through quant
   across PAD/pool/transpose/reshape, buffer sizes, and the input/output scale+zero-point
   cross-checked against `firmware/generated/mnist_cnn/model.h`'s `MODEL_INPUT_*`/`MODEL_OUTPUT_*`.
-- `test_real_cifar_mobilenet_structure` — depthwise weights are `[1,KH,KW,C]` with per-channel
+- `test_real_cifar_mobilenet_structure`: depthwise weights are `[1,KH,KW,C]` with per-channel
   scales on axis 3, no stray `TRANSPOSE` in an already-NHWC model.
-- `test_depthwise_weights_are_transposed_not_reshaped` — the regression test for bug 2, reading
+- `test_depthwise_weights_are_transposed_not_reshaped`: the regression test for bug 2, reading
   the raw const buffer back (`inspect(..., with_buffers=True)`) and asserting the byte order.
-- `test_fc_weights_are_transposed_not_reshaped` (added in review) — the same check for bug 1.
+- `test_fc_weights_are_transposed_not_reshaped` (added in review): the same check for bug 1.
   Without it the shape/axis assertions above passed with the weight bytes still in `[K,N]` order.
 
 `ruff` was not installed on this machine when M8 ran. It is obtained via `uvx ruff` (0.16.8)
@@ -562,7 +562,7 @@ int8 logit element differs.
 `make m8-tflm` now builds and runs every model in `M8_MODELS` (`mnist_cnn cifar_mobilenet`) and
 writes each run to `results/logs/host/tflm_host_<model>.log`, so the two committed logs above are
 regenerated rather than left as one-off captures. Re-running changes the `cycles_*` / `us_*`
-lines — they are wall-clock on a shared laptop — but not `correct`, `accuracy` or `arena_bytes`.
+lines (they are wall-clock on a shared laptop) but not `correct`, `accuracy` or `arena_bytes`.
 
 ## Review pass (post-M8)
 
@@ -585,18 +585,18 @@ Re-verified on this machine, from the committed artefacts:
 Changes made during review, none of which moved a measured number (the regenerated
 `mnist_cnn_model.h` was checked byte-identical to the committed one):
 
-* `bench/export_tflite.py` — dropped the unused `quantize_input` import and the no-op `--n`;
+* `bench/export_tflite.py`: dropped the unused `quantize_input` import and the no-op `--n`;
   `n_images` now comes from `testset.h`; an unmapped `BuiltinOperator` raises a named error
   instead of a bare `KeyError`; `--calib` got help text.
-* `bench/collect_tflm_static.py` — dropped the `cs.RESERVED |= {".stack1_dummy"}` monkeypatch
+* `bench/collect_tflm_static.py`: dropped the `cs.RESERVED |= {".stack1_dummy"}` monkeypatch
   (the section now lives in `bench/collect_static.py`, covered by its `--selftest`); `--help`
   text added.
-* `firmware/tflm/build_host.sh` — added the missing `-pedantic` to the generated-C compiles
+* `firmware/tflm/build_host.sh`: added the missing `-pedantic` to the generated-C compiles
   (CLAUDE.md requires it; they were `-Wall -Wextra` only, and are clean with it); dropped a
   `DEFS` variable that duplicated the real compile flags and was only echoed.
-* `Makefile` — `m8-tflm` added to `.PHONY`, loops over `M8_MODELS`, writes `results/logs/host/`.
-* `firmware/tflm/README.md` — removed the stale `<model>_{model,testset}.{h,c}` listing and the
+* `Makefile`: `m8-tflm` added to `.PHONY`, loops over `M8_MODELS`, writes `results/logs/host/`.
+* `firmware/tflm/README.md`: removed the stale `<model>_{model,testset}.{h,c}` listing and the
   sentence that compared `firmware/generated/<model>/testset.c` with itself.
-* This file — corrected the `emit_testset` claim, the `--n 400` recovery instruction, the
+* This file: corrected the `emit_testset` claim, the `--n 400` recovery instruction, the
   reference to a "comparison script below" that does not exist, and tightened the
   `cifar_mobilenet` 1-LSB finding so it no longer names a cause that has not been measured.

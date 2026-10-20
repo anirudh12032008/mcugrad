@@ -3,6 +3,7 @@
 
     python3 bench/train.py --dataset mnist --epochs 12
     python3 bench/train.py --dataset cifar10 --epochs 40 --augment
+    python3 bench/train.py --dataset sisfall --epochs 20 --augment
 
 Writes results/logs/<run>.jsonl (header + one line per epoch), appends the same
 numbers to results/train_curves.csv, and saves the best-val weights as .mcg.
@@ -24,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import mcugrad  # noqa: E402
 from mcugrad import io, models, ops, optim  # noqa: E402
 from mcugrad.data import cifar10, dataset_hash, mnist, to_float_batches  # noqa: E402
+from mcugrad.data import sisfall as sf  # noqa: E402
 from mcugrad.logging import RunLogger, git_sha  # noqa: E402
 from mcugrad.tensor import Tensor  # noqa: E402
 
@@ -32,8 +34,13 @@ CURVES = os.path.join(ROOT, "results", "train_curves.csv")
 CURVE_COLS = ["run", "dataset", "model", "seed", "epoch", "train_loss", "train_acc",
               "val_acc", "wall_s"]
 # (mean, std) over all channels, on the [0,1] scale to_float_batches produces.
-NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516)}
-DEFAULT_LAYOUT = {"mnist": "NCHW", "cifar10": "NHWC"}
+NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516), "sisfall": sf.NORM}
+DEFAULT_LAYOUT = {"mnist": "NCHW", "cifar10": "NHWC", "sisfall": "NHWC"}
+LOADERS = {"mnist": mnist, "cifar10": cifar10, "sisfall": sf.sisfall}
+# Split used for val_acc / best-checkpoint selection. MNIST and CIFAR-10 have no val split and
+# select on test (results/MILESTONE_9.md bounds the effect); SisFall has a subject-disjoint val.
+VAL_SPLIT = {"mnist": "test", "cifar10": "test", "sisfall": "val"}
+IMU_MAX_DEG = 15.0  # sisfall --augment: random 3-D rotation, each Euler angle in +-15 deg
 
 
 def augment(images: np.ndarray, rng: np.random.Generator) -> np.ndarray:
@@ -49,8 +56,25 @@ def augment(images: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return out
 
 
-def skip_augment(rng: np.random.Generator, n: int) -> None:
+def augment_imu(windows: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Rotate each (1, T, 3) uint8-coded accelerometer window by a random small 3-D rotation,
+    standing in for how differently the device sits on each wearer's belt."""
+    a = np.deg2rad(rng.uniform(-IMU_MAX_DEG, IMU_MAX_DEG, (len(windows), 3)))
+    c, s = np.cos(a), np.sin(a)
+    one, zero = np.ones(len(a)), np.zeros(len(a))
+    rx = np.stack([one, zero, zero, zero, c[:, 0], -s[:, 0], zero, s[:, 0], c[:, 0]], 1)
+    ry = np.stack([c[:, 1], zero, s[:, 1], zero, one, zero, -s[:, 1], zero, c[:, 1]], 1)
+    rz = np.stack([c[:, 2], -s[:, 2], zero, s[:, 2], c[:, 2], zero, zero, zero, one], 1)
+    r = rz.reshape(-1, 3, 3) @ ry.reshape(-1, 3, 3) @ rx.reshape(-1, 3, 3)
+    g = sf.decode(windows)  # (N, 1, T, 3)
+    return sf.encode_g(np.einsum("nhtj,nij->nhti", g, r))
+
+
+def skip_augment(rng: np.random.Generator, n: int, dataset: str = "cifar10") -> None:
     """Advance `rng` exactly as one `augment` call on n images would (for --resume)."""
+    if dataset == "sisfall":
+        rng.uniform(-IMU_MAX_DEG, IMU_MAX_DEG, (n, 3))
+        return
     rng.integers(0, 9, n), rng.integers(0, 9, n)
     rng.random(n)
 
@@ -105,7 +129,7 @@ def fmt(seconds: float) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--dataset", choices=("mnist", "cifar10"), required=True)
+    p.add_argument("--dataset", choices=sorted(LOADERS), required=True)
     p.add_argument("--epochs", type=int, default=10)
     p.add_argument("--batch", type=int, default=64)
     p.add_argument("--lr", type=float, default=None, help="default: 0.05 sgd / 1e-3 adam")
@@ -117,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default=None, help="jsonl path; default results/logs/<run>.jsonl")
     p.add_argument("--save", default=None, help="weights; default results/weights/<run>.mcg")
     p.add_argument("--limit-train", type=int, default=None, help="debug: use only N train images")
-    p.add_argument("--augment", action="store_true", help="cifar: random crop pad-4 + hflip")
+    p.add_argument("--augment", action="store_true",
+                   help="cifar: random crop pad-4 + hflip; sisfall: random +-15 deg rotation")
     p.add_argument("--model", choices=sorted(models.MODELS), default=None,
                    help="models.MODELS key; default = --dataset (cifar10_resnet: ResNet-8)")
     p.add_argument("--resume", action="store_true",
@@ -132,9 +157,9 @@ def main(argv: list[str] | None = None) -> int:
     save_path = a.save or os.path.join(ROOT, "results", "weights", f"{run}.mcg")
 
     mcugrad.seed(a.seed)
-    load = mnist if a.dataset == "mnist" else cifar10
+    load = LOADERS[a.dataset]
     tr_images, tr_labels = load(split="train")
-    te_images, te_labels = load(split="test")
+    te_images, te_labels = load(split=VAL_SPLIT[a.dataset])
     if a.limit_train:
         tr_images, tr_labels = tr_images[:a.limit_train], tr_labels[:a.limit_train]
 
@@ -149,13 +174,14 @@ def main(argv: list[str] | None = None) -> int:
     aug_rng = np.random.default_rng(a.seed)
 
     print(f"run={run} model={model_name} params={n_params} layout={layout} "
-          f"train={len(tr_labels)} test={len(te_labels)} steps/epoch={steps_per_epoch} "
+          f"train={len(tr_labels)} {VAL_SPLIT[a.dataset]}={len(te_labels)} steps/epoch={steps_per_epoch} "
           f"opt={a.opt} lr={lr} wd={wd} augment={a.augment}")
 
     meta = {"seed": a.seed, "git": git_sha(), "dataset": a.dataset, "model": model_name,
             "dataset_hash": dataset_hash((tr_images, tr_labels)), "param_count": n_params,
             "layout": layout, "opt": a.opt, "lr": lr, "weight_decay": wd, "batch": a.batch,
-            "epochs": a.epochs, "augment": a.augment, "argv": sys.argv}
+            "epochs": a.epochs, "augment": a.augment, "val_split": VAL_SPLIT[a.dataset],
+            "argv": sys.argv}
 
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
     t0, step, best, start = time.monotonic(), 0, -1.0, 1
@@ -170,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         t0 -= row["wall_s"]
         if a.augment:
             for _ in range(e):
-                skip_augment(aug_rng, len(tr_labels))
+                skip_augment(aug_rng, len(tr_labels), a.dataset)
         # ponytail: optimizer state is not checkpointed; momentum restarts from zero.
         meta |= {"resumed_at_epoch": start, "from_checkpoint_epoch": e,
                  "last_logged_epoch": row["last_logged"], "optimizer_state": "reset"}
@@ -179,7 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     with RunLogger(log_path, meta) as logger:
         for epoch in range(start, a.epochs + 1):
             model.train()
-            epoch_images = augment(tr_images, aug_rng) if a.augment else tr_images
+            aug = augment_imu if a.dataset == "sisfall" else augment
+            epoch_images = aug(tr_images, aug_rng) if a.augment else tr_images
             loss_sum, hits, seen, e0 = 0.0, 0, 0, time.monotonic()
             batches = to_float_batches(epoch_images, tr_labels, a.batch, layout, norm,
                                        shuffle=True, seed=a.seed * 1000 + epoch)

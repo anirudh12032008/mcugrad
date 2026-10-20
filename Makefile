@@ -54,7 +54,10 @@ XTENSA_TOOLCHAIN  ?= $(HOME)/.espressif-toolchain/xtensa-esp-elf
 PICO_SDK_PATH     ?= $(HOME)/pico-sdk
 PICO_TFLMICRO_PATH ?= $(if $(wildcard $(CURDIR)/.deps/pico-tflmicro),$(CURDIR)/.deps/pico-tflmicro,$(HOME)/pico-tflmicro)
 PICOTOOL_DIR      ?= /opt/homebrew/Cellar/picotool/2.3.1/lib/cmake/picotool
-M7_MODELS         ?= $(notdir $(wildcard firmware/generated/*))
+# fall_cnn is firmware/falldetect's model (results/falldetect*.csv), not a benchmark image
+APP_MODELS        := fall_cnn
+BENCH_MODELS      := $(filter-out $(APP_MODELS),$(notdir $(wildcard firmware/generated/*)))
+M7_MODELS         ?= $(BENCH_MODELS)
 
 # Cross-builds the RP2040 .uf2 for every generated model, records `size -A`,
 # re-runs the compile-only proof for both cross compilers, and rewrites results/device.csv.
@@ -140,7 +143,7 @@ measure-all:
 	@ok=""; bad=""; \
 	for rt in mcugrad tflm tflm_ref onnx2c; do \
 	  case $$rt in \
-	    mcugrad) models="$(notdir $(wildcard firmware/generated/*))";; \
+	    mcugrad) models="$(BENCH_MODELS)";; \
 	    onnx2c)  models="$(notdir $(wildcard firmware/onnx2c/models/*))";; \
 	    *)       models="$(basename $(notdir $(wildcard firmware/tflm/models/*.tflite)))";; \
 	  esac; \
@@ -164,7 +167,7 @@ sizes:
 	for b in $(BOARDS); do \
 	for rt in mcugrad tflm tflm_ref onnx2c; do \
 	  case $$rt in \
-	    mcugrad) models="$(notdir $(wildcard firmware/generated/*))";; \
+	    mcugrad) models="$(BENCH_MODELS)";; \
 	    onnx2c)  models="$(notdir $(wildcard firmware/onnx2c/models/*))";; \
 	    *)       models="$(basename $(notdir $(wildcard firmware/tflm/models/*.tflite)))";; \
 	  esac; \
@@ -193,7 +196,7 @@ HOST_FLAGS  = -std=c99 -O2 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=199309L -DB
               -Ifirmware/common
 host-logs:
 	@mkdir -p results/logs/host; t="$${TMPDIR:-/tmp}"; \
-	for m in $(notdir $(wildcard firmware/generated/*)); do \
+	for m in $(BENCH_MODELS); do \
 	  echo "=== host build: mcugrad $$m ==="; \
 	  $(HOSTCC) $(HOST_FLAGS) -Werror -Ifirmware/generated/$$m firmware/common/host_main.c \
 	    firmware/common/bench_main.c firmware/generated/$$m/model.c firmware/generated/$$m/testset.c \

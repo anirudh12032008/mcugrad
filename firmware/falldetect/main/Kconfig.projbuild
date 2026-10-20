@@ -1,0 +1,57 @@
+menu "Fall detector"
+
+config FD_WIFI_SSID
+    string "WiFi SSID"
+    default "your-wifi"
+
+config FD_WIFI_PASSWORD
+    string "WiFi password"
+    default ""
+
+config FD_NTFY_SERVER
+    string "ntfy server"
+    default "https://ntfy.sh"
+
+config FD_NTFY_TOPIC
+    string "ntfy topic (pick a long random name; anyone who knows it can read it)"
+    default "change-me-falldetect-topic"
+
+config FD_NTFY_ON_BOOT
+    bool "Send a low-priority 'online' notification at boot"
+    default y
+
+config FD_COUNTDOWN_S
+    int "Seconds the wearer has to press 'I'm OK' before the alert is sent"
+    range 3 120
+    default 15
+
+config FD_I2C_SDA_GPIO
+    int "MPU6050 SDA GPIO"
+    default 8 if IDF_TARGET_ESP32S3
+    default 21
+
+config FD_I2C_SCL_GPIO
+    int "MPU6050 SCL GPIO"
+    default 9 if IDF_TARGET_ESP32S3
+    default 22
+
+config FD_BUZZER_GPIO
+    int "Buzzer (through NPN transistor) GPIO"
+    default 4 if IDF_TARGET_ESP32S3
+    default 25
+
+config FD_LED_GPIO
+    int "Alarm LED GPIO"
+    default 5 if IDF_TARGET_ESP32S3
+    default 26
+
+config FD_BUTTON_GPIO
+    int "Button GPIO (button to GND, internal pull-up)"
+    default 6 if IDF_TARGET_ESP32S3
+    default 27
+
+config FD_PRINT_SAMPLES
+    bool "Print every 50 Hz sample as 'S,x,y,z' (recording mode for collecting your own data)"
+    default n
+
+endmenu

@@ -19,4 +19,8 @@ firmware/tflm/esp32s3/managed_components/
 firmware/onnx2c/rp2040/build*/
 firmware/onnx2c/esp32s3/build*/
 .claude/worktrees/
+firmware/falldetect/build*/
+firmware/falldetect/sdkconfig
+firmware/falldetect/sdkconfig.old
+.venv/
 .deps/

@@ -1,0 +1,1 @@
+falldetect.bin binary size 0xeaf90 bytes. Smallest app partition is 0x177000 bytes. 0x8c070 bytes (37%) free.

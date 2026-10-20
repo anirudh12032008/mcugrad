@@ -57,6 +57,21 @@ def test_conv2d_grad(layout, C, O, k, stride, pad, groups):
     assert gradcheck(lambda x, w: ops.conv2d(x, w, stride, pad, groups), [rand(xs, layout), rand(ws)])
 
 
+@pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
+def test_conv2d_1xk_on_height1(layout):
+    """Time-series shape used by fall_cnn: H=1, (1,5) kernel, (0,2) pad, then (1,2) pool."""
+    C, O, T = 3, 4, 9
+    xs = (1, C, 1, T) if layout == "NCHW" else (1, 1, T, C)
+    ws = (O, C, 1, 5) if layout == "NCHW" else (O, 1, 5, C)
+
+    def f(x, w):
+        return ops.maxpool2d(ops.conv2d(x, w, 1, (0, 2), 1), (1, 2), None, 0)
+
+    y = f(rand(xs, layout), rand(ws))
+    assert y.shape == ((1, O, 1, T // 2) if layout == "NCHW" else (1, 1, T // 2, O))
+    assert gradcheck(f, [rand(xs, layout), rand(ws)])
+
+
 def test_conv2d_shape_errors():
     with pytest.raises(ValueError):
         ops.conv2d(rand((1, 3, 4, 4)), rand((2, 2, 3, 3)))

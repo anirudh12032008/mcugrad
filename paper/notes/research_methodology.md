@@ -97,7 +97,7 @@ found; the Raspberry Pi/TFLM blog and Edge Impulse posts are the existing compar
 | Accuracy | Full test set; quality threshold; on-device accuracy reported | MNIST full 10 k; CIFAR int8 on 1,000-image subset; on-device PENDING | **Violation** for CIFAR. Run all 10 k through the host-built C (bit-exact with the sim, 0.8 ms/img). |
 | Seeds / CIs | ≥3 seeds or explicit single-seed disclaimer | Single seed, disclaimed | Tolerated at workshops, not at MLSys/journals. |
 | Energy | µJ/inference, core rail only, stated instrument (MLPerf: "encouraged") | Absent | Acceptable if stated; expected at MLSys / IoT-J. |
-| Baseline kernels | Compare against the optimized library the community uses on that core (CMSIS-NN, ESP-NN) | RP2040: CMSIS-NN variants (on M0+, no DSP); ESP32-S3: esp-tflite-micro (pulls ESP-NN automatically); host: reference | OK for RP2040; on S3 the TFLM baseline will be ESP-NN assembly and mcugrad scalar C — must be stated and ideally both ESP-NN on/off reported. |
+| Baseline kernels | Compare against the optimized library the community uses on that core (CMSIS-NN, ESP-NN) | RP2040: CMSIS-NN variants (on M0+, no DSP); ESP32-S3: esp-tflite-micro (pulls ESP-NN automatically); host: reference | OK for RP2040; on S3 the TFLM baseline will be ESP-NN assembly and mcugrad scalar C; this must be stated and ideally both ESP-NN on/off reported. |
 | Workloads | MLPerf Tiny's four, or justify | Two custom nets | Weak; see §3 item 5. |
 | Reproducibility | Pinned commits, scripts that regenerate every number, third-party reproducible | Strong (`make results`, `results/sizes/*.size`, pinned SHAs) | OK; package as artifact. |
 
@@ -116,7 +116,7 @@ Deadlines below are the ones found on 2026-09-22; verify before submitting.
 | CODAI workshop @ ESWeek | Short workshop papers (MLonMCU and the microTVM-AOT paper appeared there) | Yearly, ~Jul | Toolchains, benchmarking infrastructure | Good fallback for the harness + bit-exact story as-is. |
 | IEEE IoT Journal | Overlength charges beyond 8 pages (search-result figure, UNVERIFIED against current author guide) | Rolling | Application-facing, energy, deployment at scale | Weak fit unless energy + a sensor task is added. |
 | ACM TECS | ~25 pages typical, no page charges | Rolling | Full-length systems journal paper | Fit after all 10 items in §3; slow. |
-| DATE / ICCAD | UNVERIFIED this pass (page limits not checked) | — | EDA-flavoured; planner-as-optimisation could fit DATE | Lower priority. |
+| DATE / ICCAD | UNVERIFIED this pass (page limits not checked) | n/a | EDA-flavoured; planner-as-optimisation could fit DATE | Lower priority. |
 | NeurIPS/ICML TinyML-type workshops | 4–8 pages, arXiv | Varies | Algorithms; msf-CNN went to NeurIPS main track | Low fit: this is a systems paper. |
 
 Recommendation: target **Edge AI Research Symposium (2027)** as the primary, with MLSys 2027 as

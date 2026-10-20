@@ -1,4 +1,4 @@
-# firmware/tflm/ — TFLite Micro baseline (M8)
+# firmware/tflm/: TFLite Micro baseline (M8)
 
 The same trained int8 graphs, the same quantised test set and the same UART contract as
 `firmware/`, run by TensorFlow Lite for Microcontrollers instead of mcugrad's generated C.
@@ -26,20 +26,20 @@ Logs from either runtime parse with `python3 firmware/parse_uart.py` unchanged; 
 
 ```
 make m8-tflm          # export_tflite.py (~20 min: fp32 calibration), then
-                      # collect_static.py, then — if TFLM_ROOT is a tflite-micro
-                      # checkout with microlite built — the host build + run of every
+                      # collect_static.py, then, if TFLM_ROOT is a tflite-micro
+                      # checkout with microlite built, the host build + run of every
                       # M8_MODELS into results/logs/host/tflm_host_<model>.log, then
                       # compare_tflm_host.py (per-image agreement vs the generated C)
 ```
 
-Writes `models/<model>.tflite` (hand-encoded flatbuffer, **no TensorFlow** — see
+Writes `models/<model>.tflite` (hand-encoded flatbuffer, **no TensorFlow**; see
 `bench/tflite_export/`), the same bytes as a 16-byte-aligned C array in
 `<model>_model.c`, and the `MODEL_*` macros plus the exact `MicroMutableOpResolver` op list in
 `<model>_model.h`.
 
 The test set is **not** copied here. Every TFLM build compiles
-`firmware/generated/<model>/testset.c` (via `firmware/common/testset_api.h`) — the same file the
-mcugrad firmware compiles — so both runtimes see the same quantised images by construction
+`firmware/generated/<model>/testset.c` (via `firmware/common/testset_api.h`), the same file the
+mcugrad firmware compiles, so both runtimes see the same quantised images by construction
 rather than by comparison. `bench/export_tflite.py` therefore does not take an `--n`: the image
 count belongs to `bench/bench_codegen.py --n`, which owns that file.
 
@@ -62,7 +62,7 @@ python3 firmware/parse_uart.py host_tflm_mnist_cnn.log
 
 `build_host.sh` passes `-DTF_LITE_STATIC_MEMORY` (and the rest of the library's
 `COMMON_FLAGS`). This is not optional: that macro changes the `TfLiteTensor` layout, so a
-caller compiled without it reads the wrong fields — `tensor->type` comes back as `FLOAT32`
+caller compiled without it reads the wrong fields: `tensor->type` comes back as `FLOAT32`
 and `tensor->dims` segfaults.
 
 Add `-DTFLM_DUMP_ARGMAX` to also print `MCUGRAD_ARGMAX <i> <pred> <label> <10 int8 logits>`
@@ -90,13 +90,13 @@ Omit `-DPICO_TFLMICRO_PATH` to let CMake `FetchContent` the repo into the build 
 ## ESP32-S3
 
 **Requires a flash module >= 4 MB.** `partitions.csv` here is identical to
-`firmware/esp32s3/partitions.csv` — a single 3 MB `factory` app partition (`nvs` 0x6000,
+`firmware/esp32s3/partitions.csv`: a single 3 MB `factory` app partition (`nvs` 0x6000,
 `phy_init` 0x1000, `factory` 0x300000 at 0x10000) in place of IDF's default `SINGLE_APP_LARGE`
 table (1,536,000 B), which was too small for this project's `cifar_mobilenet` build (400-image
 test set): 1,597,120 B, 61,120 B over. `sdkconfig.defaults` selects it
 (`CONFIG_PARTITION_TABLE_CUSTOM=y`, `CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y`) so both TFLM models and
-both partner mcugrad builds are measured against the same layout — see
-`results/notes/esp32s3_build.md`.
+both partner mcugrad builds are measured against the same layout (see
+`results/notes/esp32s3_build.md`).
 
 ```
 . ~/esp/esp-idf/export.sh
@@ -114,6 +114,6 @@ before rebuilding.
 ## Arena
 
 `TFLM_ARENA_BYTES` in `<model>_model.h` is a *capacity*, set to `4 * mcugrad_planner_peak +
-16 KiB` — a guess, not a measurement. The benchmark reports the real figure as
+16 KiB`, a guess, not a measurement. The benchmark reports the real figure as
 `arena_bytes=interpreter.arena_used_bytes()` and the capacity as `arena_capacity_bytes`.
 Once the used figure is known, `-DTFLM_ARENA_BYTES=<n>` tightens it.

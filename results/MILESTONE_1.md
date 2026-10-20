@@ -1,4 +1,4 @@
-# Milestone 1 — Tensor + reverse-mode autograd
+# Milestone 1: Tensor + reverse-mode autograd
 
 Commit: 296e25b. Python 3.14.5, macOS (Apple clang 21 for the fp32 C kernels).
 

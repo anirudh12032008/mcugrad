@@ -104,6 +104,57 @@ on/off accuracies from.
 | weight_bytes | int | bytes of all int8/int32 consts the graph carries (weights + biases) |
 | n_ops | int | nodes emitted as C ops (`reshape`/`flatten` alias, so they are excluded) |
 
+## falldetect.csv
+Written by `bench/eval_falls.py`: the emitted `fall_cnn` C model replayed over whole SisFall
+trials with the firmware's policy (firmware/falldetect). Rewritten in full on every run. Long
+format: one row per (split, policy, metric).
+
+| column | type | meaning |
+|---|---|---|
+| split | `val` / `test` | subject-disjoint SisFall split (`mcugrad.data.sisfall.SPLITS`) |
+| policy | str | `dataset` = split sizes (`subjects`, `trials`, `fall_trials`, `windows`, `fall_windows`; also for `train`); `window` = one inference per pre-cut window; `k<K>` = alarm after K consecutive fall windows; `_selected` marks the K chosen on val |
+| metric | str | window: `n`, `accuracy`, `sensitivity`, `specificity`. k<K>: `fall_trials`, `sensitivity` (fall trials with an alarm within 4 s after the impact), `pre_impact_alarms`, `adl_trials`, `adl_trials_with_false_alarm`, `specificity` (1 - that share), `adl_hours`, `false_alarms_per_hour`; for the selected K also `young_<m>` / `elderly_<m>` over SA / SE subjects only (omitted where a group has no falls or no activities) |
+| value | number | the metric; fractions in [0, 1] |
+
+## falldetect_device.csv
+Written by `bench/parse_falldetect_log.py` from `results/logs/device/falldetect_<board>.log`
+(serial log with `FD_STATS` lines) and `results/logs/device/falldetect_<board>_bench.csv`
+(multimeter readings and counts, procedure in `results/notes/falldetect_device.md`). Rewritten in
+full on every run; a metric without a source value reads `PENDING DEVICE`.
+
+| column | type | meaning |
+|---|---|---|
+| board | str | `esp32`, `esp32s3` |
+| metric | str | `cpu_mhz`, `infer_us_min/mean/max`, `infer_n`, `stack_free_min`, `heap_free_min`, `current_idle_ma`, `current_alarm_ma`, `battery_mah`, `falls_attempted`, `falls_detected`, `wear_minutes`, `false_alarms`, `alert_delay_s`, `battery_life_h` (derived) |
+| value | number or `PENDING DEVICE` | |
+| unit | str | |
+| source | str | the input file the value came from, or `derived` |
+| what | str | one-line description |
+
+## falldetect_seeds.csv
+Written by `bench/eval_falls.py --seeds RUN...`: the event-level and window-level metrics of
+`falldetect.csv` for several training runs, each quantized, compiled and evaluated the same way,
+with K chosen per run on val.
+
+| column | type | meaning |
+|---|---|---|
+| run | str | training run (`results/weights/<run>.mcg`, `results/logs/<run>.jsonl`) |
+| k | int | K chosen on val for this run |
+| split | `val` / `test` | |
+| metric | str | the `k<K>` metrics of `falldetect.csv`, plus `window_<m>` for its window metrics |
+| value | number | |
+
+## falldetect_activity.csv
+Written by `bench/eval_falls.py`, selected K only: one row per (split, SisFall activity code).
+
+| column | type | meaning |
+|---|---|---|
+| split | `val` / `test` | |
+| code | str | `D01`..`D19` (activities of daily living) or `F01`..`F15` (falls) |
+| kind | `adl` / `fall` | |
+| trials | int | recordings of that code in the split |
+| rate | float | fall: share detected; adl: share with at least one false alarm |
+
 ## ir.csv
 One row per (model, pass stage), written by `bench/bench_ir.py`. `stage` = `traced` (raw
 trace) then the cumulative pipeline `fold_const`, `fold_bn`, `fuse`, `layout`, `dce`

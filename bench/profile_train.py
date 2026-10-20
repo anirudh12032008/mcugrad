@@ -23,12 +23,13 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from train import DEFAULT_LAYOUT, NORM, augment, correct  # noqa: E402
+
 import mcugrad  # noqa: E402
 from mcugrad import _kernels as K  # noqa: E402
 from mcugrad import models, ops, optim  # noqa: E402
 from mcugrad.data import cifar10, mnist, to_float_batches  # noqa: E402
 from mcugrad.tensor import Tensor  # noqa: E402
-from train import DEFAULT_LAYOUT, NORM, augment, correct  # noqa: E402
 
 KT: dict[str, float] = defaultdict(float)
 

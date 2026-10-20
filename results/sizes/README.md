@@ -1,7 +1,7 @@
-# results/sizes/ — verbatim cross-compiler size output
+# results/sizes/: verbatim cross-compiler size output
 
 One `<board>_<model>.size` per link, captured as **sysv** `size -A <elf>` (never Berkeley
-format — see the docstring in `bench/collect_static.py`). `.idfsize` files beside them hold
+format; see the docstring in `bench/collect_static.py`). `.idfsize` files beside them hold
 the ESP-IDF `idf.py size` summary and the per-component breakdown; nothing reads them, they
 are provenance for `results/MILESTONE_7.md` / `MILESTONE_8.md`.
 
@@ -22,7 +22,7 @@ behind its fusion-off row.
 A file with an extra dotted qualifier before `.size`
 (`tflm/rp2040_mnist_cnn.tight-arena-10368.size`,
 `tflm/esp32s3_cifar_mobilenet.OVERSIZE-testset400.size`) is **not** picked up by the collector:
-the name no longer matches `<board>_<model>.size`. That is deliberate — those links are
+the name no longer matches `<board>_<model>.size`. That is deliberate: those links are
 variants, not the shipping configuration. `OVERSIZE-*` means the image linked but does not fit
 the target's flash or app partition, so its cells stay `PENDING DEVICE`; the tail after
 `OVERSIZE-` records the test set it was built with.
@@ -34,7 +34,7 @@ Derived from real ESP-IDF v5.5.5 links and checked against `idf.py size` on both
 | set | sections |
 |---|---|
 | `FLASH` | `.rtc.text` `.rtc.force_fast` `.rtc.force_slow` `.iram0.vectors` `.iram0.text` `.flash.text` `.flash.appdesc` `.flash.rodata` |
-| `INIT_IN_FLASH` | `.dram0.data` (image in flash, live in DRAM — counted in both totals) |
+| `INIT_IN_FLASH` | `.dram0.data` (image in flash, live in DRAM; counted in both totals) |
 | `RAM` | `.dram0.data` `.dram0.bss` `.noinit` `.rtc_noinit` |
 | `RESERVED` | `.dram0.dummy` `.flash_rodata_dummy` `.ext_ram.dummy` `.rtc_reserved` `.iram0.text_end` `.dram0.heap_start` |
 
@@ -69,7 +69,7 @@ ELF section.
 `flash_bytes` is the section sum (what `results/schema.md` asks for); the `.bin` size is
 recorded in the `.idfsize` files because that is what `esptool` actually writes.
 
-And `static_ram_bytes` equals what the board itself prints at run time — `main.c`'s
+And `static_ram_bytes` equals what the board itself prints at run time: `main.c`'s
 `bench_static_ram_bytes()` is `(_data_end-_data_start) + (_bss_end-_bss_start)`, and on
 `mnist_cnn` both the ELF symbols and `.dram0.data + .dram0.bss + .noinit` give **29956**.
 So the size-file cell and the UART cell cannot disagree.

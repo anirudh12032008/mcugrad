@@ -290,7 +290,7 @@ Not individually checked: kierstead author set verified; paszke/krizhevsky only 
 
 Caveats: dblp.org, dl.acm.org, neurips.cc proceedings were blocked from my fetcher (domain check failed). Bibliographic facts below come from arXiv pages, publisher/venue pages, and search-result snippets quoting ACM DL / semantic scholar. Page numbers/DOIs are included only where a result stated them. refs.bib itself could NOT be re-read (worktree was removed mid-task); duplicates were checked against the key list I read at the start (see "Already in refs.bib" below).
 
-## Already in refs.bib — update, don't add
+## Already in refs.bib: update, don't add
 - **TinyEngine**: it is the MCUNet paper (NeurIPS 2020, arXiv 2007.10319: TinyNAS + TinyEngine). Same entry as `lin2020mcunet`; cite it for TinyEngine. Also in MCUNetV2 (arXiv 2110.15352) and on-device training. Repo: github.com/mit-han-lab/tinyengine. No new entry needed; optionally add misc:
 ```bibtex
 @misc{tinyengine,

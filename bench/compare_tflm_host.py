@@ -3,8 +3,8 @@
 
     TFLM_ROOT=~/tflite-micro python3 bench/compare_tflm_host.py [model ...]
 
-Both runtimes read the *same* file — `firmware/generated/<model>/testset.c`, the quantised
-int8 images `mcugrad.codegen.emit_testset` wrote — so agreement is over identical input by
+Both runtimes read the *same* file (`firmware/generated/<model>/testset.c`, the quantised
+int8 images `mcugrad.codegen.emit_testset` wrote), so agreement is over identical input by
 construction:
 
   TFLM side     firmware/tflm/build_host.sh <model> -DTFLM_DUMP_ARGMAX, run; each image prints

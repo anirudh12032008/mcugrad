@@ -4,14 +4,14 @@
 
 A from-scratch deep learning framework (stdlib-only Python, `Tensor` + reverse-mode
 autograd) paired with an ahead-of-time compiler that traces a trained model to a graph
-IR, quantizes it to int8, and emits **one self-contained C99 file** — a single static
-arena, no `malloc`/`free`, no VLA, and no libm on the int8 inference path — that runs on
+IR, quantizes it to int8, and emits **one self-contained C99 file** (a single static
+arena, no `malloc`/`free`, no VLA, and no libm on the int8 inference path) that runs on
 an RP2040 or an ESP32-S3. A hand-rolled TFLite flatbuffer exporter (no TensorFlow
 dependency) produces the same graphs for a TensorFlow Lite for Microcontrollers (TFLM)
 baseline, and an ONNX exporter feeds the onnx2c code-generator baseline, so the generated C
 is compared against two other runtimes on the same trained int8 models. This is a research
 project: every number under `results/` is a real measurement or is explicitly marked
-`PENDING DEVICE` — nothing is fabricated or guessed. **No RP2040 or ESP32-S3 is attached to
+`PENDING DEVICE`; nothing is fabricated or guessed. **No RP2040 or ESP32-S3 is attached to
 the measurement machine, so there are no on-device latency numbers yet.**
 
 ## Features
@@ -28,6 +28,10 @@ the measurement machine, so there are no on-device latency numbers yet.**
   (optimized and reference kernels) and onnx2c images through one benchmark protocol;
   QEMU runs on emulated ARMv6-M and Xtensa LX7 (correctness + instruction counts only).
 - Linker-map flash attribution, scale-rounding study, fusion / planner ablations.
+- Application: a wearable **fall detector** ([`firmware/falldetect/`](firmware/falldetect/README.md)).
+  `fall_cnn` is trained on the SisFall waist-accelerometer dataset, compiled to int8 C, and run on an
+  ESP32 + MPU6050 that sends a phone alert through ntfy. Host-measured results:
+  [`results/falldetect.md`](results/falldetect.md); on-device numbers are `PENDING DEVICE`.
 
 ## Status
 
@@ -55,7 +59,7 @@ handful of tests that need a downloaded dataset skip cleanly instead of failing)
 pinned to the version in `pyproject.toml`, and a `cross-compile` job that builds every
 `firmware/generated/*/model.c` with `arm-none-eabi-gcc` (freestanding, `-Werror`) and host `cc`,
 asserting the cross build's only undefined symbols are the libgcc integer helpers documented in
-[`results/MILESTONE_7.md`](results/MILESTONE_7.md) — no libc, no libm. The same check runs
+[`results/MILESTONE_7.md`](results/MILESTONE_7.md): no libc, no libm. The same check runs
 locally via `bash bench/check_generated_c.sh`.
 
 ## Headline numbers
@@ -66,33 +70,33 @@ comment. Source comments are invisible when rendered; read the raw file.
 
 - **MNIST** (`mnist_cnn`): fp32 val acc **<!-- macro:QuantFpAcc -->98.70%**, int8 per-channel
   **<!-- macro:QuantIntPerChannelAcc -->98.69%**, per-tensor **<!-- macro:QuantIntPerTensorAcc -->98.71%**, on
-  <!-- macro:QuantTestN -->10,000 test images — [`results/quant.csv`](results/quant.csv).
+  <!-- macro:QuantTestN -->10,000 test images ([`results/quant.csv`](results/quant.csv)).
 - **CIFAR-10** (`cifar_mobilenet`, 38,602 params <!-- ParamsCifarMobilenet -->): fp32 val acc
-  **<!-- macro:QuantCifarMobilenetFpAcc -->83.34%**, int8 per-channel **<!-- macro:QuantCifarMobilenetIntPerChannelAcc -->83.08%**, per-tensor **<!-- macro:QuantCifarMobilenetIntPerTensorAcc -->83.21%** — [`results/quant.csv`](results/quant.csv).
+  **<!-- macro:QuantCifarMobilenetFpAcc -->83.34%**, int8 per-channel **<!-- macro:QuantCifarMobilenetIntPerChannelAcc -->83.08%**, per-tensor **<!-- macro:QuantCifarMobilenetIntPerTensorAcc -->83.21%** ([`results/quant.csv`](results/quant.csv)).
 - **Training spread**: `cifar_mobilenet`, 3 seeds, best val mean **<!-- macro:SeedsCifarOneZeroSgdBestValMean -->83.88%**,
   std <!-- macro:SeedsCifarOneZeroSgdBestValStd -->0.54, range 83.34–84.41
   <!-- SeedsCifarOneZeroSgdBestValMin/Max -->; `mnist_cnn`, 10 epochs, 5 seeds, mean **<!-- macro:SeedsMnistSgdEOneZeroBestValMean -->98.64%**, std <!-- macro:SeedsMnistSgdEOneZeroBestValStd -->0.36. ResNet-8
   (`cifar_resnet_tiny`, 78,042 params <!-- ParamsCifarResnetTiny -->): best val **<!-- macro:TrainCifarOneZeroResnetSgdSZeroBestVal -->86.11%**. Seeds 1, 2 and the ResNet-8 run were each resumed after
-  a reboot with the momentum buffer reset — [`results/MILESTONE_9.md`](results/MILESTONE_9.md) §2,
-  `results/logs/*.jsonl`.
+  a reboot with the momentum buffer reset ([`results/MILESTONE_9.md`](results/MILESTONE_9.md) §2,
+  `results/logs/*.jsonl`).
 - **Host bit-exactness** (generated C vs `mcugrad.quant.sim`, byte-for-byte): `mnist_cnn` 0 of 1,000
   mismatches <!-- BitexactMnistCnnMismatch/N -->, `cifar_mobilenet` 0 of 1,000
   <!-- BitexactCifarMobilenetMismatch/N -->, `cifar_mobilenet_randinit` 0 of 200
-  <!-- BitexactCifarMobilenetRandinitMismatch/N -->; unfused builds also 0 of 1,000 —
-  [`results/host_bitexact.csv`](results/host_bitexact.csv). Fuzzer: 1000 random CNNs, 0 mismatched
+  <!-- BitexactCifarMobilenetRandinitMismatch/N -->; unfused builds also 0 of 1,000
+  ([`results/host_bitexact.csv`](results/host_bitexact.csv)). Fuzzer: 1000 random CNNs, 0 mismatched
   output bytes of 201104 compared <!-- results/notes/fuzz_codegen.md, block fuzz:summary -->.
-- **mcugrad vs TFLite Micro, per-image, host build**: 0 differing int8 logit elements on both models —
-  [`results/MILESTONE_8.md`](results/MILESTONE_8.md).
+- **mcugrad vs TFLite Micro, per-image, host build**: 0 differing int8 logit elements on both models
+  ([`results/MILESTONE_8.md`](results/MILESTONE_8.md)).
 - **Memory planner** (arena, `hill_climb` vs one slot per tensor): `mnist_cnn` 7,840 B vs 13,328 B
   <!-- ArenaMnistCnn, ArenaNoPlannerMnistCnn --> (41.2% saving <!-- PlannerSavingPctMnistCnn -->);
   `cifar_mobilenet` 20,480 B vs 66,688 B <!-- ArenaCifarMobilenet, ArenaNoPlannerCifarMobilenet -->
   (<!-- macro:PlannerSavingPctCifarMobilenet -->69.3%); ResNet-8 49,152 B vs 114,752 B
   <!-- ArenaCifarResnetTiny, ArenaNoPlannerCifarResnetTiny --> (<!-- macro:PlannerSavingPctCifarResnetTiny -->57.2%).
-  Lower bound equals the arena on all three <!-- BoundMnistCnn, BoundCifarMobilenet, BoundCifarResnetTiny --> —
-  [`results/planner.csv`](results/planner.csv).
+  Lower bound equals the arena on all three <!-- BoundMnistCnn, BoundCifarMobilenet, BoundCifarResnetTiny -->
+  ([`results/planner.csv`](results/planner.csv)).
 - **Fusion off** raises the arena by 60.0% on both models <!-- CodegenMnistCnnNofuseArenaPct,
   CodegenCifarMobilenetNofuseArenaPct --> and costs 0.10 / 0.20 pp int8 accuracy
-  <!-- CodegenMnistCnnNofuseAccDrop, CodegenCifarMobilenetNofuseAccDrop --> — `results/ABLATIONS.md`.
+  <!-- CodegenMnistCnnNofuseAccDrop, CodegenCifarMobilenetNofuseAccDrop --> (`results/ABLATIONS.md`).
 - **Emulated instruction counts** (QEMU, not latency): TFLM reference kernels execute
   <!-- macro:EmuArmRatioMnistCnn -->3.64x / <!-- macro:EmuArmRatioCifarMobilenet -->3.05x the instructions of
   mcugrad's C per image on ARMv6-M (`mnist_cnn` / `cifar_mobilenet`), and
@@ -101,11 +105,11 @@ comment. Source comments are invisible when rendered; read the raw file.
   compares an `-O2` ESP-IDF image with the `-O3` ARM image and is not an ISA-neutral figure
   (`results/notes/emulation.md`). The mcugrad counts drop after the closed-form int8 requantization and
   pair-outer conv loops (bit-identical logits, commit `5f51cf3`). All logits identical to the host in all
-  <!-- macro:EmuRuns -->12 runs — [`results/emulated.csv`](results/emulated.csv).
+  <!-- macro:EmuRuns -->12 runs ([`results/emulated.csv`](results/emulated.csv)).
 - **Scale rounding**: across 26 models and 98,000 images <!-- ScaleRndAllModels, ScaleRndAllNImages -->,
   float32 vs float64 requant scales change 78.9% of multipliers <!-- ScaleRndAllMultsDiffPct -->, 0.24% of
   images' logits <!-- ScaleRndAllImagesDiffPct --> and 4 argmaxes <!-- ScaleRndAllArgmaxFlips -->.
-- **`mnist_cnn` flash / static RAM, linked ELFs, test set included** — [`results/device.csv`](results/device.csv):
+- **`mnist_cnn` flash / static RAM, linked ELFs, test set included** ([`results/device.csv`](results/device.csv)):
 
   | board | runtime | flash_bytes | static_ram_bytes |
   |---|---|---|---|
@@ -121,7 +125,7 @@ comment. Source comments are invisible when rendered; read the raw file.
 Needs Python 3.12+ and the stdlib only for the core framework and codegen. `numpy` is
 needed only under `tests/` and `mcugrad/data/`; `matplotlib` only for `bench/make_figures.py`;
 `flatbuffers` only for `bench/export_tflite.py`. Firmware needs the ARM/Xtensa cross toolchains
-and pico-sdk / ESP-IDF — see [`firmware/README.md`](firmware/README.md) and
+and pico-sdk / ESP-IDF; see [`firmware/README.md`](firmware/README.md) and
 [`docs/DEVICE_RUNBOOK.md`](docs/DEVICE_RUNBOOK.md).
 
 ```sh
@@ -157,7 +161,7 @@ the targets run what they can and leave the rest `PENDING DEVICE`. All scripts a
 ```
 mcugrad/             core package (Python stdlib only)
   tensor.py           Tensor, autograd tape, backward()
-  ops/                 elementwise, matmul, conv, pool, norm, loss, shape — one file per op family
+  ops/                 elementwise, matmul, conv, pool, norm, loss, shape (one file per op family)
   nn.py                Module, Conv2d, BatchNorm2d, Linear, Sequential
   optim.py             SGD+momentum, Adam
   data/                MNIST / CIFAR-10 loaders (numpy allowed here), cache under data/
@@ -189,7 +193,7 @@ paper/                IEEE LaTeX; tables and numbers.tex macros generated by ben
   exact on-device instructions are written down and the cell reads `PENDING DEVICE`.
 - Every `results/*.csv` and `results/ABLATIONS.md` is generated by a script under
   `bench/`, never hand-edited; header/column order is a contract other scripts read by
-  name — see [`results/schema.md`](results/schema.md).
+  name; see [`results/schema.md`](results/schema.md).
 - Paper tables and every measured number in the paper are regenerated from the CSVs, not typed by hand.
 - Major design decisions (IR, quantization scheme, memory layout, file formats) are
   proposed as 2–3 options with tradeoffs before being committed to.

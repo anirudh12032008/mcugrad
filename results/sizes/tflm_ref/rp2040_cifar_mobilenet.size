@@ -1,31 +1,31 @@
-firmware/tflm/rp2040/build-cifar_mobilenet-ref/mcugrad_tflm_bench.elf  :
+firmware/tflm/rp2040/buildref-cifar_mobilenet/mcugrad_tflm_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                  101444   268435712
-.rodata               1312464   268537168
-.binary_info               44   269849632
+.text                  102228   268435712
+.rodata               1312820   268537952
+.binary_info               44   269850772
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    6248   536871104
 .tdata                      0   536877352
 .tbss                       0   536877352
-.bss                   105788   536877360
-.heap                    2048   536983148
+.bss                   105796   536877360
+.heap                    2048   536983156
 .scratch_x                  0   537133056
 .scratch_y                  0   537137152
 .stack1_dummy            4096   537133056
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info           4001729           0
-.debug_abbrev          131899           0
-.debug_loclists        447335           0
-.debug_aranges          10912           0
-.debug_rnglists         53478           0
-.debug_line            423809           0
-.debug_str             854158           0
-.debug_frame            30308           0
-.debug_line_str          1099           0
-Total                 7491513
+.debug_info           4004294           0
+.debug_abbrev          132207           0
+.debug_loclists        447934           0
+.debug_aranges          10952           0
+.debug_rnglists         53548           0
+.debug_line            411802           0
+.debug_str             854278           0
+.debug_frame            30424           0
+.debug_line_str          1060           0
+Total                 7484433
 
 

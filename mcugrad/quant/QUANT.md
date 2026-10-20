@@ -38,7 +38,7 @@ at `Prepare()`, so deriving ours from float64 would make the emitted C a slightl
 (13/10 000 logits off by 1 on `cifar_mobilenet` before this; `results/notes/tflm_mismatch.md`).
 The int32 bias scale (`bscale = x_scale*w_scale_c`) is the exception: it is the float64 product of
 the two already-float32-exact input scales, left unrounded, because TFLM never computes with the
-stored bias scale — the requant multiplier is derived from `x_scale`/`w_scale_c` in double on both
+stored bias scale: the requant multiplier is derived from `x_scale`/`w_scale_c` in double on both
 sides, so only those two need to be float32-exact. `quantize_multiplier` follows TFLite's
 double-rounding path exactly, including the absence of a `shift > 30` clamp.
 | relu fusion | – | – | `act_min = y_zp`, `act_max = 127` (else `-128..127`); also applies to `add{has_relu}` (residual blocks) |

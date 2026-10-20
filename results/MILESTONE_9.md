@@ -1,4 +1,4 @@
-# Milestone 9 — post-M8 work: fusion-off ablation, training campaign, emulation, link-map attribution, fuzzing, scale rounding
+# Milestone 9: post-M8 work: fusion-off ablation, training campaign, emulation, link-map attribution, fuzzing, scale rounding
 
 Every number below is copied from the file named beside it (`results/*.csv`, `results/logs/*.jsonl`,
 `results/sizes/*`, `results/notes/*.md`, `paper/tables/numbers.tex`, shortened `numbers.tex`).

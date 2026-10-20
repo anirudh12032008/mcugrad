@@ -729,7 +729,7 @@ def test_unpinned_pico_tflmicro_is_refused_on_rp2040(tmp_path, monkeypatch, runt
     monkeypatch.setattr(measure, "tflmicro_rev", lambda path: "0123456789abcdef")
     t = _tree(tmp_path)
     log = synthetic_log("rp2040", "mnist_cnn", runtime=runtime)
-    with pytest.raises(measure.MeasureError, match=f"dfea53b.*--allow-unpinned"):
+    with pytest.raises(measure.MeasureError, match="dfea53b.*--allow-unpinned"):
         _run(t, "rp2040", runtime, "mnist_cnn", log)
     assert not _only_failed(t["results"])
     _run(t, "rp2040", runtime, "mnist_cnn", log, allow_unpinned=True)

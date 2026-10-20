@@ -28,7 +28,7 @@ const kib = (b) => b / 1024;
 const flashExTestset = (rt, model) => // flash excluding the embedded test set (groups model+runtime+platform)
   ["model", "runtime", "platform"].reduce((s, g) => s + lm("rp2040", rt, model, g), 0);
 const tags = execSync("git tag", { cwd: ROOT }).toString().trim().split("\n").filter((t) => /^m\d$/.test(t)).sort();
-const msTitles = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => rd(`results/MILESTONE_${i}.md`).split("\n")[0].replace(/^# Milestone \d+ — /, "").split(":")[0]);
+const msTitles = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => rd(`results/MILESTONE_${i}.md`).split("\n")[0].replace(/^# Milestone \d+: /, "").split(":")[0]);
 const REPO = execSync("git remote get-url origin", { cwd: ROOT }).toString().trim().replace(/\.git$/, "");
 const logs = fs.readdirSync(path.join(ROOT, "results/logs")).filter((f) => f.endsWith(".jsonl") && !/aborted|interrupted/.test(f)).map((f) => {
   const rows = rd("results/logs/" + f).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => "val_acc" in r);

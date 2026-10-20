@@ -390,7 +390,7 @@ def pend(s: str, kind: str) -> str:
     try:
         float(s)
     except (TypeError, ValueError):
-        return "---"
+        return "n/a"
     return num(s, kind)
 
 
@@ -403,7 +403,7 @@ def device(dev: list[dict[str, str]] | None) -> None:
         if r["fusion"] != "on" or r["planner"] != "on" or r["model"].endswith("_randinit"):
             continue
         ts = testset_bytes(r["model"])
-        flash = pend(str(int(r["flash_bytes"]) - ts), "kb") if r["flash_bytes"].isdigit() and ts else "---"
+        flash = pend(str(int(r["flash_bytes"]) - ts), "kb") if r["flash_bytes"].isdigit() and ts else "n/a"
         rows.append([tex(r["board"]), tex(r["runtime"]), tex(r["model"]), flash,
                      pend(r["static_ram_bytes"], "kb"), pend(r["arena_bytes"], "kb")])
     # latency/accuracy stay in device.csv; the paper table is footprint only until a board runs

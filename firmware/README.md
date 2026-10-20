@@ -1,4 +1,4 @@
-# firmware/ — on-device benchmark harness (M7)
+# firmware/: on-device benchmark harness (M7)
 
 Runs the compiler-generated int8 model over a test set stored in flash and prints
 latency, RAM, flash and accuracy over UART/USB as `MCUGRAD_RESULT key=value` lines.
@@ -32,7 +32,7 @@ python3 ../parse_uart.py --selftest
 
 Needs `arm-none-eabi-gcc` **with newlib**, cmake, and pico-sdk
 (`export PICO_SDK_PATH=~/pico-sdk`, or `-DPICO_SDK_FETCH_FROM_GIT=1`).
-Homebrew's `arm-none-eabi-gcc` has no newlib (`cannot read spec file 'nosys.specs'`) — use Arm's
+Homebrew's `arm-none-eabi-gcc` has no newlib (`cannot read spec file 'nosys.specs'`); use Arm's
 own release (`brew install --cask gcc-arm-embedded`, or the tarball; see `results/MILESTONE_7.md`).
 `pico_add_extra_outputs()` fetches and builds picotool; to use an installed one instead add
 `-Dpicotool_DIR=<prefix>/lib/cmake/picotool`.
@@ -60,7 +60,7 @@ Needs ESP-IDF v5.x (`. ~/esp/esp-idf/export.sh`).
 minimal boards ship). `firmware/esp32s3/partitions.csv` replaces IDF's default
 `SINGLE_APP_LARGE` table with a single 3 MB `factory` app partition so the TFLM baseline build
 of `cifar_mobilenet` (`firmware/tflm/esp32s3/`, same partition table) fits alongside the
-mcugrad build of the same model and test set — see `results/notes/esp32s3_build.md`:
+mcugrad build of the same model and test set (see `results/notes/esp32s3_build.md`):
 
 | Name | Type | SubType | Offset | Size |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ idf.py size            # if the log says flash_bytes=SEE_IDF_SIZE, paste "Total 
 ```
 
 A build dir created before this partition table landed must be deleted (or `idf.py fullclean`)
-before rebuilding — sdkconfig changes like `CONFIG_PARTITION_TABLE_CUSTOM` don't apply to a
+before rebuilding: sdkconfig changes like `CONFIG_PARTITION_TABLE_CUSTOM` don't apply to a
 build dir that was already configured.
 
 ## ESP8266 (MNIST only)

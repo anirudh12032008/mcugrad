@@ -1,4 +1,4 @@
-# ESP32-S3 — real ESP-IDF link sizes (no board attached)
+# ESP32-S3: real ESP-IDF link sizes (no board attached)
 
 Fills the `board=esp32s3` **static** cells that `results/MILESTONE_7.md` left `PENDING DEVICE`
 for want of an ESP-IDF install. Latency and accuracy stay `PENDING DEVICE`: no board is
@@ -37,7 +37,7 @@ pinned **14.2.0** under `$HOME/.espressif`, and both are exercised in "Compile-o
 
 Never came close to the 8 GiB stop line. What the install itself cost:
 `$HOME/esp/esp-idf` 661 MB, `$HOME/.espressif/tools` 3.3 GB, `$HOME/.espressif/dist` 504 MB
-(the downloaded tarballs — deletable), `$HOME/.espressif/python_env` 99 MB, pip cache 1.0 GB.
+(the downloaded tarballs, deletable), `$HOME/.espressif/python_env` 99 MB, pip cache 1.0 GB.
 The five build directories are 175–295 MB each (1.1 GB total) and are gitignored.
 The rest of the 30→13 Gi delta is not from this task.
 
@@ -80,9 +80,9 @@ directory; without it all five builds share one `sdkconfig` in the project root 
 
 Two sandbox deviations, both re-run with the sandbox off and nothing else changed:
 
-1. `mkdir $HOME/esp` — `Operation not permitted`; the sandbox only allows writes under the
+1. `mkdir $HOME/esp`: `Operation not permitted`; the sandbox only allows writes under the
    repo and `$TMPDIR`. Affects the clone and `install.sh`.
-2. `idf.py set-target` for the **TFLM** project — `ERROR: Failed to create cache directory:
+2. `idf.py set-target` for the **TFLM** project: `ERROR: Failed to create cache directory:
    $HOME/Library/Caches/Espressif/ComponentManager`. The component manager caches registry
    downloads outside the repo. The mcugrad project has no managed components and builds
    fully sandboxed.
@@ -113,9 +113,9 @@ The three mcugrad rows were re-linked after the int8 kernel optimisation (`resul
 856851 / 1471427 and `.bin` 989296 / 856960 / 1471536; `static_ram_bytes` did not move.
 
 **All five now fit.** Both ESP32-S3 projects (`firmware/esp32s3/`, `firmware/tflm/esp32s3/`)
-were rebuilt against a custom `partitions.csv` — a single 3 MB `factory` app partition (`nvs`
+were rebuilt against a custom `partitions.csv`, a single 3 MB `factory` app partition (`nvs`
 0x6000, `phy_init` 0x1000, `factory` 0x300000 at 0x10000) replacing IDF's default
-`SINGLE_APP_LARGE` table (1,536,000 B) — with `CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y`; see "Custom
+`SINGLE_APP_LARGE` table (1,536,000 B), with `CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y`; see "Custom
 partition table" below. The mcugrad `cifar_mobilenet` image was 3,314,960 B at 1000 images and
 is 1,473,239 B at 400 (1,471,427 B before the int8 kernel optimisation); the TFLM build of the same model and test set is 1,597,003 B
 (`flash_bytes`) / 1,597,120 B (`.bin`), which overflowed the old 1,536,000 B partition by
@@ -123,7 +123,7 @@ is 1,473,239 B at 400 (1,471,427 B before the int8 kernel optimisation); the TFL
 
 `flash_bytes` and `static_ram_bytes` are byte-for-byte identical, on every model that fit
 before (`mnist_cnn` both runtimes, mcugrad `cifar_mobilenet`/`cifar_mobilenet_randinit`), to the
-numbers this note previously recorded against the default `SINGLE_APP_LARGE` table — as
+numbers this note previously recorded against the default `SINGLE_APP_LARGE` table, as
 expected, since both are computed from ELF sections (`.dram0.*`/`.flash.*`/`.iram0.*`), which
 the linker places independently of the partition table. One number did move: the TFLM
 `mnist_cnn` **`.bin`** grew from 1,079,460 B to 1,079,472 B (+12 B). `.bin` is not one of the
@@ -131,7 +131,7 @@ sizes `bench/collect_static.py` reads (only `flash_bytes`/`static_ram_bytes`, fr
 are); it is `esptool`'s wrapped image (header + per-segment headers + payload + SHA-256), and
 the ELF's segment count and per-segment padding are independent of the partition table but not
 of `CONFIG_ESPTOOLPY_FLASHSIZE`, which also changed here (8 MB -> 4 MB, "Custom partition table"
-below) — the 12 B most likely comes from that, not from the partition layout. It has no effect
+below). The 12 B most likely comes from that, not from the partition layout. It has no effect
 on `flash_bytes`/`static_ram_bytes` or on `app_check_size`, which compares the `.bin` against
 the partition size directly (both pass either way).
 
@@ -158,16 +158,16 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 ```
 replacing the previous `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y` +
-`CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y`. **The target now requires a flash module >= 4 MB** — real
+`CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y`. **The target now requires a flash module >= 4 MB**. Real
 ESP32-S3 dev boards (e.g. ESP32-S3-DevKitC-1) ship with 4-16 MB, well above the 2 MB the old
 default table assumed; see `firmware/README.md` and `firmware/tflm/README.md`. Both build dirs
 under each project (`build-mnist_cnn`, `build-cifar_mobilenet[_randinit]`) were deleted and
-rebuilt from a clean `set-target esp32s3` + `build` — an `idf.py` build dir configured before a
+rebuilt from a clean `set-target esp32s3` + `build`: an `idf.py` build dir configured before a
 `sdkconfig.defaults` change does not pick up `CONFIG_PARTITION_TABLE_CUSTOM` on an incremental
 build.
 
 IRAM occupancy, which is **not** part of `static_ram_bytes` (see
-`results/sizes/README.md`): 55479 B mcugrad, 55563 B TFLM, on every model — it is IDF
+`results/sizes/README.md`): 55479 B mcugrad, 55563 B TFLM, on every model; it is IDF
 runtime code, independent of the graph.
 
 ### Exactly which generated C was measured
@@ -229,7 +229,7 @@ Sections are classified exactly as tabulated in `results/sizes/README.md`:
   `xtensa-esp32s3-elf-nm`'s `(_data_end - _data_start) + (_bss_end - _bss_start)`,
   i.e. identical to what `bench_static_ram_bytes()` will print over UART on a real board.
 * The flashed `.bin` was `flash_bytes + 109` on every link that fit before the int8 kernel
-  optimisation, and is `+ 113` to `+ 121` on the mcugrad re-links after it — the `esp_image`
+  optimisation, and is `+ 113` to `+ 121` on the mcugrad re-links after it: the `esp_image`
   header, segment headers, checksum padding and trailing SHA-256, which live in no ELF section.
 
 **`bench/collect_static.py` reads these files.** Its `FLASH`/`RAM`/`INIT_IN_FLASH`/`RESERVED`
@@ -259,7 +259,7 @@ Error: app partition is too small for binary mcugrad_tflm_bench.bin size 0x185ec
   - Part 'factory' 0/0 @ 0x10000 size 0x177000 (overflow 0xeec0)
 ```
 
-1,597,120 B, **61,120 B (0xeec0) over** — with the test set identical on both sides, the gap
+1,597,120 B, **61,120 B (0xeec0) over**. With the test set identical on both sides, the gap
 was TFLM's interpreter and kernels, not the images.
 
 **Both now fit**, rebuilt against the custom 3 MB `factory` partition ("Custom partition table"
@@ -306,7 +306,7 @@ xtensa-esp32s3-elf-nm -u <m>.o
 | crosstool-NG **esp-16.1.0_20260609**, gcc 16.1.0 (`$HOME/.espressif-toolchain`) | OK | OK | OK |
 | crosstool-NG **esp-14.2.0_20260121**, gcc 14.2.0 (IDF v5.5.5 pinned) | OK | OK | OK |
 
-Clean under `-Werror` on both. `nm -u` output is identical in all six cases — a single
+Clean under `-Werror` on both. `nm -u` output is identical in all six cases, a single
 undefined symbol:
 
 ```
@@ -349,7 +349,7 @@ which is not ours to touch and is not built with our flags.
 
 ## On a real board
 
-Nothing below has been run — there is no ESP32-S3 attached. Latency and accuracy stay
+Nothing below has been run; there is no ESP32-S3 attached. Latency and accuracy stay
 `PENDING DEVICE` until it is.
 
 ```sh
@@ -372,7 +372,7 @@ runtimes into `results/device.csv`.
 
 `collect_static.py` takes `flash_bytes`/`static_ram_bytes` from the `.size` files above and
 only the timing/accuracy/stack cells from the log, so flashing does not change the four
-static numbers in this note — it adds `n`, `acc`, `cycles_median`, `us_median`,
+static numbers in this note; it adds `n`, `acc`, `cycles_median`, `us_median`,
 `stack_bytes`, `clock_hz`, and for TFLM the real `arena_bytes`.
 
 Two things to know when reading the log:

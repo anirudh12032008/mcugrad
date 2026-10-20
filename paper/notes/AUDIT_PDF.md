@@ -91,7 +91,7 @@ KB throughout the paper = KiB (B/1024), consistent with `Table III` (837,952 B -
 | 47 | test set 767 KB (MNIST) | 1000 x (784+1) = 785,000 B = 766.6 KiB | DERIVED ok |
 | 48 | test set 1,200 KB (CIFAR) | 400 x (3072+1) = 1,229,200 B = 1200.4 KiB | DERIVED ok |
 | 49 | model-only 52 KB mnist_cnn | 837,952 - 785,000 = 52,952 B = 51.7 KiB | DERIVED ok (M8 text says 52,952 B, agrees) |
-| 50 | model-only 94 KB cifar_mobilenet | 1,325,640 - 1,229,200 = 96,440 B = 94.2 KiB | DERIVED ok (NB `MILESTONE_8.md` L286 says 98,384 B — the milestone note, not the paper, is wrong; see I-8) |
+| 50 | model-only 94 KB cifar_mobilenet | 1,325,640 - 1,229,200 = 96,440 B = 94.2 KiB | DERIVED ok (NB `MILESTONE_8.md` L286 says 98,384 B: the milestone note, not the paper, is wrong; see I-8) |
 | 51 | TFLM model-only 172 KB / 222 KB | 961,368-785,000 = 176,368 B = 172.2 KiB; 1,456,800-1,229,200 = 227,600 B = 222.3 KiB | DERIVED ok |
 | 52 | "raw ELF totals 818 KB and 1,295 KB"; "(939 KB and 1,423 KB raw)" | Table III | MATCH |
 | 53 | ".text 36 KB vs 136 KB" | 36,844 / 139,508 B = 36.0 / 136.2 KiB | DERIVED ok |
@@ -155,16 +155,16 @@ KB throughout the paper = KiB (B/1024), consistent with `Table III` (837,952 B -
 
 ## 2. Issues (exact fixes)
 
-1. **INCONSISTENT — Fig. 1 (p.6) is an empty chart.** Every latency cell is PENDING DEVICE, so
+1. **INCONSISTENT: Fig. 1 (p.6) is an empty chart.** Every latency cell is PENDING DEVICE, so
    `results/figures` renders a plot whose y-axis spans -0.04..0.04 ms with no bars, plus
    overlapping x-labels. It is also never referenced. Fix: drop `\begin{figure}...fig:latency`
    from `main.tex` until `device.csv` has latency rows, or make `bench/make_figures.py` skip
    the figure when all cells are PENDING.
-2. **INCONSISTENT — Fig. 2 (p.6) is never referenced** and its x-tick labels are illegibly
+2. **INCONSISTENT: Fig. 2 (p.6) is never referenced** and its x-tick labels are illegibly
    overprinted (10 configurations x 3 label lines). Fix: add `Fig.~\ref{fig:memory}` in V.F
    ("Tables II and III and Fig. 2 ..."), and rotate/shorten tick labels in the figure script,
    or drop the figure since Table III carries the same numbers.
-3. **INCONSISTENT — III-C says "on both reported models it therefore never moves"** (hill-climb
+3. **INCONSISTENT: III-C says "on both reported models it therefore never moves"** (hill-climb
    starts at the bound), but Table V / V.D report three models (cifar_resnet_tiny included) on
    which greedy also hits the bound. Fix: "on all three reported graphs".
 4. **UNSUPPORTED bib entries behind the intro's only quantitative literature claim.**
@@ -175,7 +175,7 @@ KB throughout the paper = KiB (B/1024), consistent with `Table III` (837,952 B -
 5. **LIT figure without adjacent cite:** "below the 85% MLPerf Tiny image classification
    threshold" (V.A, `main.tex` L445). Fix: append `~\cite{banbury2021mlperftiny}` (the key used
    for [50]).
-6. **Minor wording:** V.F "the link failed with a .rodata overflow" — the linker message is
+6. **Minor wording:** V.F "the link failed with a .rodata overflow"; the linker message is
    `.rodata will not fit in region FLASH / region FLASH overflowed by 1,071,796 bytes`
    (`MILESTONE_7.md` L78–79). Accurate enough; optionally quote the overflow size.
 7. **Table IV caption vs Sec. VII:** caption says "Single seed; no confidence intervals",
@@ -197,7 +197,7 @@ every stated comparison (52 vs 172 KB, 94 vs 222 KB, 36 vs 136 KB, 23 vs 65/28 K
 ## 3. Counts
 
 - Numbers / claims checked: 80 line items (approx. 190 individual cells including all table rows)
-- MATCH: 38 — DERIVED (arithmetic verified): 25 — CONFIG: 10 — LIT: 7
+- MATCH: 38; DERIVED (arithmetic verified): 25; CONFIG: 10; LIT: 7
 - Numeric mismatches against source: **0**
 - Issues raised: 9 (2 unreferenced/empty figures, 1 wording inconsistency, 1 unverified bib
   pair, 1 missing cite, 1 milestone-note arithmetic error outside the PDF, 3 minor/cosmetic)

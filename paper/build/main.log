@@ -834,7 +834,7 @@ LaTeX Info: Redefining \nameref on input line 24.
 \openout3 = `main.out'.
 
 LaTeX Font Info:    Trying to load font information for OT1+minntx on input lin
-e 54.
+e 55.
 
 (ot1minntx.fd
 File: ot1minntx.fd 2022/01/20 v1.0 font definition file for OT1/minntx
@@ -863,7 +863,7 @@ Requested font "ntxexx" at 7.3pt
  -> ntxexx
 Requested font "ntxexx" at 5.5pt
  -> ntxexx
-LaTeX Font Info:    Trying to load font information for U+msa on input line 54.
+LaTeX Font Info:    Trying to load font information for U+msa on input line 55.
 
  (umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
@@ -874,7 +874,7 @@ Requested font "msam7" at 7.3pt
  -> msam7
 Requested font "msam5" at 5.5pt
  -> msam5
-LaTeX Font Info:    Trying to load font information for U+msb on input line 54.
+LaTeX Font Info:    Trying to load font information for U+msb on input line 55.
 
  (umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
@@ -886,7 +886,7 @@ Requested font "msbm7" at 7.3pt
 Requested font "msbm5" at 5.5pt
  -> msbm5
 LaTeX Font Info:    Trying to load font information for U+ntxmia on input line 
-54.
+55.
  (untxmia.fd
 File: untxmia.fd 2018/04/14 Fontinst v1.933 font definitions for U/ntxmia.
 )
@@ -897,7 +897,7 @@ Requested font "ntxmia" at 7.3pt
 Requested font "ntxmia" at 5.5pt
  -> ntxmia
 LaTeX Font Info:    Trying to load font information for U+ntxsym on input line 
-54.
+55.
  (untxsym.fd
 File: untxsym.fd 2015/03/20 Fontinst v1.933 font definitions for U/ntxsym.
 )
@@ -908,7 +908,7 @@ Requested font "ntxsym" at 7.3pt
 Requested font "ntxsym" at 5.5pt
  -> ntxsym
 LaTeX Font Info:    Trying to load font information for U+ntxsyc on input line 
-54.
+55.
  (untxsyc.fd
 File: untxsyc.fd 2012/04/12 Fontinst v1.933 font definitions for U/ntxsyc.
 )
@@ -925,7 +925,7 @@ Requested font "ntxexa" at 7.3pt
 Requested font "ntxexa" at 5.5pt
  -> ntxexa
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/sc' will be
-(Font)              scaled to size 10.0pt on input line 68.
+(Font)              scaled to size 10.0pt on input line 69.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 10.0pt
  -> TeXGyreTermesX-Regular.otf
@@ -950,7 +950,7 @@ Requested font "ntxsyc" at 10.0pt
 Requested font "ntxexa" at 10.0pt
  -> ntxexa
 
-Underfull \hbox (badness 1424) in paragraph at lines 106--109
+Underfull \hbox (badness 1424) in paragraph at lines 107--110
 []\TU/TeXGyreTermesX(0)/m/n/10 Footprint of the generated C against an interpre
 ter
  []
@@ -961,18 +961,18 @@ Requested font "[lmmono10-regular]:" at 10.0pt
 
 
 ]
-Underfull \hbox (badness 1748) in paragraph at lines 170--176
+Underfull \hbox (badness 1748) in paragraph at lines 171--177
 []\TU/TeXGyreTermesX(0)/b/n/10 Benchmarking and testing. \TU/TeXGyreTermesX(0)/
 m/n/10 MLPerf Tiny [[]], [[]]
  []
 
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 7.3pt on input line 181.
+(Font)              scaled to size 7.3pt on input line 182.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 7.3pt
  -> TeXGyreTermesX-Regular.otf
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/n' will be
-(Font)              scaled to size 5.5pt on input line 181.
+(Font)              scaled to size 5.5pt on input line 182.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;mapping=tex-text;" at 5.5pt
  -> TeXGyreTermesX-Regular.otf
@@ -983,59 +983,59 @@ Requested font "ntx-Italic-tlf-ot1" at 7.3pt
 Requested font "ntx-Italic-tlf-ot1" at 5.5pt
  -> ntx-Italic-tlf-ot1
 
-Underfull \hbox (badness 3849) in paragraph at lines 211--219
+Underfull \hbox (badness 3849) in paragraph at lines 212--220
 \TU/lmtt/m/n/10 -pedantic -Werror -ffreestanding \TU/TeXGyreTermesX(0)/m/n/10 b
 y Apple clang,
  []
 
 
-Underfull \hbox (badness 3168) in paragraph at lines 211--219
+Underfull \hbox (badness 3168) in paragraph at lines 212--220
 \TU/lmtt/m/n/10 arm-none-eabi-gcc \TU/TeXGyreTermesX(0)/m/n/10 and \TU/lmtt/m/n
 /10 xtensa-esp32s3-elf-gcc\TU/TeXGyreTermesX(0)/m/n/10 , it
  []
 
 
-Underfull \hbox (badness 1715) in paragraph at lines 211--219
+Underfull \hbox (badness 1715) in paragraph at lines 212--220
 \TU/TeXGyreTermesX(0)/m/n/10 builds warning-free and references only \TU/lmtt/m
 /n/10 libgcc \TU/TeXGyreTermesX(0)/m/n/10 integer
  []
 
 [2]
-Underfull \hbox (badness 10000) in paragraph at lines 221--232
+Underfull \hbox (badness 10000) in paragraph at lines 222--233
 []\TU/TeXGyreTermesX(0)/b/n/10 Models. \TU/lmtt/m/n/10 mnist_cnn \TU/TeXGyreTer
 mesX(0)/m/n/10 (9,122 parameters) has two
  []
 
 
-Underfull \hbox (badness 3312) in paragraph at lines 221--232
+Underfull \hbox (badness 3312) in paragraph at lines 222--233
 \TU/TeXGyreTermesX(0)/m/n/10 conv$\OT1/minntx/m/n/10 3[]3$\TU/TeXGyreTermesX(0)
 /m/n/10 –BN–ReLU–maxpool stages and a linear head.
  []
 
 
-Underfull \hbox (badness 2150) in paragraph at lines 221--232
+Underfull \hbox (badness 2150) in paragraph at lines 222--233
 \TU/TeXGyreTermesX(0)/m/n/10 has the topology of MLPerf Tiny’s image-classifica
 tion
  []
 
 
-Underfull \hbox (badness 2435) in paragraph at lines 233--245
+Underfull \hbox (badness 2435) in paragraph at lines 234--246
 \TU/TeXGyreTermesX(0)/m/n/10 SRAM, 2MB flash on the Pico; no hardware divide,
  []
 
 
-Underfull \hbox (badness 2134) in paragraph at lines 233--245
+Underfull \hbox (badness 2134) in paragraph at lines 234--246
 \TU/TeXGyreTermesX(0)/m/n/10 SIMD or DWT counter) built with pico-sdk [[]] and
  []
 
 
-Underfull \hbox (badness 4378) in paragraph at lines 233--245
+Underfull \hbox (badness 4378) in paragraph at lines 234--246
 \TU/lmtt/m/n/10 arm-none-eabi-gcc \TU/TeXGyreTermesX(0)/m/n/10 at \TU/lmtt/m/n/
 10 -O3\TU/TeXGyreTermesX(0)/m/n/10 ; ESP32-S3 (Xtensa LX7,
  []
 
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/m/sc' will be
-(Font)              scaled to size 8.0pt on input line 299.
+(Font)              scaled to size 8.0pt on input line 300.
 Requested font "[TeXGyreTermesX-Regular.otf]/OT:script=latn;language=dflt;-ss05
 ;+tnum;+lnum;+smcp;+pcap;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Regular.otf
@@ -1084,77 +1084,77 @@ Requested font "ntxexa" at 8.0pt
 Requested font "ntxexa" at 6.2pt
  -> ntxexa
 (tables/scale_rounding)
-Underfull \hbox (badness 6592) in paragraph at lines 303--322
+Underfull \hbox (badness 6592) in paragraph at lines 304--323
 []\TU/TeXGyreTermesX(0)/m/n/10 The first host differential test between the gen
 er-
  []
 
 
-Underfull \hbox (badness 3312) in paragraph at lines 303--322
+Underfull \hbox (badness 3312) in paragraph at lines 304--323
 \TU/TeXGyreTermesX(0)/m/n/10 int8 graph, agreed on every argmax but not on ev-
  []
 
 
-Underfull \hbox (badness 2495) in paragraph at lines 303--322
+Underfull \hbox (badness 2495) in paragraph at lines 304--323
 \TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 results/notes/tflm_mismatch.md\TU
 /TeXGyreTermesX(0)/m/n/10 ) located the diver-
  []
 
 [3] (tables/quant)
-Underfull \hbox (badness 3260) in paragraph at lines 386--391
+Underfull \hbox (badness 3260) in paragraph at lines 387--392
 \TU/TeXGyreTermesX(0)/m/n/10 all compiled under \TU/lmtt/m/n/10 -Werror\TU/TeXG
 yreTermesX(0)/m/n/10 , and 0 of 201,104 out-
  []
 
 (tables/device) (tables/linkmap) [4] (tables/ablations)
-Underfull \hbox (badness 10000) in paragraph at lines 461--470
+Underfull \hbox (badness 10000) in paragraph at lines 462--471
 []\TU/TeXGyreTermesX(0)/m/n/10 With no board available for this paper, we
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 461--470
+Underfull \hbox (badness 10000) in paragraph at lines 462--471
 \TU/TeXGyreTermesX(0)/m/n/10 ran the cross-compiled images under QEMU
  []
 
 
-Underfull \hbox (badness 3503) in paragraph at lines 461--470
+Underfull \hbox (badness 3503) in paragraph at lines 462--471
 \TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 results/notes/emulation.md\TU/TeX
 GyreTermesX(0)/m/n/10 ). The ARMv6-M build
  []
 
 
-Underfull \hbox (badness 1365) in paragraph at lines 471--493
+Underfull \hbox (badness 1365) in paragraph at lines 472--494
 []\TU/TeXGyreTermesX(0)/m/n/10 Emulation also gives a deterministic work count.
  On
  []
 
 [5] (tables/device_latency)
-Underfull \hbox (badness 1377) in paragraph at lines 495--534
+Underfull \hbox (badness 1377) in paragraph at lines 496--535
 \TU/TeXGyreTermesX(0)/m/n/10 after the claim was registered and outside it; onn
 x2c’s
  []
 
 
-Underfull \hbox (badness 2608) in paragraph at lines 495--534
+Underfull \hbox (badness 2608) in paragraph at lines 496--535
 \TU/TeXGyreTermesX(0)/m/n/10 and 1.20$\LMS/ntxsy/m/n/10 ^^B$ \TU/TeXGyreTermesX
 (0)/m/n/10 (\TU/lmtt/m/n/10 cifar_mobilenet\TU/TeXGyreTermesX(0)/m/n/10 ) mcugr
 ad’s latency with
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 541--556
+Underfull \hbox (badness 10000) in paragraph at lines 542--557
 []\TU/TeXGyreTermesX(0)/b/n/10 Measurement caveats. \TU/TeXGyreTermesX(0)/m/n/1
 0 RP2040 “cycles” are the
  []
 
 
-Underfull \hbox (badness 3281) in paragraph at lines 541--556
+Underfull \hbox (badness 3281) in paragraph at lines 542--557
 \TU/TeXGyreTermesX(0)/m/n/10 images rebuilt from the current generated C, becau
 se
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 541--556
+Underfull \hbox (badness 10000) in paragraph at lines 542--557
 \TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 results/notes/size_refresh_2026-1
 0-10.md\TU/TeXGyreTermesX(0)/m/n/10 ); the
  []
@@ -1222,4 +1222,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 36B4BBB835586FDD3B3F82652BD63B92;2336.
  )
-Output written on main.xdv (9 pages, 635268 bytes).
+Output written on main.xdv (9 pages, 636476 bytes).

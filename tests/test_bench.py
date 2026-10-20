@@ -101,7 +101,8 @@ def test_section_classifier_selftest():
 def test_static_cells_match_the_committed_size_files():
     """Every non-PENDING flash/static_ram cell of results/device.csv equals parse_size() of its
     .size file, and every .size file has a row -- for both runtimes, which share the one CSV.
-    This is the "no number without evidence" rule, as a test."""
+    A row without a .size file (the original ESP32) may only carry the linker symbols its own
+    committed board log printed. This is the "no number without evidence" rule, as a test."""
     with (ROOT / "results" / "device.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
     assert rows
@@ -113,7 +114,12 @@ def test_static_cells_match_the_committed_size_files():
         f = sizes / f"{collect_static.size_stem(r)}.size"   # fusion=off -> <board>_<model>_nofuse
         cells = (r["flash_bytes"], r["static_ram_bytes"])
         if not f.exists():
-            assert cells == (collect_static.PENDING, collect_static.PENDING), r
+            log = ROOT / "results" / "logs" / "device" / sizes.relative_to(ROOT / "results" / "sizes") \
+                / f"{collect_static.size_stem(r)}.log"
+            kv = collect_static.parse_uart.parse(log.read_text(errors="replace")) if log.exists() else {}
+            want = tuple(kv[k] if kv.get(k, "").isdigit() else collect_static.PENDING
+                         for k in ("flash_bytes", "static_ram_bytes"))
+            assert cells == want, r
             continue
         covered[sizes].add(f.name)
         want = collect_static.parse_size(f.read_text())

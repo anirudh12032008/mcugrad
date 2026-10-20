@@ -11,6 +11,7 @@ from pathlib import Path
 
 import matplotlib
 import matplotlib.ticker
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402

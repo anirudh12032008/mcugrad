@@ -1,0 +1,17 @@
+board,metric,value,unit,source,what
+esp32,cpu_mhz,PENDING DEVICE,MHz,falldetect_esp32.log,CPU clock
+esp32,infer_us_min,PENDING DEVICE,us,falldetect_esp32.log,"fd_push + model_run, fastest"
+esp32,infer_us_mean,PENDING DEVICE,us,falldetect_esp32.log,"fd_push + model_run, mean"
+esp32,infer_us_max,PENDING DEVICE,us,falldetect_esp32.log,"fd_push + model_run, slowest"
+esp32,infer_n,PENDING DEVICE,count,falldetect_esp32.log,inferences timed
+esp32,stack_free_min,PENDING DEVICE,B,falldetect_esp32.log,detector task stack headroom
+esp32,heap_free_min,PENDING DEVICE,B,falldetect_esp32.log,"free heap, lowest seen"
+esp32,current_idle_ma,PENDING DEVICE,mA,falldetect_esp32_bench.csv,"battery current, WiFi connected, no alarm"
+esp32,current_alarm_ma,PENDING DEVICE,mA,falldetect_esp32_bench.csv,battery current during the buzzer countdown
+esp32,battery_mah,PENDING DEVICE,mAh,falldetect_esp32_bench.csv,battery capacity used for the estimate
+esp32,falls_attempted,PENDING DEVICE,count,falldetect_esp32_bench.csv,falls onto a mattress
+esp32,falls_detected,PENDING DEVICE,count,falldetect_esp32_bench.csv,"of those, alarms within 4 s"
+esp32,wear_minutes,PENDING DEVICE,min,falldetect_esp32_bench.csv,daily activities while worn
+esp32,false_alarms,PENDING DEVICE,count,falldetect_esp32_bench.csv,alarms during that wear time
+esp32,alert_delay_s,PENDING DEVICE,s,falldetect_esp32_bench.csv,countdown end to phone notification
+esp32,battery_life_h,PENDING DEVICE,h,derived,0.8 x capacity / idle current
