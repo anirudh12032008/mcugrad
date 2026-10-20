@@ -60,6 +60,7 @@ import parse_uart  # noqa: E402  (repo-local, stdlib only)
 
 PENDING = "PENDING DEVICE"
 BOARDS = ("rp2040", "esp32s3", "esp32")   # esp32: original ESP32 (WROVER), no .size files; sizes from the board log
+APP_MODELS = ("fall_cnn",)  # firmware/falldetect's model (results/falldetect*.csv), not a benchmark row
 NOFUSE = "_nofuse"       # firmware/generated/<model>_nofuse -> model=<model>, fusion=off
 COLS = ["board", "runtime", "model", "quant", "fusion", "planner", "n", "acc",
         "cycles_median", "us_median", "arena_bytes", "static_ram_bytes",
@@ -187,7 +188,8 @@ def main() -> None:
     if a.selftest:
         selftest()
         return
-    models = sorted(p.name for p in a.generated.iterdir() if (p / "model.h").exists())
+    models = sorted(p.name for p in a.generated.iterdir()
+                    if (p / "model.h").exists() and p.name not in APP_MODELS)
     tflm_models = sorted(p.stem for p in a.tflm_models.glob("*.tflite")) if a.tflm_models.is_dir() else []
     rows = [row(b, m, a.results, a.generated) for b in BOARDS for m in models]
     rows += [row(b, m, a.results, a.generated, rt)
