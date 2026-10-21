@@ -10,6 +10,8 @@
   {\ClassWarningNoLine{main}{newtxtext.sty not available: text set in Computer Modern}}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{../results/figures/}}
@@ -175,6 +177,14 @@ Differential compiler testing treats a numerical mismatch between two implementa
 graph as a bug~\cite{liu2023nnsmith,liu2022tzer,lin2023deepdiffer}.
 
 \section{mcugrad}\label{sec:method}
+\begin{figure*}[t]
+\centering\resizebox{\textwidth}{!}{\input{figures/pipeline}}
+\caption{The mcugrad pipeline (top) and the differential check that gates each stage (bottom).
+Everything left of the board runs in one stdlib-only Python package; the emitted C99 file is the
+only artifact that reaches the microcontroller.}
+\label{fig:pipeline}
+\end{figure*}
+Fig.~\ref{fig:pipeline} shows the pipeline.
 \textbf{Tensors and autograd.} Tensors are flat \texttt{array('f')} buffers with explicit
 shape, strides and, for 4-D tensors, layout (\texttt{NCHW}/\texttt{NHWC}). Every operator
 defines \texttt{forward} and \texttt{backward} in one file and passes a float64
@@ -492,7 +502,14 @@ isolating interpreter and kernel-structure overhead from vendor SIMD. CMSIS-NN a
 latency is reported, not claimed (Sec.~\ref{sec:claim}).
 
 \subsection{On-device results and claim}\label{sec:claim}
-Table~\ref{tab:latency} gives the on-device medians. Its \texttt{esp32} rows are an original
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{../results/figures/latency.pdf}
+\caption{On-device speedup of mcugrad: each runtime's median latency divided by mcugrad's on the
+same board and model (log scale; above the dashed line mcugrad is faster). n/a: onnx2c's CIFAR-10
+image does not link on the ESP32 (static RAM exceeds DRAM). Generated from results/device.csv.}
+\label{fig:speedup}
+\end{figure*}
+Table~\ref{tab:latency} gives the on-device medians and Fig.~\ref{fig:speedup} the speedups. Its \texttt{esp32} rows are an original
 ESP32 (WROVER, Xtensa LX6), measured after the claim was registered and outside it; onnx2c's
 \texttt{cifar\_mobilenet} does not link there (static RAM exceeds DRAM). On the RP2040, TFLM takes
 \DevLatRatioRpTflmMnistCnn$\times$ (\texttt{mnist\_cnn}) and \DevLatRatioRpTflmCifarMobilenet$\times$

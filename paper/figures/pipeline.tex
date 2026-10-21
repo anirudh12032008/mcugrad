@@ -1,0 +1,29 @@
+% mcugrad pipeline: stages (top) and the differential check that gates each one (bottom).
+\begin{tikzpicture}[
+    node distance=3.5mm and 3.2mm,
+    stage/.style={draw, rounded corners=2pt, fill=blue!8, align=center, font=\scriptsize,
+                  minimum height=9mm, text width=15.5mm, inner sep=2pt},
+    check/.style={draw, dashed, rounded corners=2pt, fill=orange!10, align=center, font=\tiny,
+                  minimum height=8mm, text width=15.5mm, inner sep=2pt},
+    io/.style={stage, fill=gray!12},
+    arr/.style={-{Latex[length=1.6mm]}, thick},
+    gate/.style={-{Latex[length=1.2mm]}, densely dotted}]
+  \node[io]                    (train) {Train\\(autograd,\\fp32 C kernels)};
+  \node[stage, right=of train] (ir)    {Trace to\\SSA graph IR};
+  \node[stage, right=of ir]    (pass)  {Passes: fold\\const/BN, fuse,\\NHWC, DCE};
+  \node[stage, right=of pass]  (plan)  {Memory plan\\(first-fit +\\hill-climb)};
+  \node[stage, right=of plan]  (quant) {Int8 quantize\\(per-channel,\\fp32 scales)};
+  \node[stage, right=of quant] (emit)  {Emit one\\C99 file\\(static arena)};
+  \node[io, right=of emit]     (mcu)   {Build \& run\\RP2040 / ESP32\\/ ESP32-S3};
+  \foreach \a/\b in {train/ir, ir/pass, pass/plan, plan/quant, quant/emit, emit/mcu}
+    \draw[arr] (\a) -- (\b);
+  \node[check, below=of train] (c1) {finite-difference\\grad checks};
+  \node[check, below=of ir]    (c2) {trace = eager\\(bit-identical)};
+  \node[check, below=of pass]  (c3) {interpreter\\after every pass};
+  \node[check, below=of plan]  (c4) {LOAD lower\\bound reached};
+  \node[check, below=of quant] (c5) {bit-exact int8\\simulator};
+  \node[check, below=of emit]  (c6) {host C = sim =\\TFLM ref.\ logits};
+  \node[check, below=of mcu]   (c7) {on-board\\output hash};
+  \foreach \s/\c in {train/c1, ir/c2, pass/c3, plan/c4, quant/c5, emit/c6, mcu/c7}
+    \draw[gate] (\c) -- (\s);
+\end{tikzpicture}

@@ -14,6 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
+import matplotlib.ticker
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -91,17 +92,37 @@ def default_rows(dev: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 def fig_latency(dev: list[dict[str, str]]) -> None:
-    rows = default_rows(dev)
-    groups = sorted({f"{r['board']}\n{r['model']}" for r in rows})
-    series: dict[str, list[float | None]] = {}
-    for rt in sorted({r["runtime"] for r in rows}):
-        by = {f"{r['board']}\n{r['model']}": fnum(r["us_median"]) for r in rows if r["runtime"] == rt}
-        series[rt] = [None if by.get(g) is None else by[g] / 1000 for g in groups]
-    if not any(v is not None for vals in series.values() for v in vals):
+    """Speedup of mcugrad over each other runtime (their latency / ours), log scale, one panel per board."""
+    lat = {(r["board"], r["model"], r["runtime"]): fnum(r["us_median"]) for r in default_rows(dev)}
+    boards = [b for b in ("rp2040", "esp32", "esp32s3") if lat.get((b, "mnist_cnn", "mcugrad"))]
+    if not boards:
         print("note: device.csv has no measured latency -> skipping latency (all PENDING)")
         return
-    fig, ax = plt.subplots(figsize=(W1, 2.3))
-    grouped_bars(ax, groups, series, "Latency per inference (ms)")
+    title = {"rp2040": "RP2040 (M0+)", "esp32": "ESP32 (LX6)", "esp32s3": "ESP32-S3 (LX7)"}
+    models, others = ("mnist_cnn", "cifar_mobilenet"), ("tflm", "tflm_ref", "onnx2c")
+    fig, axes = plt.subplots(1, len(boards), figsize=(W2, 2.2), sharey=True)
+    w = 0.26
+    for ax, b in zip(axes, boards):
+        for i, rt in enumerate(others):
+            for j, m in enumerate(models):
+                theirs, ours = lat.get((b, m, rt)), lat.get((b, m, "mcugrad"))
+                x = j + (i - 1) * w
+                if theirs and ours:
+                    s = theirs / ours
+                    ax.bar(x, s, w, color=RT_COLOR[rt], label=RT_LABEL[rt] if j == 0 else None)
+                    ax.text(x, s * 1.08 if s >= 1 else s / 1.08, f"{s:.1f}", ha="center",
+                            va="bottom" if s >= 1 else "top", fontsize=6)
+                else:
+                    ax.text(x, 1.15, "n/a", ha="center", va="bottom", fontsize=6, color="0.4")
+        ax.axhline(1, color="0.3", lw=0.6, ls="--")
+        ax.set_yscale("log")
+        ax.set_xticks(range(len(models)), ["MNIST", "CIFAR-10"])
+        ax.set_title(title[b])
+    axes[0].set_ylabel("Speedup of mcugrad (×)\n(other latency / ours)")
+    axes[0].set_ylim(0.15, 40)
+    axes[0].set_yticks([0.25, 0.5, 1, 2, 4, 10, 20], ["0.25", "0.5", "1", "2", "4", "10", "20"])
+    axes[0].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncol=3)
     save(fig, "latency")
 
 
