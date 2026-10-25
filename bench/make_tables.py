@@ -497,6 +497,8 @@ def scale_rounding(sr: list[dict[str, str]] | None, q: list[dict[str, str]] | No
         if not rs:
             continue
         m[f"ScaleRnd{name}Models"] = str(len(rs))
+        m[f"ScaleRnd{name}Checkpoints"] = str(len({r["label"].removesuffix("-nofuse") for r in rs}))
+        m[f"ScaleRnd{name}Archs"] = str(len({r["model"] for r in rs}))
         for c in ("n_images", "n_mults", "mults_diff", "images_logit_diff", "logits_diff",
                   "argmax_flips", "weights_diff", "bias_diff", "zp_diff"):
             m[f"ScaleRnd{name}{camel(c)}"] = f"{sum(int(r[c]) for r in rs):,}"
@@ -597,6 +599,7 @@ def fuzz_numbers(rows: list[dict[str, str]] | None) -> None:
     _append_macros({
         "FuzzModels": num(str(len(rows)), "int"),
         "FuzzOk": num(str(sum(r["stage"] == "ok" for r in rows)), "int"),
+        "FuzzRejected": num(str(sum(r["stage"] == "rejected" for r in rows)), "int"),
         "FuzzCompileOk": num(str(sum(r["compile_ok"] == "1" for r in rows)), "int"),
         "FuzzInputs": num(str(sum(int(r["n_inputs"]) for r in rows)), "int"),
         "FuzzBytes": num(str(sum(int(r["n_logits"]) for r in rows)), "int"),
@@ -859,3 +862,145 @@ def device_numbers() -> None:
 
 if __name__ == "__main__":
     device_numbers()
+
+
+# --- derived device macros (append-only): tightened TFLM arena, paired fusion test, emulation vs device --------
+
+def _tflm_arena_capacity(model: str) -> int | None:
+    """Shipped TFLM arena capacity: TFLM_ARENA_BYTES in firmware/tflm/models/<model>_model.h (written by
+    bench/export_tflite.py as 4 * planner peak + 16 KiB). The firmware prints the same value as
+    arena_capacity_bytes in every TFLM device log (results/logs/device/tflm*/)."""
+    p = ROOT / "firmware" / "tflm" / "models" / f"{model}_model.h"
+    if not p.exists():
+        return None
+    m = re.search(r"#define TFLM_ARENA_BYTES (\d+)", p.read_text())
+    return int(m.group(1)) if m else None
+
+
+def tight_arena_macros(dev) -> dict[str, str]:
+    """Leg R re-derived with TFLM's arena tightened from its shipped capacity to the use the board
+    reported (device.csv arena_bytes = interpreter.arena_used_bytes()): tight peak RAM = static RAM
+    - (capacity - used) + stack high-water. A derivation, not a measurement: the two-pass right-sizing
+    of docs/DEVICE_RUNBOOK.md was not run for the committed captures, which carry the shipped capacity.
+    DevPeakRamTight<Rp|Esp><Tflm|TflmRef><Model> (KiB), DevTflmArenaUsed..., DevTflmArenaCapacity<Model>,
+    DevClaimRTight<Rp|Esp><Model>, DevClaimRTightMarginPct..., DevClaimRTightHolds, DevClaimRTightMinMarginPct."""
+    by = {(r["board"], r["runtime"], r["model"]): r for r in dev or []
+          if r.get("fusion", "on") == "on" and r.get("planner", "on") == "on"}
+    m: dict[str, str] = {}
+    margins: list[float] = []
+    holds = 0
+    for board, b in _BOARD.items():
+        for model in _CLAIM_MODELS:
+            cap = _tflm_arena_capacity(model)
+            m[f"DevTflmArenaCapacity{camel(model)}"] = TODO_MEASURE if cap is None else f"{cap:,}"
+            ours = _peak(by.get((board, "mcugrad", model), {}))
+            tight: dict[str, float | None] = {}
+            for rt in ("tflm", "tflm_ref"):
+                r = by.get((board, rt, model), {})
+                sr, used, sk = _f(r.get("static_ram_bytes")), _f(r.get("arena_bytes")), _f(r.get("stack_bytes"))
+                t = None if cap is None or sr is None or used is None or sk is None else sr - (cap - used) + sk
+                tight[rt] = t
+                m[f"DevTflmArenaUsed{b}{camel(rt)}{camel(model)}"] = TODO_MEASURE if used is None else f"{used:,.0f}"
+                m[f"DevPeakRamTight{b}{camel(rt)}{camel(model)}"] = TODO_MEASURE if t is None else f"{t / 1024:.1f}"
+            v = _lt_both(ours, tight["tflm"], tight["tflm_ref"])
+            m[f"DevClaimRTight{b}{camel(model)}"] = v
+            holds += v == "holds"
+            if ours is not None and tight["tflm"] is not None and tight["tflm_ref"] is not None:
+                lo = min(tight["tflm"], tight["tflm_ref"])
+                pct = (lo - ours) / lo * 100
+                m[f"DevClaimRTightMarginPct{b}{camel(model)}"] = f"{pct:.1f}"
+                margins.append(pct)
+            else:
+                m[f"DevClaimRTightMarginPct{b}{camel(model)}"] = TODO_MEASURE
+    m["DevClaimRTightHolds"] = str(holds)
+    m["DevClaimRTightMinMarginPct"] = f"{min(margins):.1f}" if len(margins) == 4 else TODO_MEASURE
+    return m
+
+
+def paired_numbers(rows: list[dict[str, str]] | None) -> None:
+    """results/paired_predictions.csv (bench/paired_predictions.py) -> Paired<Model><A><B>{N, Changed,
+    ChangedPct, LogitsDiffer, AOnlyCorrect, BOnlyCorrect, McnemarP}: the per-image comparison of two
+    builds of one model, with an exact two-sided McNemar p-value on the discordant pairs."""
+    m: dict[str, str] = {}
+    for r in rows or []:
+        k = f"Paired{camel(r['model'])}{camel(r['a'])}{camel(r['b'])}"
+        n = int(r["n"])
+        m[k + "N"] = f"{n:,}"
+        for col, name in (("changed_pred", "Changed"), ("logits_differ", "LogitsDiffer"),
+                          ("a_only_correct", "AOnlyCorrect"), ("b_only_correct", "BOnlyCorrect")):
+            m[k + name] = f"{int(r[col]):,}"
+        m[k + "ChangedPct"] = f"{100 * int(r['changed_pred']) / n:.1f}"
+        p = float(r["mcnemar_p"])
+        m[k + "McnemarP"] = f"{p:.2f}" if p >= 0.01 else sci(f"{p:.1e}")
+    _append_macros(m, "paired-prediction")
+
+
+def emu_vs_device_macros(emu, dev) -> dict[str, str]:
+    """EmuDevRatioDiffPct<Arm|Xt><Model>: the emulated TFLM-reference/mcugrad instruction ratio
+    (results/emulated.csv) against the measured TFLM-reference/mcugrad latency ratio on the board the
+    ISA stands in for (ARMv6-M -> rp2040, Xtensa LX7 -> esp32s3), as (emulated - measured) / measured
+    * 100, signed; EmuDevRatioMaxAbsDiffPct<Arm|Xt> is the larger magnitude over the two models.
+    Instruction counts are not cycles, so the difference is the CPI asymmetry between the runtimes."""
+    isa = {"armv6m": ("Arm", "rp2040"), "xtensa-lx7": ("Xt", "esp32s3")}
+    instr: dict[tuple[str, str, str], float] = {}
+    for r in emu or []:
+        if r["isa"] in isa and r["instr_median"].isdigit() and not r["model"].endswith("_nofuse"):
+            instr[(r["isa"], r["runtime"], r["model"])] = float(r["instr_median"])
+    lat: dict[tuple[str, str, str], float | None] = {}
+    for r in dev or []:
+        if r.get("fusion", "on") == "on" and r.get("planner", "on") == "on":
+            lat[(r["board"], r["runtime"], r["model"])] = _f(r.get("us_median"))
+    m: dict[str, str] = {}
+    worst: dict[str, float] = {}
+    for (i, rt, model), v in instr.items():
+        if rt != "mcugrad":
+            continue
+        a, board = isa[i]
+        t = instr.get((i, "tflm", model))
+        lo, lt = lat.get((board, "mcugrad", model)), lat.get((board, "tflm_ref", model))
+        if not t or not lo or not lt:
+            m[f"EmuDevRatioDiffPct{a}{camel(model)}"] = TODO_MEASURE
+            continue
+        pct = ((t / v) - (lt / lo)) / (lt / lo) * 100
+        m[f"EmuDevRatioDiffPct{a}{camel(model)}"] = f"{pct:+.1f}"
+        worst[a] = max(worst.get(a, 0.0), abs(pct))
+    for a, w in worst.items():
+        m[f"EmuDevRatioMaxAbsDiffPct{a}"] = f"{w:.1f}"
+    return m
+
+
+if __name__ == "__main__":
+    _dev = read("device.csv")
+    _append_macros(tight_arena_macros(_dev), "tightened-arena")
+    paired_numbers(read("paired_predictions.csv"))
+    _append_macros(emu_vs_device_macros(read("emulated.csv"), _dev), "emulation-vs-device")
+
+
+# --- original ESP32 (WROVER, Xtensa LX6) rows: measured after the claim was registered, outside it ----------
+
+def lx6_macros(dev) -> dict[str, str]:
+    """DevLxSix<Runtime><Model>[Nofuse]<Field> and DevLatRatioLxSix<Runtime><Model> for board `esp32`,
+    the same fields and ratio rule as device_macros(); no claim legs, because the pre-registered claim
+    names the RP2040 and ESP32-S3 only (docs/SPEC.md). Rows that do not link stay \\todo{MEASURE}."""
+    rows = [(camel(r["runtime"]), camel(r["model"]), "" if r["fusion"] == "on" else "Nofuse", r)
+            for r in dev or [] if r.get("planner", "on") == "on" and r["board"] == "esp32"]
+    m: dict[str, str] = {}
+    for rt, mod, nf, r in rows:
+        for field, (col, fmt) in _FIELDS.items():
+            m[f"DevLxSix{rt}{mod}{nf}{field}"] = _val(r.get(col), fmt)
+        pk = _peak(r)
+        m[f"DevPeakRamLxSix{rt}{mod}{nf}"] = TODO_MEASURE if pk is None else f"{pk / 1024:,.0f}"
+        m[f"DevLxSix{rt}{mod}{nf}OutHash"] = _hash8(r.get("out_hash")) or TODO_MEASURE
+    ours = {mod: r for rt, mod, nf, r in rows if rt == "Mcugrad" and not nf}
+    for rt, mod, nf, r in rows:
+        if rt != "Mcugrad" and not nf and mod in ours:
+            us, uo = _f(r.get("us_median")), _f(ours[mod].get("us_median"))
+            if _leg_l(ours[mod], r) == "inconclusive":
+                m[f"DevLatRatioLxSix{rt}{mod}"] = "inconclusive"
+            else:
+                m[f"DevLatRatioLxSix{rt}{mod}"] = TODO_MEASURE if us is None or not uo else f"{us / uo:.2f}"
+    return m
+
+
+if __name__ == "__main__":
+    _append_macros(lx6_macros(read("device.csv")), "esp32-lx6")

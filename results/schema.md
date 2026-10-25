@@ -244,3 +244,21 @@ median window width differs from `--us-median` (the same session's serial `us_me
 min/median/max in microseconds and the sample rate. Raw formats: `generic` (`t_s,i_a[,v_v],marker`)
 is ours; the `ppk2` and `joulescope` parsers are written from the apps' documented column names
 but unverified against a real export.
+
+## paired_predictions.csv
+One row per (model, a, b), written by `bench/paired_predictions.py` from the committed host dumps
+`results/logs/emu/host_<model>.log` (a = `fused`) and `host_<model>_nofuse.log` (b = `nofuse`), whose
+`MCUGRAD_ARGMAX` lines carry every image's predicted class, label and int8 logits for the host build of
+the generated C. Paired per-image statistics for a difference that two unpaired accuracies cannot resolve.
+
+| column | type | meaning |
+|---|---|---|
+| model, a, b | str | model and the two builds compared |
+| source_a, source_b | str | the dump files read |
+| n | int | images in both dumps (the flash test set) |
+| acc_a, acc_b | float | accuracy of each build on those images, fraction |
+| changed_pred | int | images whose predicted class differs between a and b |
+| logits_differ | int | images whose int8 logit vector differs in any element |
+| a_only_correct, b_only_correct | int | discordant pairs: correct under one build only |
+| both_correct, both_wrong | int | concordant pairs |
+| mcnemar_p | float | exact two-sided McNemar p-value on the discordant pairs |

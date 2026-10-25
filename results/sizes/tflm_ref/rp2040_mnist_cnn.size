@@ -1,31 +1,31 @@
 firmware/tflm/rp2040/build-mnist_cnn-ref/mcugrad_tflm_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                  117348   268435712
-.rodata                813608   268553072
-.binary_info               44   269366680
+.text                  118140   268435712
+.rodata                814040   268553856
+.binary_info               44   269367896
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    6248   536871104
 .tdata                      0   536877352
 .tbss                       0   536877352
-.bss                    60028   536877360
-.heap                    2048   536937388
+.bss                    60036   536877360
+.heap                    2048   536937396
 .scratch_x                  0   537133056
 .scratch_y                  0   537137152
 .stack1_dummy            4096   537133056
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info           3978992           0
-.debug_abbrev          129766           0
-.debug_loclists        487487           0
-.debug_aranges          10888           0
-.debug_rnglists         56209           0
-.debug_line            437304           0
-.debug_str             854460           0
-.debug_frame            30332           0
+.debug_info           3981557           0
+.debug_abbrev          130074           0
+.debug_loclists        488086           0
+.debug_aranges          10928           0
+.debug_rnglists         56279           0
+.debug_line            441256           0
+.debug_str             855090           0
+.debug_frame            30448           0
 .debug_line_str          1093           0
-Total                 6994605
+Total                 7004117
 
 

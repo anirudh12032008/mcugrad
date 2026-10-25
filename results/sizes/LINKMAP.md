@@ -9,28 +9,28 @@ Every link's group sum equals the committed `results/sizes/**.size` total to the
 
 | target | runtime | model | flash total | testset (formula) | testset (map) | model-only, subtraction | model-only, map (total − testset) | Δ | map: model | map: runtime | map: platform | map: model + runtime |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| rp2040 | mcugrad | mnist_cnn | 838,672 | 785,000 | 785,000 | 53,672 | 53,672 | +0 | 9,472 | 5,492 | 38,708 | 14,964 |
-| esp32s3 | mcugrad | mnist_cnn | 989,971 | 785,000 | 785,000 | 204,971 | 204,971 | +0 | 9,432 | 2,225 | 193,314 | 11,657 |
-| rp2040 | mcugrad | mnist_cnn_nofuse | 840,760 | 785,000 | 785,000 | 55,760 | 55,760 | +0 | 10,168 | 6,876 | 38,716 | 17,044 |
-| esp32s3 | mcugrad | mnist_cnn_nofuse | 991,135 | 785,000 | 785,000 | 206,135 | 206,135 | +0 | 10,128 | 2,686 | 193,321 | 12,814 |
-| rp2040 | mcugrad | cifar_mobilenet | 1,329,944 | 1,229,200 | 1,229,200 | 100,744 | 100,744 | +0 | 46,712 | 15,320 | 38,712 | 62,032 |
-| esp32s3 | mcugrad | cifar_mobilenet | 1,473,251 | 1,229,200 | 1,229,200 | 244,051 | 244,051 | +0 | 46,672 | 3,998 | 193,381 | 50,670 |
-| rp2040 | mcugrad | cifar_mobilenet_nofuse | 1,355,160 | 1,229,200 | 1,229,200 | 125,960 | 125,960 | +0 | 66,032 | 21,208 | 38,720 | 87,240 |
-| esp32s3 | mcugrad | cifar_mobilenet_nofuse | 1,494,027 | 1,229,200 | 1,229,200 | 264,827 | 264,827 | +0 | 65,992 | 5,450 | 193,385 | 71,442 |
-| rp2040 | mcugrad | cifar_mobilenet_randinit | 715,344 | 614,600 | 614,600 | 100,744 | 100,744 | +0 | 46,712 | 15,320 | 38,712 | 62,032 |
-| esp32s3 | mcugrad | cifar_mobilenet_randinit | 858,675 | 614,600 | 614,600 | 244,075 | 244,075 | +0 | 46,672 | 3,998 | 193,405 | 50,670 |
-| rp2040 | tflm | mnist_cnn | 961,368 | 785,000 | 785,000 | 176,368 | 176,368 | +0 | 13,308 | 81,816 | 81,244 | 95,124 |
-| esp32s3 | tflm | mnist_cnn | 1,079,351 | 785,000 | 785,000 | 294,351 | 294,351 | +0 | 13,300 | 72,758 | 208,293 | 86,058 |
-| rp2040 | tflm_ref | mnist_cnn | 937,504 | 785,000 | 785,000 | 152,504 | 152,504 | +0 | 13,296 | 60,088 | 79,120 | 73,384 |
-| esp32s3 | tflm_ref | mnist_cnn | 1,063,747 | 785,000 | 785,000 | 278,747 | 278,747 | +0 | 13,300 | 57,693 | 207,754 | 70,993 |
-| rp2040 | onnx2c | mnist_cnn | 842,584 | 785,000 | 785,000 | 57,584 | 57,584 | +0 | 9,160 | 9,248 | 39,176 | 18,408 |
-| esp32s3 | onnx2c | mnist_cnn | 989,967 | 785,000 | 785,000 | 204,967 | 204,967 | +0 | 9,432 | 2,114 | 193,421 | 11,546 |
-| rp2040 | tflm | cifar_mobilenet | 1,456,800 | 1,229,200 | 1,229,200 | 227,600 | 227,600 | +0 | 68,008 | 78,212 | 81,380 | 146,220 |
-| esp32s3 | tflm | cifar_mobilenet | 1,597,003 | 1,229,200 | 1,229,200 | 367,803 | 367,803 | +0 | 68,012 | 91,306 | 208,485 | 159,318 |
-| rp2040 | tflm_ref | cifar_mobilenet | 1,420,456 | 1,229,200 | 1,229,200 | 191,256 | 191,256 | +0 | 68,008 | 44,200 | 79,048 | 112,208 |
-| esp32s3 | tflm_ref | cifar_mobilenet | 1,561,955 | 1,229,200 | 1,229,200 | 332,755 | 332,755 | +0 | 68,012 | 57,137 | 207,606 | 125,149 |
-| rp2040 | onnx2c | cifar_mobilenet | 1,334,824 | 1,229,200 | 1,229,200 | 105,624 | 105,624 | +0 | 46,336 | 20,136 | 39,152 | 66,472 |
-| esp32s3 | onnx2c | cifar_mobilenet | 1,477,351 | 1,229,200 | 1,229,200 | 248,151 | 248,151 | +0 | 46,672 | 7,973 | 193,506 | 54,645 |
+| rp2040 | mcugrad | mnist_cnn | 839,968 | 785,000 | 785,000 | 54,968 | 54,968 | +0 | 9,472 | 5,492 | 40,004 | 14,964 |
+| esp32s3 | mcugrad | mnist_cnn | 993,967 | 785,000 | 785,000 | 208,967 | 208,967 | +0 | 9,432 | 4,892 | 194,643 | 14,324 |
+| rp2040 | mcugrad | mnist_cnn_nofuse | 842,056 | 785,000 | 785,000 | 57,056 | 57,056 | +0 | 10,168 | 6,876 | 40,012 | 17,044 |
+| esp32s3 | mcugrad | mnist_cnn_nofuse | 995,523 | 785,000 | 785,000 | 210,523 | 210,523 | +0 | 10,128 | 5,745 | 194,650 | 15,873 |
+| rp2040 | mcugrad | cifar_mobilenet | 1,331,240 | 1,229,200 | 1,229,200 | 102,040 | 102,040 | +0 | 46,712 | 15,320 | 40,008 | 62,032 |
+| esp32s3 | mcugrad | cifar_mobilenet | 1,487,075 | 1,229,200 | 1,229,200 | 257,875 | 257,875 | +0 | 46,672 | 16,409 | 194,794 | 63,081 |
+| rp2040 | mcugrad | cifar_mobilenet_nofuse | 1,356,456 | 1,229,200 | 1,229,200 | 127,256 | 127,256 | +0 | 66,032 | 21,208 | 40,016 | 87,240 |
+| esp32s3 | mcugrad | cifar_mobilenet_nofuse | 1,508,523 | 1,229,200 | 1,229,200 | 279,323 | 279,323 | +0 | 65,992 | 18,531 | 194,800 | 84,523 |
+| rp2040 | mcugrad | cifar_mobilenet_randinit | 716,632 | 614,600 | 614,600 | 102,032 | 102,032 | +0 | 46,712 | 15,320 | 40,000 | 62,032 |
+| esp32s3 | mcugrad | cifar_mobilenet_randinit | 872,487 | 614,600 | 614,600 | 257,887 | 257,887 | +0 | 46,672 | 16,409 | 194,806 | 63,081 |
+| rp2040 | tflm | mnist_cnn | 962,632 | 785,000 | 785,000 | 177,632 | 177,632 | +0 | 13,304 | 81,816 | 82,512 | 95,120 |
+| esp32s3 | tflm | mnist_cnn | 1,080,807 | 785,000 | 785,000 | 295,807 | 295,807 | +0 | 13,300 | 72,759 | 209,748 | 86,059 |
+| rp2040 | tflm_ref | mnist_cnn | 938,728 | 785,000 | 785,000 | 153,728 | 153,728 | +0 | 13,308 | 60,088 | 80,332 | 73,396 |
+| esp32s3 | tflm_ref | mnist_cnn | 1,065,203 | 785,000 | 785,000 | 280,203 | 280,203 | +0 | 13,300 | 57,694 | 209,209 | 70,994 |
+| rp2040 | onnx2c | mnist_cnn | 843,888 | 785,000 | 785,000 | 58,888 | 58,888 | +0 | 9,160 | 9,248 | 40,480 | 18,408 |
+| esp32s3 | onnx2c | mnist_cnn | 995,263 | 785,000 | 785,000 | 210,263 | 210,263 | +0 | 8,274 | 6,384 | 195,605 | 14,658 |
+| rp2040 | tflm | cifar_mobilenet | 1,458,080 | 1,229,200 | 1,229,200 | 228,880 | 228,880 | +0 | 68,008 | 78,212 | 82,660 | 146,220 |
+| esp32s3 | tflm | cifar_mobilenet | 1,598,443 | 1,229,200 | 1,229,200 | 369,243 | 369,243 | +0 | 68,012 | 91,304 | 209,927 | 159,316 |
+| rp2040 | tflm_ref | cifar_mobilenet | 1,421,640 | 1,229,200 | 1,229,200 | 192,440 | 192,440 | +0 | 68,004 | 44,200 | 80,236 | 112,204 |
+| esp32s3 | tflm_ref | cifar_mobilenet | 1,563,395 | 1,229,200 | 1,229,200 | 334,195 | 334,195 | +0 | 68,012 | 57,135 | 209,048 | 125,147 |
+| rp2040 | onnx2c | cifar_mobilenet | 1,336,120 | 1,229,200 | 1,229,200 | 106,920 | 106,920 | +0 | 46,336 | 20,136 | 40,448 | 66,472 |
+| esp32s3 | onnx2c | cifar_mobilenet | 1,488,087 | 1,229,200 | 1,229,200 | 258,887 | 258,887 | +0 | 45,446 | 17,696 | 195,745 | 63,142 |
 
 ## Where the two methods agree and where they do not
 
@@ -44,28 +44,28 @@ What the subtraction cannot show is the split of the remainder: the "model-only"
 
 | target | runtime | model | pool charged: runtime | pool charged: platform | pre-merge: runtime | pre-merge: platform |
 |---|---|---|---:|---:|---:|---:|
-| rp2040 | mcugrad | mnist_cnn | 0 | 1,172 | 0 | 1,167 |
-| esp32s3 | mcugrad | mnist_cnn | 0 | 34,156 | 0 | 33,026 |
-| rp2040 | mcugrad | mnist_cnn_nofuse | 0 | 1,180 | 0 | 1,175 |
-| esp32s3 | mcugrad | mnist_cnn_nofuse | 0 | 34,164 | 0 | 33,034 |
-| rp2040 | mcugrad | cifar_mobilenet | 0 | 1,176 | 0 | 1,171 |
-| esp32s3 | mcugrad | cifar_mobilenet | 0 | 34,191 | 0 | 33,030 |
-| rp2040 | mcugrad | cifar_mobilenet_nofuse | 0 | 1,184 | 0 | 1,179 |
-| esp32s3 | mcugrad | cifar_mobilenet_nofuse | 0 | 34,199 | 0 | 33,038 |
-| rp2040 | mcugrad | cifar_mobilenet_randinit | 0 | 1,188 | 0 | 1,183 |
-| esp32s3 | mcugrad | cifar_mobilenet_randinit | 0 | 34,180 | 0 | 33,042 |
-| rp2040 | tflm | mnist_cnn | 0 | 13,094 | 12,022 | 2,189 |
-| esp32s3 | tflm | mnist_cnn | 1,237 | 47,067 | 15,700 | 33,560 |
-| rp2040 | tflm_ref | mnist_cnn | 0 | 11,410 | 10,167 | 2,189 |
-| esp32s3 | tflm_ref | mnist_cnn | 1,284 | 46,840 | 15,368 | 33,558 |
-| rp2040 | onnx2c | mnist_cnn | 0 | 1,184 | 0 | 1,179 |
-| esp32s3 | onnx2c | mnist_cnn | 0 | 34,191 | 0 | 33,030 |
-| rp2040 | tflm | cifar_mobilenet | 0 | 13,242 | 12,611 | 2,201 |
-| esp32s3 | tflm | cifar_mobilenet | 1,242 | 47,191 | 16,141 | 33,572 |
-| rp2040 | tflm_ref | cifar_mobilenet | 0 | 11,338 | 10,294 | 2,201 |
-| esp32s3 | tflm_ref | cifar_mobilenet | 1,248 | 46,576 | 15,304 | 33,570 |
-| rp2040 | onnx2c | cifar_mobilenet | 0 | 1,188 | 0 | 1,183 |
-| esp32s3 | onnx2c | cifar_mobilenet | 0 | 34,172 | 0 | 33,034 |
+| rp2040 | mcugrad | mnist_cnn | 0 | 1,400 | 0 | 1,392 |
+| esp32s3 | mcugrad | mnist_cnn | 0 | 34,415 | 0 | 33,254 |
+| rp2040 | mcugrad | mnist_cnn_nofuse | 0 | 1,408 | 0 | 1,400 |
+| esp32s3 | mcugrad | mnist_cnn_nofuse | 0 | 34,423 | 0 | 33,262 |
+| rp2040 | mcugrad | cifar_mobilenet | 0 | 1,404 | 0 | 1,396 |
+| esp32s3 | mcugrad | cifar_mobilenet | 0 | 34,396 | 0 | 33,258 |
+| rp2040 | mcugrad | cifar_mobilenet_nofuse | 0 | 1,412 | 0 | 1,404 |
+| esp32s3 | mcugrad | cifar_mobilenet_nofuse | 0 | 34,404 | 0 | 33,266 |
+| rp2040 | mcugrad | cifar_mobilenet_randinit | 0 | 1,416 | 0 | 1,408 |
+| esp32s3 | mcugrad | cifar_mobilenet_randinit | 0 | 34,404 | 0 | 33,270 |
+| rp2040 | tflm | mnist_cnn | 0 | 13,578 | 12,231 | 2,458 |
+| esp32s3 | tflm | mnist_cnn | 1,237 | 47,339 | 15,700 | 33,830 |
+| rp2040 | tflm_ref | mnist_cnn | 0 | 11,830 | 10,312 | 2,458 |
+| esp32s3 | tflm_ref | mnist_cnn | 1,284 | 47,112 | 15,368 | 33,828 |
+| rp2040 | onnx2c | mnist_cnn | 0 | 1,412 | 0 | 1,404 |
+| esp32s3 | onnx2c | mnist_cnn | 0 | 35,234 | 0 | 33,258 |
+| rp2040 | tflm | cifar_mobilenet | 0 | 13,738 | 12,835 | 2,470 |
+| esp32s3 | tflm | cifar_mobilenet | 1,242 | 47,463 | 16,141 | 33,842 |
+| rp2040 | tflm_ref | cifar_mobilenet | 0 | 11,742 | 10,427 | 2,470 |
+| esp32s3 | tflm_ref | cifar_mobilenet | 1,248 | 46,848 | 15,304 | 33,840 |
+| rp2040 | onnx2c | cifar_mobilenet | 0 | 1,416 | 0 | 1,408 |
+| esp32s3 | onnx2c | cifar_mobilenet | 0 | 35,273 | 0 | 33,262 |
 
   No model constant is a merged string (pre-merge model bytes are 0 on every link, so the model column is unaffected). Only the TFLM runtime (`MicroPrintf` / `TF_LITE_ENSURE` messages) contributes to the pool; where the pool is charged to platform, the TFLM runtime column is low by at most its pre-merge figure, and vice versa.
 * **Generated C is split by section kind.** mcugrad's and onnx2c's `model.c` hold both the kernels and the constants; code input sections (`.text*`, `.literal*`) go to runtime, everything else (weights, requant tables, the static activation arena in `.bss`) to model.

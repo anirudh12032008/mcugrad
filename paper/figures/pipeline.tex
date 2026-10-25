@@ -11,19 +11,19 @@
   \node[io]                    (train) {Train\\(autograd,\\fp32 C kernels)};
   \node[stage, right=of train] (ir)    {Trace to\\SSA graph IR};
   \node[stage, right=of ir]    (pass)  {Passes: fold\\const/BN, fuse,\\NHWC, DCE};
-  \node[stage, right=of pass]  (plan)  {Memory plan\\(first-fit +\\hill-climb)};
-  \node[stage, right=of plan]  (quant) {Int8 quantize\\(per-channel,\\fp32 scales)};
-  \node[stage, right=of quant] (emit)  {Emit one\\C99 file\\(static arena)};
+  \node[stage, right=of pass]  (quant) {Int8 quantize\\(per-channel,\\fp32 scales)};
+  \node[stage, right=of quant] (plan)  {Memory plan\\(first-fit +\\hill-climb)};
+  \node[stage, right=of plan]  (emit)  {Emit one\\C99 file\\(static arena)};
   \node[io, right=of emit]     (mcu)   {Build \& run\\RP2040 / ESP32\\/ ESP32-S3};
-  \foreach \a/\b in {train/ir, ir/pass, pass/plan, plan/quant, quant/emit, emit/mcu}
+  \foreach \a/\b in {train/ir, ir/pass, pass/quant, quant/plan, plan/emit, emit/mcu}
     \draw[arr] (\a) -- (\b);
   \node[check, below=of train] (c1) {finite-difference\\grad checks};
   \node[check, below=of ir]    (c2) {trace = eager\\(bit-identical)};
   \node[check, below=of pass]  (c3) {interpreter\\after every pass};
-  \node[check, below=of plan]  (c4) {LOAD lower\\bound reached};
-  \node[check, below=of quant] (c5) {bit-exact int8\\simulator};
+  \node[check, below=of quant] (c4) {bit-exact int8\\simulator};
+  \node[check, below=of plan]  (c5) {LOAD lower\\bound reached};
   \node[check, below=of emit]  (c6) {host C = sim =\\TFLM ref.\ logits};
   \node[check, below=of mcu]   (c7) {on-board\\output hash};
-  \foreach \s/\c in {train/c1, ir/c2, pass/c3, plan/c4, quant/c5, emit/c6, mcu/c7}
+  \foreach \s/\c in {train/c1, ir/c2, pass/c3, quant/c4, plan/c5, emit/c6, mcu/c7}
     \draw[gate] (\c) -- (\s);
 \end{tikzpicture}

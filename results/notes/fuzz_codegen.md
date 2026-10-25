@@ -52,84 +52,84 @@ the fp32 IR. Their activations lie inside the calibrated ranges, so the error it
 
 <!-- fuzz:summary -->
 - cases: 1000 (seeds 0..999)
-- outcome: ok 1000
-- compiled with -Werror: 1000
-- inputs compared: 8000, output bytes compared: 201104, mismatched bytes: 0
-- fp32 vs int8 max error (output LSBs, per case, report-only): median 1.62, p90 4.94, max 255.44
-- fp32 vs int8 argmax agreement: 3143/3183
+- outcome: ok 989, rejected 11
+- compiled with -Werror: 989
+- inputs compared: 7912, output bytes compared: 199808, mismatched bytes: 0
+- fp32 vs int8 max error (output LSBs, per case, report-only): median 1.61, p90 4.79, max 68.81
+- fp32 vs int8 argmax agreement: 3118/3155
 
 | feature | cases exercising it |
 |---|---|
-| `add` | 364 |
-| `add_relu` | 240 |
-| `avgpool` | 199 |
+| `add` | 360 |
+| `add_relu` | 237 |
+| `avgpool` | 197 |
 | `avgpool_pad>0` | 44 |
-| `avgpool_stride!=kernel` | 98 |
-| `batch2` | 199 |
-| `batchnorm` | 650 |
-| `conv` | 969 |
-| `conv_asym_pad` | 486 |
-| `conv_asym_stride` | 124 |
-| `conv_bias` | 652 |
+| `avgpool_stride!=kernel` | 96 |
+| `batch2` | 196 |
+| `batchnorm` | 644 |
+| `conv` | 959 |
+| `conv_asym_pad` | 479 |
+| `conv_asym_stride` | 122 |
+| `conv_bias` | 644 |
 | `conv_depthwise` | 193 |
-| `conv_depthwise_mult2` | 70 |
+| `conv_depthwise_mult2` | 69 |
 | `conv_grouped` | 71 |
-| `conv_k1x1` | 473 |
+| `conv_k1x1` | 468 |
 | `conv_k1x2` | 21 |
-| `conv_k1x3` | 21 |
+| `conv_k1x3` | 20 |
 | `conv_k1x5` | 21 |
 | `conv_k2x1` | 14 |
-| `conv_k2x2` | 128 |
-| `conv_k2x3` | 5 |
-| `conv_k2x5` | 3 |
+| `conv_k2x2` | 127 |
+| `conv_k2x3` | 4 |
+| `conv_k2x5` | 2 |
 | `conv_k3x1` | 23 |
 | `conv_k3x2` | 27 |
-| `conv_k3x3` | 553 |
-| `conv_k3x5` | 28 |
-| `conv_k5x1` | 13 |
+| `conv_k3x3` | 546 |
+| `conv_k3x5` | 27 |
+| `conv_k5x1` | 12 |
 | `conv_k5x2` | 10 |
 | `conv_k5x3` | 11 |
-| `conv_k5x5` | 207 |
-| `conv_nonsquare_k` | 188 |
-| `conv_pad>0` | 752 |
-| `conv_stride>1` | 568 |
-| `conv_window>input` | 290 |
-| `conv_zero_channel` | 175 |
-| `fusion_off` | 274 |
-| `global_avgpool` | 233 |
-| `kernel:mg_conv1x1_nhwc_s8` | 417 |
-| `kernel:mg_conv2d_nhwc_s8` | 749 |
+| `conv_k5x5` | 205 |
+| `conv_nonsquare_k` | 184 |
+| `conv_pad>0` | 743 |
+| `conv_stride>1` | 562 |
+| `conv_window>input` | 287 |
+| `conv_zero_channel` | 174 |
+| `fusion_off` | 271 |
+| `global_avgpool` | 229 |
+| `kernel:mg_conv1x1_nhwc_s8` | 412 |
+| `kernel:mg_conv2d_nhwc_s8` | 740 |
 | `kernel:mg_dwconv2d_nhwc_s8` | 236 |
-| `layout_switch` | 220 |
-| `linear` | 890 |
-| `linear_nobias` | 212 |
-| `maxpool` | 194 |
+| `layout_switch` | 219 |
+| `linear` | 880 |
+| `linear_nobias` | 209 |
+| `maxpool` | 193 |
 | `maxpool_pad>0` | 41 |
-| `maxpool_stride!=kernel` | 87 |
-| `op:add` | 364 |
-| `op:affine` | 407 |
-| `op:avgpool2d` | 389 |
-| `op:conv2d` | 414 |
-| `op:conv2d_fused` | 666 |
-| `op:flatten` | 890 |
-| `op:matmul` | 381 |
-| `op:matmul_fused` | 552 |
-| `op:maxpool2d` | 194 |
-| `op:pad` | 257 |
+| `maxpool_stride!=kernel` | 86 |
+| `op:add` | 360 |
+| `op:affine` | 402 |
+| `op:avgpool2d` | 384 |
+| `op:conv2d` | 410 |
+| `op:conv2d_fused` | 659 |
+| `op:flatten` | 880 |
+| `op:matmul` | 376 |
+| `op:matmul_fused` | 547 |
+| `op:maxpool2d` | 193 |
+| `op:pad` | 246 |
 | `op:reshape` | 242 |
-| `op:softmax` | 283 |
-| `op:transpose` | 606 |
-| `output_4d` | 110 |
-| `pad` | 215 |
-| `pad_nonzero_value` | 41 |
-| `per_tensor` | 194 |
-| `relu_after_conv` | 725 |
-| `relu_after_linear` | 175 |
-| `relu_standalone` | 207 |
+| `op:softmax` | 277 |
+| `op:transpose` | 600 |
+| `output_4d` | 109 |
+| `pad` | 204 |
+| `pad_nonzero_value` | 30 |
+| `per_tensor` | 193 |
+| `relu_after_conv` | 716 |
+| `relu_after_linear` | 173 |
+| `relu_standalone` | 205 |
 | `reshape_4d` | 242 |
-| `residual_identity` | 180 |
-| `residual_projection` | 217 |
-| `softmax` | 283 |
+| `residual_identity` | 178 |
+| `residual_projection` | 215 |
+| `softmax` | 277 |
 <!-- /fuzz:summary -->
 
 `wall_s` per case over the 1000-case run: median 0.53 s, max 1.69 s.

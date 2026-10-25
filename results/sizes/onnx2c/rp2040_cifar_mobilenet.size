@@ -1,30 +1,30 @@
 firmware/onnx2c/rp2040/build-cifar_mobilenet/mcugrad_onnx2c_bench.elf  :
 section                  size        addr
 .boot2                    256   268435456
-.text                   52636   268435712
-.rodata               1277944   268488352
-.binary_info               44   269766296
+.text                   53708   268435712
+.rodata               1278168   268489424
+.binary_info               44   269767592
 .ram_vector_table         192   536870912
 .uninitialized_data         0   536871104
 .data                    3944   536871104
 .tdata                      0   536875048
 .tbss                       0   536875048
-.bss                   204224   536875048
-.heap                    2048   537079272
+.bss                   204232   536875048
+.heap                    2048   537079280
 .scratch_x                  0   537133056
 .scratch_y                  0   537137152
 .stack_dummy             4096   537137152
 .ARM.attributes            40           0
 .comment                   70           0
-.debug_info            268790           0
-.debug_abbrev           39250           0
-.debug_loclists        145055           0
-.debug_aranges           6392           0
-.debug_rnglists         26468           0
-.debug_line            202744           0
-.debug_str              43183           0
-.debug_frame            13596           0
+.debug_info            271410           0
+.debug_abbrev           39543           0
+.debug_loclists        146153           0
+.debug_aranges           6432           0
+.debug_rnglists         26595           0
+.debug_line            204159           0
+.debug_str              43358           0
+.debug_frame            13712           0
 .debug_line_str           841           0
-Total                 2291813
+Total                 2299001
 
 

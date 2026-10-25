@@ -1091,8 +1091,8 @@ same but RAM is a fraction, because onnx2c had to compute in float for this mode
 
 | Board | Runtime | Model | Model-only flash | Static RAM | Arena |
 |---|---|---|---|---|---|
-| rp2040 | mcugrad | cifar_mobilenet | <!-- macro:FlashModelOnlyRpCifarMobilenet -->98 | <!-- macro:StaticRamRpCifarMobilenet -->31 | 20 |
-| rp2040 | mcugrad | mnist_cnn | <!-- macro:FlashModelOnlyRpMnistCnn -->52 | <!-- macro:StaticRamRpMnistCnn -->23 | 8 |
+| rp2040 | mcugrad | cifar_mobilenet | <!-- macro:FlashModelOnlyRpCifarMobilenet -->100 | <!-- macro:StaticRamRpCifarMobilenet -->31 | 20 |
+| rp2040 | mcugrad | mnist_cnn | <!-- macro:FlashModelOnlyRpMnistCnn -->54 | <!-- macro:StaticRamRpMnistCnn -->23 | 8 |
 | esp32s3 | mcugrad | cifar_mobilenet | 238 | 37 | 20 |
 | esp32s3 | mcugrad | mnist_cnn | 200 | 29 | 8 |
 | rp2040 | tflm (CMSIS-NN) | cifar_mobilenet | 222 | 110 | (run-time) |
@@ -1127,7 +1127,7 @@ Definitions, each a reviewer point that was fixed:
 - **`.text`** on RP2040 `mnist_cnn`: 36 KB straight-line C vs 136 KB interpreter plus kernels
   (`\TextRpMnistCnn`, `\TextRpTflmMnistCnn`). "The difference is code."
 
-Reading the RP2040 rows: <!-- macro:FlashModelOnlyRpMnistCnn -->52 vs <!-- macro:FlashModelOnlyRpTflmMnistCnn -->172 KB (3.3x) model-only flash and <!-- macro:FlashModelOnlyRpCifarMobilenet -->98 vs <!-- macro:FlashModelOnlyRpTflmCifarMobilenet -->222 KB for CIFAR; static RAM
+Reading the RP2040 rows: <!-- macro:FlashModelOnlyRpMnistCnn -->54 vs <!-- macro:FlashModelOnlyRpTflmMnistCnn -->173 KB (3.3x) model-only flash and <!-- macro:FlashModelOnlyRpCifarMobilenet -->100 vs <!-- macro:FlashModelOnlyRpTflmCifarMobilenet -->224 KB for CIFAR; static RAM
 23 vs 65 KB and 31 vs 110 KB. With TFLM's arena tightened to its host-measured 10,368 B, static RAM is
 28 KB (`\StaticRamRpTflmMnistCnnTightArena`; 29,160 B), the fairest RAM comparison, with the caveat
 that the 32-bit device requirement may differ and must be confirmed on a board. **TFLM with
@@ -1177,7 +1177,7 @@ drops a tenth or two of a point because the int8 model rounds three times per la
 | Board | Model | Fusion | Planner | Arena | Model-only flash |
 |---|---|---|---|---|---|
 | rp2040 | cifar_mobilenet | on | on | 20 | 102 |
-| rp2040 | cifar_mobilenet | off | on | 32 | <!-- macro:FlashModelOnlyRpCifarMobilenetNofuse -->123 |
+| rp2040 | cifar_mobilenet | off | on | 32 | <!-- macro:FlashModelOnlyRpCifarMobilenetNofuse -->124 |
 | rp2040 | mnist_cnn | on | on | 8 | 52 |
 | rp2040 | mnist_cnn | off | on | 12 | 54 |
 | esp32s3 | cifar_mobilenet | on | on | 20 | 238 |
@@ -1925,12 +1925,12 @@ Memorise the first block. "Stable?" = **yes** for final numbers; **no** means [R
 | Host bit-exact C vs sim | 0 / 1,000 (MNIST), 0 / 1,000 (CIFAR), 0 / 200 (randinit), 0 / 1,000 x2 (nofuse) | `\Bitexact*`, `results/host_bitexact.csv` | yes |
 | Emitted C accuracy, 1,000 imgs | 98.20% / 82.90%; nofuse 98.10% / 82.70% (-0.10 / -0.20 pp) | `\Codegen*IntAcc`, `\Codegen*NofuseAccDrop` | yes |
 | Fusion-off arena | 12,544 / 32,768 B (+60.0% both) | `\Codegen*NofuseArena`, `\...NofuseArenaPct` | yes |
-| RP2040 model-only flash, KB | mcugrad <!-- macro:FlashModelOnlyRpMnistCnn -->52 / <!-- macro:FlashModelOnlyRpCifarMobilenet -->98; TFLM 172 / 222; TFLM-ref 149 / 187; onnx2c 56 / 103 | `\FlashModelOnlyRp*` | no |
+| RP2040 model-only flash, KB | mcugrad <!-- macro:FlashModelOnlyRpMnistCnn -->54 / <!-- macro:FlashModelOnlyRpCifarMobilenet -->100; TFLM 172 / 222; TFLM-ref 149 / 187; onnx2c 56 / 103 | `\FlashModelOnlyRp*` | no |
 | RP2040 static RAM, KB | mcugrad <!-- macro:StaticRamRpMnistCnn -->23 / <!-- macro:StaticRamRpCifarMobilenet -->31; TFLM 65 / 110 (tight arena 28); onnx2c 95 / 203 | `\StaticRamRp*`, `\StaticRamRpTflmMnistCnnTightArena` | no |
-| RP2040 `.text`, KB | <!-- macro:TextRpMnistCnn -->37 (mcugrad) vs <!-- macro:TextRpTflmMnistCnn -->136 (TFLM) | `\TextRpMnistCnn`, `\TextRpTflmMnistCnn` | no |
+| RP2040 `.text`, KB | <!-- macro:TextRpMnistCnn -->38 (mcugrad) vs <!-- macro:TextRpTflmMnistCnn -->137 (TFLM) | `\TextRpMnistCnn`, `\TextRpTflmMnistCnn` | no |
 | ESP32-S3 model-only flash / RAM, KB | mcugrad 200 / 238 and 29 / 37; TFLM 287 / 359 and 68 / 113; TFLM-ref 272 / 325; onnx2c 200 / 242 and 101 / 209 | `paper/tables/device.tex` | no |
 | Fusion-off flash, RP2040 / ESP32-S3, KB | 54 / 123 and 201 / 259 | `paper/tables/ablations.tex` | no |
-| Whole-image flash RP2040, KB | mcugrad <!-- macro:FlashRpMnistCnn -->819 / <!-- macro:FlashRpCifarMobilenet -->1,299; TFLM 939 / 1,423; test set 767 / 1,200 | `\FlashRp*`, `\TestsetFlashRp*` | no |
+| Whole-image flash RP2040, KB | mcugrad <!-- macro:FlashRpMnistCnn -->820 / <!-- macro:FlashRpCifarMobilenet -->1,300; TFLM 939 / 1,423; test set 767 / 1,200 | `\FlashRp*`, `\TestsetFlashRp*` | no |
 | TFLM host arena used | 10,368 / 46,800 B (capacity shipped 47,744 / 98,304) | `\HostTflmArena*`, `MILESTONE_8.md` | no |
 | `.tflite` sizes | 13,296 B (10 ops, 22 tensors) / 68,000 B (23 ops, 60 tensors) | `MILESTONE_8.md` | no |
 | onnx2c host cross-check | MNIST 1,000/1,000 argmax, 144/10,000 elements; CIFAR 395/400, 1,951/4,000, max 3 | `results/notes/onnx2c_baseline.md` | no |

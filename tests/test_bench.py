@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "bench"))
 bench_quant = importlib.import_module("bench_quant")
 bench_ablations = importlib.import_module("bench_ablations")
 collect_static = importlib.import_module("collect_static")
+parse_uart = importlib.import_module("parse_uart")
 
 MNIST_OPS = ["transpose", "conv2d_fused", "maxpool2d", "conv2d_fused", "maxpool2d",
              "transpose", "flatten", "matmul_fused"]
@@ -113,7 +114,13 @@ def test_static_cells_match_the_committed_size_files():
         f = sizes / f"{collect_static.size_stem(r)}.size"   # fusion=off -> <board>_<model>_nofuse
         cells = (r["flash_bytes"], r["static_ram_bytes"])
         if not f.exists():
-            assert cells == (collect_static.PENDING, collect_static.PENDING), r
+            # No size file (the original ESP32 board, collect_static.BOARDS): the cells may only
+            # hold what the board itself printed from its linker symbols, else PENDING.
+            log = ROOT / "results" / "logs" / "device" / ("" if r["runtime"] == "mcugrad" else r["runtime"]) \
+                / f"{collect_static.size_stem(r)}.log"
+            kv = parse_uart.parse(log.read_text(errors="replace")) if log.exists() else {}
+            want = tuple(kv.get(k, collect_static.PENDING) for k in ("flash_bytes", "static_ram_bytes"))
+            assert cells == want, (r, want)
             continue
         covered[sizes].add(f.name)
         want = collect_static.parse_size(f.read_text())

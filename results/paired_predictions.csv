@@ -1,0 +1,3 @@
+model,a,b,source_a,source_b,n,acc_a,acc_b,changed_pred,logits_differ,a_only_correct,b_only_correct,both_correct,both_wrong,mcnemar_p
+mnist_cnn,fused,nofuse,results/logs/emu/host_mnist_cnn.log,results/logs/emu/host_mnist_cnn_nofuse.log,1000,0.9820,0.9810,1,999,1,0,981,18,1
+cifar_mobilenet,fused,nofuse,results/logs/emu/host_cifar_mobilenet.log,results/logs/emu/host_cifar_mobilenet_nofuse.log,400,0.8325,0.8300,19,400,7,6,326,61,1
