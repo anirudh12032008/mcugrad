@@ -51,7 +51,7 @@ mismatch~\cite{heliacoretester215}. We do not claim the rule as new. We measure 
 changes multipliers, logits and classes, and show its end-to-end effect in a compiler built
 around differential testing.
 
-We found it that way. Our system is a stdlib-only Python framework that covers autograd
+We found it while building a stdlib-only Python framework that covers autograd
 training, a graph IR, int8 post-training quantization, a bit-exact integer simulator, a static
 memory planner and an emitter that writes one freestanding C99 file (static arena, no
 \texttt{malloc}, no \texttt{libm}). Each stage is checked against the previous one. The first
@@ -92,15 +92,14 @@ steps, \ScaleRndCifarOneZeroSgdSZeroNofuseImagesLogitDiff\ differ by up to
 \ScaleRndCifarOneZeroSgdSZeroNofuseMaxAbsLogitDiff\ LSB. On the deployed MNIST model all
 \ScaleRndMnistSgdSZeroNMults\ multipliers differ yet no logit does, while seeds one and two of
 the same recipe differ on \ScaleRndMnistSgdSOneImagesLogitDiff\ and
-\ScaleRndMnistSgdSTwoImagesLogitDiff\ images: earlier agreement with TFLM was luck, not
-construction. Overall \ScaleRndTrainedGraphsWithDiff\ of \ScaleRndTrainedModels\ trained and
+\ScaleRndMnistSgdSTwoImagesLogitDiff\ images: earlier agreement with TFLM was luck. Overall \ScaleRndTrainedGraphsWithDiff\ of \ScaleRndTrainedModels\ trained and
 \ScaleRndRandinitGraphsWithDiff\ of \ScaleRndRandinitModels\ untrained graphs have a differing
 logit, and \ScaleRndAllArgmaxFlips\ images change class. Accuracy hides it because flips
 cancel, and so does the usual argmax acceptance test for a port.
 
 \textbf{Rule.} A runtime or converter that must agree bit-for-bit with a \texttt{.tflite}
-consumer rounds every scale to float32 before deriving any multiplier. It is a rule, not a
-kernel change, and it covers TFLite's double-rounding scheme only.
+consumer rounds every scale to float32 before deriving any multiplier. It changes no
+kernel, and it covers TFLite's double-rounding scheme only.
 
 \section{Effect in the Compiler}
 With the rule adopted, the generated C agrees with TFLM's reference kernels on every logit of

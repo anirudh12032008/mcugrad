@@ -75,8 +75,8 @@
   \centering
   \includegraphics[width=0.97\linewidth]{scale_rounding.png}\\[2mm]
   \raggedright
-  A first comparison with TFLM agreed on every class but not on every int8 logit. The cause was
-  not a kernel: we derived requantization multipliers from float64 calibration scales, while TFLM
+  A first comparison with TFLM agreed on every class but not on every int8 logit. The cause lay in
+  the multipliers: we derived them from float64 calibration scales, while TFLM
   re-derives them from the float32 scales stored in the flatbuffer.\\[3mm]
   On the trained CIFAR-10 MobileNet, \hl{\ScaleRndCifarOneZeroSgdSZeroMultsDiff{} of
   \ScaleRndCifarOneZeroSgdSZeroNMults{}} multipliers differ and

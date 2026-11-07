@@ -1402,34 +1402,34 @@ File: ../results/figures/latency.pdf Graphic file (type pdf)
 <use ../results/figures/latency.pdf>
  [5]
 LaTeX Font Info:    Font shape `TU/TeXGyreTermesX(0)/b/sc' will be
-(Font)              scaled to size 8.0pt on input line 518.
+(Font)              scaled to size 8.0pt on input line 517.
 Requested font "[TeXGyreTermesX-Bold.otf]/OT:script=latn;language=dflt;-ss05;+t
 num;+lnum;+smcp;+pcap;mapping=tex-text;" at 8.0pt
  -> TeXGyreTermesX-Bold.otf
  (tables/device_latency) [6]
-Underfull \hbox (badness 10000) in paragraph at lines 574--583
+Underfull \hbox (badness 10000) in paragraph at lines 573--582
 \TU/TeXGyreTermesX(0)/m/n/10 every table, figure and scalar from committed
  []
 
 
-Underfull \hbox (badness 5802) in paragraph at lines 574--583
+Underfull \hbox (badness 5802) in paragraph at lines 573--582
 \TU/TeXGyreTermesX(0)/m/n/10 measurement files [[]], [[]]: every device log wit
 h
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 574--583
+Underfull \hbox (badness 10000) in paragraph at lines 573--582
 \TU/TeXGyreTermesX(0)/m/n/10 regenerated from the flashed builds on 2026-10-21
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 574--583
+Underfull \hbox (badness 10000) in paragraph at lines 573--582
 \TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 results/notes/evidence_audit_2026
 -10-21.md
  []
 
 
-Underfull \hbox (badness 1910) in paragraph at lines 574--583
+Underfull \hbox (badness 1910) in paragraph at lines 573--582
 \TU/TeXGyreTermesX(0)/m/n/10 (\TU/lmtt/m/n/10 cifar_mobilenet\TU/TeXGyreTermesX
 (0)/m/n/10 ), and every training log records its
  []
@@ -1511,4 +1511,4 @@ LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 Package rerunfilecheck Info: File `main.out' has not changed.
 (rerunfilecheck)             Checksum: 0D8428D0128402A3766FB15C3BF08B7D;2337.
  )
-Output written on main.xdv (9 pages, 663224 bytes).
+Output written on main.xdv (9 pages, 663284 bytes).

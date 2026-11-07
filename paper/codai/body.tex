@@ -1,0 +1,92 @@
+% Shared body: included by main.tex (named) and main_anon.tex (anonymised).
+\begin{abstract}
+\Sys{} trains an int8 CNN, quantizes it and emits one freestanding C99 file from one Python
+codebase whose core uses only the standard library, with a differential check between adjacent
+stages. On an RP2040 (Cortex-M0+, no SIMD) the emitted C is bit-identical to TensorFlow Lite
+Micro (TFLM) on every embedded test image and runs \DevLatRatioRpTflmMnistCnn$\times$ (MNIST) and
+\DevLatRatioRpTflmCifarMobilenet$\times$ (CIFAR-10) faster on one core than TFLM with CMSIS-NN
+kernels, in less
+flash and RAM; on an ESP32-S3, TFLM's SIMD kernels stay faster.
+Bit-identity required deriving requantization multipliers from float32, not float64, scales; we
+measure how far the two choices diverge.
+\end{abstract}
+
+\maketitle
+
+\section{Motivation}
+Code generators such as TinyEngine~\cite{lin2020mcunet}, microTVM AOT~\cite{liu2022microtvmaot}
+and tflmc~\cite{tflmc,vankempen2023mlonmcu} remove the overhead of interpreters such as
+TFLM~\cite{david2021tflm}, but they start from a model trained and converted elsewhere, so the converter sits
+outside any differential test. \Sys{} owns the chain from gradient to C. None of its components is
+new; one codebase buys a check between adjacent stages, and one of those checks produced the
+finding of Section~\ref{sec:scale}.
+
+\section{The pipeline}
+Every operator passes a float64 finite-difference test. Constant folding, BatchNorm
+folding, conv--bias--ReLU fusion, NHWC layout normalization and dead-code elimination are each
+re-run against eager fp32. Post-training quantization follows
+TFLite~\cite{tflitequantspec,jacob2018quantization}; each output channel is requantized by a Q31 multiplier and shift with gemmlowp's rounding doubling
+high multiply~\cite{gemmlowp}, and a bit-exact simulator implements that arithmetic. A liveness planner packs activations into one static arena at the peak-liveness
+bound. The emitter writes one freestanding C99 file: constant
+weights, one static arena, a straight-line \texttt{model\_run()}, no \texttt{malloc}, VLA or
+\texttt{libm}. On the host it agrees with the simulator on every one of \BitexactMnistCnnN\ MNIST and \BitexactCifarMobilenetN\
+CIFAR-10 images, and a Csmith-style fuzzer~\cite{yang2011csmith,liu2023nnsmith} over
+\FuzzModels\ random CNNs (\FuzzCompileOk\ compiled, \FuzzInputs\ inputs) found \FuzzBytesDiff\
+differing bytes in \FuzzBytes. Simulator and emitter share the quantizer, so TFLM below checks the
+integer program, not the quantizer.
+
+\section{The float32-scale contract}\label{sec:scale}
+Our first host test against TFLM agreed on every argmax but not every logit, and the cause was
+the multipliers: a \texttt{.tflite} file stores scales as float32 and TFLM derives
+$M_c = s_x s_{w,c}/s_y$ from them in double, whereas a Python quantizer holding float64 scales
+builds a different integer program. A CMSIS-NN test generator recently traced LSB errors to the
+precision of the same derivation~\cite{heliacoretester215}; we measure it. Quantizing \ScaleRndTrainedModels\ trained
+graphs (incl.\ ResNet-8; fused and unfused,
+several seeds) both ways from
+the same calibration ranges changes \ScaleRndTrainedMultsDiffPct\% of the multipliers, each by at
+most \ScaleRndTrainedMaxRelMult\ relative, yet \ScaleRndTrainedGraphsWithDiff\ graphs produce a
+differing int8 logit. On the deployed MobileNet,
+\ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\ of \ScaleRndCifarOneZeroSgdSZeroNImages\ images
+differ and \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips\ change class at unchanged accuracy: small, but
+invisible to argmax-based acceptance tests. The rule changes no kernel: round
+every scale to float32, then derive the multiplier in double, as TFLM does.
+
+\section{On-device results and limits}
+\begin{table}[t]
+\caption{RP2040 at \DevRpMcugradMnistCnnClockMhz\,MHz, \texttt{-O3}; median over five passes on
+\DevRpMcugradMnistCnnN\ MNIST (M) and \DevRpMcugradCifarMobilenetN\ CIFAR-10 (C) embedded test
+images, where every runtime scores \DevRpMcugradMnistCnnAcc\% and
+\DevRpMcugradCifarMobilenetAcc\%. Flash: model plus runtime by linker map. RAM: peak, static plus
+stack; TFLM with its shipped arena and, in parentheses, with the arena tightened to its reported
+use (arithmetic on the logs).}
+\label{tab:rp}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Latency (ms)} & \multicolumn{2}{c}{Flash (KB)} & \multicolumn{2}{c}{Peak RAM (KB)} \\
+Runtime & M & C & M & C & M & C \\
+\midrule
+\sys{} (this work) & \DevRpMcugradMnistCnnMsMedian & \DevRpMcugradCifarMobilenetMsMedian & \LinkmapRpMcugradMnistCnnModelRuntimeKb & \LinkmapRpMcugradCifarMobilenetModelRuntimeKb & \DevPeakRamRpMcugradMnistCnn & \DevPeakRamRpMcugradCifarMobilenet \\
+TFLM, CMSIS-NN & \DevRpTflmMnistCnnMsMedian & \DevRpTflmCifarMobilenetMsMedian & \LinkmapRpTflmMnistCnnModelRuntimeKb & \LinkmapRpTflmCifarMobilenetModelRuntimeKb & \DevPeakRamRpTflmMnistCnn\ (\DevPeakRamTightRpTflmMnistCnn) & \DevPeakRamRpTflmCifarMobilenet\ (\DevPeakRamTightRpTflmCifarMobilenet) \\
+TFLM, reference & \DevRpTflmRefMnistCnnMsMedian & \DevRpTflmRefCifarMobilenetMsMedian & \LinkmapRpTflmRefMnistCnnModelRuntimeKb & \LinkmapRpTflmRefCifarMobilenetModelRuntimeKb & \DevPeakRamRpTflmRefMnistCnn\ (\DevPeakRamTightRpTflmRefMnistCnn) & \DevPeakRamRpTflmRefCifarMobilenet\ (\DevPeakRamTightRpTflmRefCifarMobilenet) \\
+onnx2c (float32) & \DevRpOnnxTwocMnistCnnMsMedian & \DevRpOnnxTwocCifarMobilenetMsMedian & \LinkmapRpOnnxTwocMnistCnnModelRuntimeKb & \LinkmapRpOnnxTwocCifarMobilenetModelRuntimeKb & \DevPeakRamRpOnnxTwocMnistCnn & \DevPeakRamRpOnnxTwocCifarMobilenet \\
+\bottomrule
+\end{tabular}
+\end{table}
+TFLM runs the same int8 graph, exported to \texttt{.tflite} by our own flatbuffer writer (the
+TFLite converter is not in the loop), on the same images and harness; its CMSIS-NN
+build has no SIMD path on the M0+ and runs part of the work on the second core. A four-leg claim
+(lower latency than TFLM's reference kernels, lower peak RAM and flash than TFLM with either
+kernel set, identical output), committed three days before the first board capture, holds in all
+\DevClaimLegsHolds\ leg verdicts on the RP2040 and the ESP32-S3, the RAM leg also with the
+tightened arena. All fused captures of a model, by
+\sys{} and by TFLM, report the same FNV-1a hash over every output byte on every board. Beating the CMSIS-NN build (Table~\ref{tab:rp}) is
+reported, not registered; onnx2c~\cite{kraiskil_onnx2c}, a float32 reference point in soft float,
+takes \DevLatRatioRpOnnxTwocMnistCnn$\times$ and \DevLatRatioRpOnnxTwocCifarMobilenet$\times$
+\sys{}'s latency. On the ESP32-S3 vendor SIMD wins: TFLM with ESP-NN takes
+\DevLatRatioEspTflmMnistCnn$\times$ and \DevLatRatioEspTflmCifarMobilenet$\times$ \sys{}'s
+latency, and onnx2c's float32 build is faster on CIFAR-10 (\DevLatRatioEspOnnxTwocCifarMobilenet$\times$). Limits: residual addition and ResNet-8 have no
+TFLM comparison yet; two models, two boards. Every number of ours is
+regenerated from committed measurements; Claude (Anthropic) assisted
+with code and drafting.
+

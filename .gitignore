@@ -20,3 +20,9 @@ firmware/onnx2c/rp2040/build*/
 firmware/onnx2c/esp32s3/build*/
 .claude/worktrees/
 .deps/
+
+# OS / personal / temp
+.DS_Store
+brag-output*/
+rebuild-logs-tmp/
+paper/lbr/main.pdf

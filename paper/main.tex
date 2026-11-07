@@ -327,7 +327,7 @@ images differ, by up to \ScaleRndCifarOneZeroSgdSZeroNofuseMaxAbsLogitDiff\ LSB.
 \texttt{mnist\_cnn} all \ScaleRndMnistSgdSZeroNMults\ multipliers differ, yet no logit of the
 \ScaleRndMnistSgdSZeroNImages\ images does, while seeds~1 and~2 of the same recipe differ on
 \ScaleRndMnistSgdSOneImagesLogitDiff\ and \ScaleRndMnistSgdSTwoImagesLogitDiff\ images: the
-deployed model's earlier agreement with TFLM was luck, not construction. In total,
+deployed model's earlier agreement with TFLM was luck, since nothing in the construction guaranteed it. In total,
 \ScaleRndTrainedGraphsWithDiff\ of the \ScaleRndTrainedModels\ trained graphs and
 \ScaleRndRandinitGraphsWithDiff\ of the \ScaleRndRandinitModels\ controls produce a differing
 logit, and \ScaleRndAllArgmaxFlips\ images change class. The trained \texttt{resnet8}, the only trained graph with a residual \texttt{add}, differs on \ScaleRndCifarOneZeroResnetSgdSZeroImagesLogitDiff\ of \ScaleRndCifarOneZeroResnetSgdSZeroNImages\ images and changes the predicted class of \ScaleRndCifarOneZeroResnetSgdSZeroArgmaxFlips\ of them, so the hazard reaches the \texttt{add} requantization path as well.
@@ -437,8 +437,7 @@ runtime would execute them: in the emitted images the arena of \texttt{mnist\_cn
 \CodegenCifarMobilenetNofuseArenaPct\%, RP2040 static RAM by exactly that delta, flash as in the
 \texttt{\_nofuse} rows of Table~\ref{tab:linkmap}, and RP2040 latency from
 \DevRpMcugradMnistCnnMsMedian\ to \DevRpMcugradMnistCnnNofuseMsMedian\,ms and from
-\DevRpMcugradCifarMobilenetMsMedian\ to \DevRpMcugradCifarMobilenetNofuseMsMedian\,ms. That latency
-is the reason to fuse; accuracy is not. Paired over the embedded test sets, fusion changes
+\DevRpMcugradCifarMobilenetMsMedian\ to \DevRpMcugradCifarMobilenetNofuseMsMedian\,ms. Fusion is justified by latency, not accuracy. Paired over the embedded test sets, fusion changes
 \PairedCifarMobilenetFusedNofuseChanged\ of \PairedCifarMobilenetFusedNofuseN\ CIFAR-10
 predictions (\PairedCifarMobilenetFusedNofuseAOnlyCorrect\ correct only fused,
 \PairedCifarMobilenetFusedNofuseBOnlyCorrect\ only unfused; exact McNemar
@@ -479,7 +478,7 @@ measured, CMSIS-NN's included, and loses only to ESP-NN's SIMD. onnx2c's float32
 \DevLatRatioEspOnnxTwocMnistCnn$\times$ and \DevLatRatioEspOnnxTwocCifarMobilenet$\times$ on the
 ESP32-S3. The LX7 has a single-precision FPU, and mcugrad's 64-bit requantization product compiles
 to two inline multiplies there, so the gap lies in the multiply-accumulate loop: onnx2c's uses
-fused multiply-add, while mcugrad's must sign-extend every loaded byte. onnx2c pays with
+fused multiply-add, while mcugrad's must sign-extend every loaded byte. onnx2c needs
 \DevPeakRamEspOnnxTwocCifarMobilenet\ against \DevPeakRamEspMcugradCifarMobilenet\,KB of peak
 RAM.
 
@@ -543,7 +542,7 @@ SIMD kernels is faster, and so is onnx2c's float32 build on \texttt{cifar\_mobil
 with CMSIS-NN uses both RP2040 cores for part of its work, so its ratios understate mcugrad's
 single-core advantage; the only published TFLM figure we found for the RP2040, a vendor number
 for another model on the same dual-core pico-tflmicro build~\cite{rpi2024tflm}, is not compared.
-Energy is not measured; no energy claim is made.
+Energy is not measured.
 
 \textbf{Variance.} Each board type was measured on one unit. On these in-order cores at a fixed
 clock execution is nearly cycle-deterministic: the spread of the five run-medians rounds to
@@ -583,7 +582,7 @@ from working trees with unrecorded changes, and the RP2040 logs carry no commit.
 
 \section{Conclusion}
 A train-to-C99 pipeline with a differential check at every stage fits in one small codebase, and
-the checks exposed a portability requirement:
+the checks exposed a portability requirement, that
 multipliers must be derived as TFLM derives them, from the float32 scales a \texttt{.tflite} file
 stores, or a runtime silently disagrees with TFLM on a measurable fraction of images, sometimes in
 the predicted class, at equal accuracy. With it met, the generated C is bit-identical to TFLM on

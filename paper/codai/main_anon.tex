@@ -1,0 +1,29 @@
+% CODAI 2027 extended abstract: 1 page excluding references (CFP: "Submissions are limited
+% to 1 page (extended abstract format), excluding references."). ACM proceedings template.
+% Every number is a macro from ../tables/numbers.tex (bench/make_tables.py); none is typed here.
+% Anonymised wrapper: same body.tex as main.tex.
+\documentclass[sigconf,nonacm,anonymous]{acmart}
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\acmConference[CODAI '27]{Workshop on Compilers, Deployment, and Tooling for AI}{January 18, 2027}{Glasgow, UK}
+\usepackage{booktabs}
+\input{../tables/numbers.tex}
+% Anonymised: system name withheld, authors withheld by the acmart "anonymous" option, no PDF author.
+\newcommand{\sys}{our compiler}
+\newcommand{\Sys}{Our compiler}
+\hypersetup{pdfauthor={}}
+
+\begin{document}
+
+\title{Train-to-C99 Int8 Inference Bit-Identical to TFLM, and the Float32 Scales It Depends On}
+% Both authors share one affiliation block (acmart sample-sigconf style); fill in the placeholder.
+\author{Anirudh Sahu}
+\email{renudilip19@gmail.com}
+\author{[FACULTY CO-AUTHOR NAME]}
+\affiliation{\institution{Dept. of Electronics and Communication Engineering, Maulana Azad National Institute of Technology}\city{Bhopal}\country{India}}
+
+\input{body}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{../refs}
+\end{document}

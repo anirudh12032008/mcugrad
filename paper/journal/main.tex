@@ -677,7 +677,7 @@ where \texttt{bias\_add} supplies $b_c = \mathrm{round}(b_c^{\mathrm{real}} / s_
 \texttt{relu} supplies zero bias and $a_{\min} = z_y$. Each unfused node takes its output
 scale from the calibration range of its own output, so an unfused
 conv--bias--ReLU chain pays three requantizations and three roundings to int8 where the fused
-node pays one. This is the arithmetic cost of not fusing.
+node pays one.
 
 \emph{The simulator} (\texttt{sim.run\_int8}) executes an int8 graph with integer-only
 kernels in \texttt{int8ops.py}, which mirrors the C kernel file \texttt{mg\_int8.c} line for
@@ -736,8 +736,7 @@ the integer division \texttt{\_\_aeabi\_idiv}, which \texttt{cifar\_mobilenet}'s
 convolution calls on entry to compute its output shape; \texttt{mnist\_cnn}, which has no
 depthwise layer, references none, and on the RP2040 pico-sdk routes the division to the chip's
 hardware divider. The Xtensa objects reference no helper, under the ESP-IDF-pinned GCC~14.2 and
-a bare GCC~16.1. In sum: no libc or libm symbol, and at most one libgcc integer helper, whose
-caller is outside every inner loop.
+a bare GCC~16.1.
 
 \emph{Verification oracle.} \texttt{bench/bench\_codegen.py} emits each model, compiles
 \texttt{model.c} into a shared library on the host, drives it through \texttt{ctypes} over
@@ -833,7 +832,7 @@ everywhere. Only the Q31 multipliers differed: on that channel mcugrad had baked
 $1.282 \times 10^{-8}$ relative.\src{results/notes/tflm\_mismatch.md} The product
 $\mathrm{acc} \cdot m / 2^{31}$ was 6463.499949 on one side and 6463.500032 on the other, so
 SRDHM rounded to 6463 and 6464 respectively; RDBPOT then landed on 50 and 51, and after the
-zero point on $-78$ and $-77$. That is the whole bug: a value that straddles a rounding
+zero point on $-78$ and $-77$. The bug is a value that straddles a rounding
 boundary twice.
 
 The reason the multipliers differ is the precision of their inputs
@@ -861,8 +860,7 @@ fraction of a percent of images. The decisive experiment rewrote only the multip
 generated \texttt{model.c} with the values TFLM re-derives, changing nothing else, and produced
 1,000 of 1,000 identical images, 0 of 10,000 differing elements, and bit-identical intermediates
 at every one of the fifteen tensors on every previously divergent
-image.\src{results/notes/tflm\_mismatch.md} The multiplier accounted for the entire
-discrepancy.
+image.\src{results/notes/tflm\_mismatch.md}
 
 This is a bug on the producer's side, not a specification difference and not a rounding-mode
 difference: both sides use the identical double-rounding path. The \texttt{.tflite} format
@@ -1386,8 +1384,7 @@ the fully-connected head at \QuantLayerPerChannelBiasaddDrop\,pp per-channel. On
 \texttt{cifar\_mobilenet} the largest magnitude in either scheme is
 \QuantCifarMobilenetLayerPerChannelReluOneZeroDrop\,pp (the fifth pointwise convolution,
 per-channel), signs are mixed, and no depthwise layer stands out. Nothing in the figure is
-distinguishable from noise, and it is shown so that a reader can see that rather than take it
-on assertion.
+distinguishable from noise; it is shown so that a reader can check that.
 
 The scale-precision fix (Section~\ref{sec:scale}) was applied while these numbers were being
 measured. Re-running the quantization bench afterwards reproduced \texttt{results/quant.csv}
@@ -1518,7 +1515,7 @@ onnx2c's float build takes \DevLatRatioEspOnnxTwocMnistCnn$\times$ and
 on Xtensa mcugrad's 64-bit product compiles to inline multiplies and calls no library helper
 (Section~\ref{sec:emit}), and every runtime's latency on this board scales with the CPU clock
 across captures at 80, 160 and 240\,MHz (\texttt{results/logs/device/}), so neither is
-memory-bound. The inner loop is: the LX7 has a single-precision FPU with a fused multiply-add,
+memory-bound. The cause is the inner loop: the LX7 has a single-precision FPU with a fused multiply-add,
 and its ISA has no sign-extending byte load, so onnx2c's float32 loop needs fewer instructions
 per multiply-accumulate than mcugrad's int8 loop. onnx2c pays with
 \DevPeakRamEspOnnxTwocCifarMobilenet\ against \DevPeakRamEspMcugradCifarMobilenet\,KB of peak RAM
@@ -1873,7 +1870,6 @@ wider, as a higher cycles-per-instruction factor on TFLM's load- and branch-heav
 kernels would make it. On Xtensa the emulated ratio is within \EmuDevRatioMaxAbsDiffPctXt\% of
 the ESP32-S3 latency ratio, but both sides are confounded by assertions (the emulated builds as
 above, the board images as in Section~\ref{sec:protocol}), so this agreement validates nothing.
-Neither comparison turns counts into latency.
 
 \section{Discussion}\label{sec:discussion}
 
@@ -1884,7 +1880,7 @@ against TFLM per logit rather than per accuracy, and could be localized because 
 intermediates could be dumped from the same test set and the same weights. The two exporter
 bugs were found because the exported file was run by TFLM against C from the same quantized
 IR; a shape- and dtype-valid flatbuffer that predicts one class for every image is not caught
-by structural validation. Neither finding required a new technique. They required owning the
+by structural validation. Neither finding needed a new technique, only ownership of the
 model on both sides of the comparison.
 
 \emph{Interpreter versus code generation.} The flash tables confirm, on a core without a
