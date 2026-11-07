@@ -20,8 +20,7 @@ Remaining planned days: 1.4 | ETA at this speed: 2.0 days -> 2026-11-09
 On track for the deadline: YES (only author actions remain; organiser reply needed by 2026-11-13)
 
 ## Done recently (max 5 bullets, newest first)
-- 2026-11-06 ACM template and acmart v1.83 baseline recorded in SUBMISSION_CHECKLIST (uncommitted)
-- 2026-11-05 CODAI abstract: named + anonymised PDFs, 3 simulated PC rounds, CLAIMS_LEDGER (paper/codai/, uncommitted)
+- 2026-11-06 CODAI abstract: named + anon PDFs, 3 simulated PC rounds, CLAIMS_LEDGER, acmart check (paper/codai/, uncommitted)
 - 2026-11-03 Humanizer pass over conference, journal, LBR and poster papers (uncommitted)
 - 2026-10-25 Round-3 revision against measured device data; evidence audit (3907b28)
 - 2026-10-14 RP2040 + ESP32 device runs; 16/16 claim legs hold (d0e5d2d)
@@ -32,9 +31,7 @@ On track for the deadline: YES (only author actions remain; organiser reply need
 - Refresh stale PLAN.md / HARDWARE_TODO.md "nothing run on hardware" status to match device.csv
 
 ## Blocked on me (things only I can do: hardware runs, sending emails, filling in names, approvals)
-- Send EMAIL_TO_ORGANISERS.md (anonymity/archival); pick named vs anon PDF (G1)
-- Replace [FACULTY CO-AUTHOR NAME] in paper/codai/main.tex (G2); re-read live call page on submit day (G3)
-- Submission form upload; decide on adding a repository URL to the named version
+- CODAI: send EMAIL_TO_ORGANISERS.md, pick named/anon PDF (G1); fill [FACULTY CO-AUTHOR NAME] (G2); re-read call (G3); upload
 - Full paper: ESP32-S3 recapture with IDF assertions off (G5); ResNet-8 TFLM runs on both boards (G4)
 
 ## Needs higher effort or Fable (which step, one line)
