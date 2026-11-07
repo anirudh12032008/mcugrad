@@ -23,7 +23,6 @@ On track for the deadline: YES (only author actions remain; organiser reply need
 - 2026-11-07 know/ docs: 1_PITCH, 2_LEARN, 3_DOSSIER (715 macro-checked numbers, 60 Q&A); old EXPLAINER/QA/DEFENSE_BRIEF/REVIEW_LOG now pointers
 - 2026-11-07 Round-4 fresh review: accept, no reject-level issues; M2-M5 fixed; compliance sweep PASS; SUBMIT_NOW.md
 - 2026-11-07 Full-paper scripts bench/fullpaper_{esp32s3_recapture,resnet8_tflm}.sh (not run); G7 half closed
-- 2026-11-07 Committed paper/codai/ + humanizer edits (4a5d5d4)
 - 2026-10-14 RP2040 + ESP32 device runs; 16/16 claim legs hold (d0e5d2d)
 
 ## Next 3 actions
@@ -34,9 +33,8 @@ On track for the deadline: YES (only author actions remain; organiser reply need
 ## Blocked on me (things only I can do: hardware runs, sending emails, filling in names, approvals)
 - CODAI: send EMAIL_TO_ORGANISERS.md, pick named/anon PDF (G1); fill [FACULTY CO-AUTHOR NAME] (G2); re-read call (G3); upload
 - Full paper: run bench/fullpaper_esp32s3_recapture.sh (G5) and bench/fullpaper_resnet8_tflm.sh (G4) with boards attached
-- Disk: decide on .claude/worktrees (2.3G; several hold uncommitted/unmerged agent work, so not auto-deleted)
 
 ## Needs higher effort or Fable (which step, one line)
 - G6a int8 code-generator control (tflmc / microTVM AOT) experiment design for the full paper: Fable
 
-## Disk: 2.6G | Folders over 1 GB: .claude/worktrees (2.3G, stale agent worktrees)
+## Disk: 2.6G | .claude/worktrees 2.3G: several hold uncommitted/unmerged agent work, so not auto-deleted; your call
