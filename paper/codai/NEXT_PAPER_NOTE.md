@@ -32,7 +32,7 @@ reviews (`REVIEW_LOG.md`), the gaps a full paper is expected to close:
 ## Reuse
 - `body.tex` reuses the conference paper's macros, so the full paper and the abstract stay in
   sync through `make -C paper tables`.
-- `CLAIMS_LEDGER.md`, `RELATED_WORK_MAP.md` and `DEFENSE_BRIEF.md` carry over directly; extend
+- `CLAIMS_LEDGER.md`, `RELATED_WORK_MAP.md` and `know/3_DOSSIER.md` carry over directly; extend
   them rather than restarting.
 - Venue facts for LCTES 2027 and ESWEEK 2027 (CASES, CODES+ISSS, EMSOFT) are NOT collected yet;
   their deadlines are typically March and early April. Collect them in January, after the CODAI

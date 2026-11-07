@@ -15,9 +15,9 @@ measured RP2040 comparison against TFLM and onnx2c (one table).
 | `SUBMISSION_CHECKLIST.md` | Every venue rule ticked, open decisions, the submission steps and the deadline with timezone. |
 | `CLAIMS_LEDGER.md` | Every number and claim -> script, results file, commit. |
 | `RELATED_WORK_MAP.md` | The 14 closest works, the gap, the one-sentence delta, and recent overlap found. |
-| `REVIEW_LOG.md`, `reviews/` | Three simulated PC rounds (fable + 2 opus each), verbatim reviews, and what changed. |
+| `reviews/` | Four simulated PC rounds (fable + 2 opus each), verbatim reviews, and what changed. |
 | `GATE_STATUS.md` | What is still open, with the command or action that closes each item. |
-| `DEFENSE_BRIEF.md` | Plain-language explanation, design choices and alternatives, background sources, 30 hard questions with answers, weaknesses. |
+| `DEFENSE_BRIEF.md`, `REVIEW_LOG.md` | Pointers: merged into `../../know/3_DOSSIER.md` on 2026-11-07. |
 | `EMAIL_TO_ORGANISERS.md` | Draft asking about anonymity and archival status. Not sent. |
 | `NEXT_PAPER_NOTE.md` | How this abstract feeds the spring 2027 full paper. |
 | `_citation_check.md`, `_consistency_check.md`, `_compliance_check.md`, `_ledger_draft.md` | Subagent working reports kept for audit. |
