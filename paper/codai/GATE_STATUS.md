@@ -16,8 +16,8 @@ the submission process still needs. Each has the command or action that closes i
 
 | # | Gap | Closes with |
 |---|-----|-------------|
-| G4 | Residual add and ResNet-8 have no TFLM comparison | Export `cifar_resnet_tiny` to `.tflite` (`bench/export_tflite.py`, add residual `add`), run `bench/bench_tflm_host.py --model cifar_resnet_tiny`, then on a board: `make measure BOARD=rp2040 RUNTIME=tflm MODEL=cifar_resnet_tiny` and `RUNTIME=tflm_ref`, and the same with `BOARD=esp32s3`. Then `make -C paper tables`. |
-| G5 | ESP32-S3 TFLM reference-kernel latency captured with IDF assertions on (ratios inflated; the abstract therefore quotes no ESP32-S3 reference-kernel ratio) | Delete `firmware/{esp32s3,tflm/esp32s3,onnx2c/esp32s3}/build-*`, set `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y` in each sdkconfig, rebuild, then `make measure-all BOARD=esp32s3`, passing `--tight-arena` for TFLM so leg R is measured rather than derived. Keep the 2026-10-13 logs; add dated rows to the ledger. |
+| G4 | Residual add and ResNet-8 have no TFLM comparison | **Script ready (2026-11-07): `bash bench/fullpaper_resnet8_tflm.sh host`, then `... device` per board.** Equivalent manual steps: Export `cifar_resnet_tiny` to `.tflite` (`bench/export_tflite.py`, add residual `add`), run `bench/bench_tflm_host.py --model cifar_resnet_tiny`, then on a board: `make measure BOARD=rp2040 RUNTIME=tflm MODEL=cifar_resnet_tiny` and `RUNTIME=tflm_ref`, and the same with `BOARD=esp32s3`. Then `make -C paper tables`. |
+| G5 | ESP32-S3 TFLM reference-kernel latency captured with IDF assertions on (ratios inflated; the abstract therefore quotes no ESP32-S3 reference-kernel ratio) | **Script ready (2026-11-07): `PORT=/dev/cu.<port> bash bench/fullpaper_esp32s3_recapture.sh`.** Equivalent manual steps: Delete `firmware/{esp32s3,tflm/esp32s3,onnx2c/esp32s3}/build-*`, set `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y` in each sdkconfig, rebuild, then `make measure-all BOARD=esp32s3`, passing `--tight-arena` for TFLM so leg R is measured rather than derived. Keep the 2026-10-13 logs; add dated rows to the ledger. |
 | G6a | No int8 code-generator control: three reviewer rounds asked whether the M0+ win is interpreter overhead or compiler quality | Build tflmc (`firmware/tflm` sources minus the interpreter; repository `cpetig/tflite_micro_compiler`) and, if feasible, microTVM AOT, on our own `.tflite`; `make measure BOARD=rp2040 RUNTIME=<new> MODEL=mnist_cnn` and `cifar_mobilenet`; add a runtime row to `results/device.csv` via `bench/collect_static.py`. |
 | G6 | Two models, two boards | A third model family (ResNet-8 is emitted and runs; it needs G4) and a third board or RISC-V target. No command yet; design decision for the full paper. |
 
@@ -26,7 +26,7 @@ the submission process still needs. Each has the command or action that closes i
 | # | Gap | Closes with |
 |---|-----|-------------|
 | G7 | TinyGen (CC 2026) and Liu et al. (arXiv 2610.36907) not read in full | A sonnet pass on both PDFs before the full paper; add to `../refs.bib` and `RELATED_WORK_MAP.md`. |
-| G8 | nanoglia claims bit-exactness with TFLite | Never write "first bit-exact"; cite and distinguish (interpreter, no scale-precision study) in the full paper. |
+| G8 | nanoglia claims bit-exactness with TFLite | CLOSED for the abstract (2026-11-07: body.tex makes no "first" claim). Full paper: Never write "first bit-exact"; cite and distinguish (interpreter, no scale-precision study) in the full paper. |
 
 ## Cosmetic
 | # | Gap | Closes with |

@@ -53,6 +53,7 @@ CODEGEN_CSV = os.path.join(ROOT, "results", "codegen.csv")
 CODEGEN_COLS = ["model", "fusion", "n", "testset_n", "mismatches", "int8_acc", "arena",
                 "lower_bound", "model_c_bytes", "weight_bytes", "n_ops"]
 NORM = {"mnist": (0.1307, 0.3081), "cifar10": (0.4734, 0.2516)}  # same as bench/train.py
+NORM["cifar10_resnet"] = NORM["cifar10"]  # ResNet-8 trains on CIFAR-10 with the same norm
 
 
 NO_FUSE = [p for p in PIPELINE if p is not fuse.run]
@@ -144,13 +145,21 @@ def main() -> int:
     ap.add_argument("--fusion", choices=("on", "off", "both"), default="both",
                     help="which pipeline to emit (default: %(default)s). `off` removes "
                          "ir.passes.fuse and writes firmware/generated/<model>_nofuse/.")
+    ap.add_argument("--resnet", action="store_true",
+                    help="emit only cifar_resnet_tiny (ResNet-8, results/weights/"
+                         "cifar10_resnet-sgd-s0.mcg) into firmware/generated/cifar_resnet_tiny/; "
+                         "other codegen.csv rows are kept. Full-paper gap G4.")
     a = ap.parse_args()
     mcugrad.seed(0)
     random.seed(0)
     mnist_w = os.path.join(ROOT, "results", "weights", "mnist-sgd-s0.mcg")
     cifar_w = os.path.join(ROOT, "results", "weights", "cifar10-sgd-s0.mcg")
     specs = []
-    if a.fusion in ("on", "both"):
+    if a.resnet:
+        specs = [dict(name="cifar_resnet_tiny", dataset="cifar10_resnet", layout="NHWC",
+                      weights=os.path.join(ROOT, "results", "weights", "cifar10_resnet-sgd-s0.mcg"),
+                      n=a.n, calib=a.calib, emit_n=a.emit_n)]
+    elif a.fusion in ("on", "both"):
         specs += [
             dict(name="mnist_cnn", dataset="mnist", layout="NCHW", weights=mnist_w,
                  n=a.n, calib=a.calib),
@@ -162,7 +171,7 @@ def main() -> int:
             dict(name="cifar_mobilenet", dataset="cifar10", layout="NHWC", weights=cifar_w,
                  n=a.n, calib=a.calib, emit_n=a.emit_n),
         ]
-    if a.fusion in ("off", "both"):
+    if not a.resnet and a.fusion in ("off", "both"):
         # Same weights, same calibration images, same test images as the fused pair above, so
         # the int8_acc delta is the fusion knob alone (results/ABLATIONS.md).
         specs += [

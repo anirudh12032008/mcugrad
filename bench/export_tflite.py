@@ -192,9 +192,17 @@ def main() -> int:
                     help="calibration images for collect_ranges; must match the value "
                          "bench/bench_codegen.py used or the two runtimes get different "
                          "quant params (default: %(default)s)")
+    ap.add_argument("--resnet", action="store_true",
+                    help="export only cifar_resnet_tiny (ResNet-8; run bench/bench_codegen.py "
+                         "--resnet first, it owns the test set). Full-paper gap G4.")
     a = ap.parse_args()
     mcugrad.seed(0)
     random.seed(0)
+    if a.resnet:
+        r = build("cifar_resnet_tiny", "cifar10_resnet", "NHWC",
+                  os.path.join(ROOT, "results", "weights", "cifar10_resnet-sgd-s0.mcg"), a.calib)
+        print(" ".join(f"{k}={v}" for k, v in r.items()))
+        return 0
 
     rows = [
         build(

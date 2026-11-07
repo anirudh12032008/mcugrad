@@ -103,3 +103,9 @@ Seventeen findings; the dispositions:
     RAM next to the linker-map platform group, not as a bare ratio.
 17. Environment: USB CDC + UART stdio both on, FreeRTOS tick on; recorded in meta, listed as a
     threat to validity, fixed topology in `HARDWARE_TODO.md`.
+
+## 2026-11-07 (CODAI finish session)
+- .DS_Store, brag-output*/, rebuild-logs-tmp/ (regenerable idf.py build logs), paper/lbr/main.pdf (stray build copy) gitignored, not committed: OS noise, personal media, or regenerable.
+- G4/G5 prepared as scripts only (user's instruction): bench/fullpaper_resnet8_tflm.sh and bench/fullpaper_esp32s3_recapture.sh; `--resnet` added to bench_codegen.py and export_tflite.py (opt-in, existing rows untouched). Not run.
+- G8 closed for the abstract: body.tex never says "first bit-exact"; nanoglia distinction deferred to the full paper.
+
