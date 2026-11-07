@@ -2,7 +2,7 @@
 """Fail if a documented number drifted from paper/tables/numbers.tex.
 
 A doc annotates a volatile number as `<!-- macro:NAME -->VALUE` (VALUE = the number immediately
-after the comment, commas allowed, e.g. `1,302` or `3.05`). Scans docs/*.md and README.md.
+after the comment, commas allowed, e.g. `1,302` or `3.05`). Scans docs/*.md, know/*.md and README.md.
 
     python3 bench/check_doc_numbers.py
 """
@@ -19,7 +19,7 @@ ANNOT = re.compile(r"<!--\s*macro:(\w+)\s*-->\s*([-+]?\d+(?:,\d{3})*(?:\.\d+)?)"
 
 def main() -> int:
     bad, n = [], 0
-    for f in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
+    for f in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "know").glob("*.md"))]:
         for i, line in enumerate(f.read_text().splitlines(), 1):
             for name, val in ANNOT.findall(line):
                 n += 1

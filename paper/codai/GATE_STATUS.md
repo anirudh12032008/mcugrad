@@ -25,7 +25,7 @@ the submission process still needs. Each has the command or action that closes i
 
 | # | Gap | Closes with |
 |---|-----|-------------|
-| G7 | TinyGen (CC 2026) and Liu et al. (arXiv 2610.36907) not read in full | A sonnet pass on both PDFs before the full paper; add to `../refs.bib` and `RELATED_WORK_MAP.md`. |
+| G7 | TinyGen (CC 2026) and Liu et al. (arXiv 2610.36907) not read in full | HALF CLOSED 2026-11-07 (`_g7_reading.md`): Liu et al. read in full, no change to the abstract; TinyGen paywalled (ACM 403), author to read via university proxy before the full paper. Originally: A sonnet pass on both PDFs before the full paper; add to `../refs.bib` and `RELATED_WORK_MAP.md`. |
 | G8 | nanoglia claims bit-exactness with TFLite | CLOSED for the abstract (2026-11-07: body.tex makes no "first" claim). Full paper: Never write "first bit-exact"; cite and distinguish (interpreter, no scale-precision study) in the full paper. |
 
 ## Cosmetic

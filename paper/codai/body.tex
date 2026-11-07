@@ -4,8 +4,7 @@
 codebase whose core uses only the standard library, with a differential check between adjacent
 stages. On an RP2040 (Cortex-M0+, no SIMD) the emitted C is bit-identical to TensorFlow Lite
 Micro (TFLM) on every embedded test image and runs \DevLatRatioRpTflmMnistCnn$\times$ (MNIST) and
-\DevLatRatioRpTflmCifarMobilenet$\times$ (CIFAR-10) faster on one core than TFLM with CMSIS-NN
-kernels, in less
+\DevLatRatioRpTflmCifarMobilenet$\times$ (CIFAR-10) faster on one core than TFLM with CMSIS-NN kernels on two, in less
 flash and RAM; on an ESP32-S3, TFLM's SIMD kernels stay faster.
 Bit-identity required deriving requantization multipliers from float32, not float64, scales; we
 measure how far the two choices diverge.
@@ -32,8 +31,7 @@ weights, one static arena, a straight-line \texttt{model\_run()}, no \texttt{mal
 \texttt{libm}. On the host it agrees with the simulator on every one of \BitexactMnistCnnN\ MNIST and \BitexactCifarMobilenetN\
 CIFAR-10 images, and a Csmith-style fuzzer~\cite{yang2011csmith,liu2023nnsmith} over
 \FuzzModels\ random CNNs (\FuzzCompileOk\ compiled, \FuzzInputs\ inputs) found \FuzzBytesDiff\
-differing bytes in \FuzzBytes. Simulator and emitter share the quantizer, so TFLM below checks the
-integer program, not the quantizer.
+differing output bytes in \FuzzBytes. Simulator and emitter share the quantizer; TFLM, which re-derives every multiplier from the stored scales, is the independent check.
 
 \section{The float32-scale contract}\label{sec:scale}
 Our first host test against TFLM agreed on every argmax but not every logit, and the cause was
@@ -45,7 +43,7 @@ graphs (incl.\ ResNet-8; fused and unfused,
 several seeds) both ways from
 the same calibration ranges changes \ScaleRndTrainedMultsDiffPct\% of the multipliers, each by at
 most \ScaleRndTrainedMaxRelMult\ relative, yet \ScaleRndTrainedGraphsWithDiff\ graphs produce a
-differing int8 logit. On the deployed MobileNet,
+differing int8 logit. On the CIFAR-10 MobileNet of Table~\ref{tab:rp}, over its full test set,
 \ScaleRndCifarOneZeroSgdSZeroImagesLogitDiff\ of \ScaleRndCifarOneZeroSgdSZeroNImages\ images
 differ and \ScaleRndCifarOneZeroSgdSZeroArgmaxFlips\ change class at unchanged accuracy: small, but
 invisible to argmax-based acceptance tests. The rule changes no kernel: round
@@ -80,8 +78,7 @@ build has no SIMD path on the M0+ and runs part of the work on the second core. 
 kernel set, identical output), committed three days before the first board capture, holds in all
 \DevClaimLegsHolds\ leg verdicts on the RP2040 and the ESP32-S3, the RAM leg also with the
 tightened arena. All fused captures of a model, by
-\sys{} and by TFLM, report the same FNV-1a hash over every output byte on every board. Beating the CMSIS-NN build (Table~\ref{tab:rp}) is
-reported, not registered; onnx2c~\cite{kraiskil_onnx2c}, a float32 reference point in soft float,
+\sys{} and by TFLM, report the same FNV-1a hash over every output byte on every board. Beating the CMSIS-NN build (Table~\ref{tab:rp}) was not among the pre-committed legs; onnx2c~\cite{kraiskil_onnx2c}, a float32 reference point in soft float,
 takes \DevLatRatioRpOnnxTwocMnistCnn$\times$ and \DevLatRatioRpOnnxTwocCifarMobilenet$\times$
 \sys{}'s latency. On the ESP32-S3 vendor SIMD wins: TFLM with ESP-NN takes
 \DevLatRatioEspTflmMnistCnn$\times$ and \DevLatRatioEspTflmCifarMobilenet$\times$ \sys{}'s

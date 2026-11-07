@@ -39,6 +39,8 @@ not the mechanism).
 | 12 | NNSmith, Liu et al., ASPLOS 2023; Csmith, Yang et al., PLDI 2011 [cited] | Differential fuzzing of DL compilers and of C compilers. | Method precedent for our 1,000-model fuzz of the emitter against the simulator. |
 | 13 | DORY (Burrello et al., IEEE TC 2021), Deeploy (Scherer et al., TCAD 2024) | Generators for PULP/RISC-V multi-core clusters with explicit memory tiling. | Different target class (multi-core with DMA); not run here. Cited in the full paper only. |
 | 14 | MicroFlow, Carnelos et al., Internet of Things 2025 | Rust inference engine for MCUs. | Interpreter in another language; no bit-exactness claim found. Full paper only. |
+| 15 | Liu, Vogginger, Mayr, arXiv 2610.36907 (CODAI 2025), read in full 2026-11-07 | TFLite-to-C generator with template backends; compile-time weight tuning and bias fusion fold rescaling into weights (truncating, not bit-exact); one RISC-V radar DSP; microTVM and microTVM+UMA baselines only. | Takes a TFLite model, no TFLM/CMSIS-NN/onnx2c comparison, no bit-exactness, no scale-precision discussion. Changes nothing in the abstract; cite in the full paper. |
+| 16 | TinyGen, Ko and Heo, CC 2026, pp. 131-142, DOI 10.1145/3771775.3786278; ABSTRACT ONLY (ACM full text 403, no preprint) | Runtime-free portable code generation from a model via static tensor/operator analysis; 38.4% smaller binary than an unnamed TinyML framework. | Hardware, baselines, bit-exactness and scale handling unknown until the full text is read; nothing in the abstract pre-empts our claims. |
 
 ## Found in the last-18-months search (not yet cited; decide before the full paper)
 

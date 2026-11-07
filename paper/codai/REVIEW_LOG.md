@@ -93,3 +93,6 @@ strongest point "not reject-level"). Scores moved from 3/3/3 (round 1) to 3/3/4 
 full paper must: an int8 code-generator control (tflmc), model descriptions with MACs, an ESP32-S3
 table. The title was changed after round 3, on the author's decision, to lead with bit-identity
 and the float32-scale finding; the retitled PDFs were not re-reviewed (the body is unchanged).
+
+## Round 4 (2026-11-07): one fresh opus reviewer, PDF + call only (`reviews/r4_J.md`)
+Score: accept (confidence 4/5). Reject-level issues: none, so no second round. Fixed in body.tex: M2 (named the MobileNet and its full test set), M3 (TFLM re-derives multipliers, so it is the independent check, not 'only the integer program'), M4 ('reported, not registered' -> 'not among the pre-committed legs'), M5 (CMSIS-NN build runs on two cores). M1 (co-author placeholder) is the author's. Minor items left as is: ratios come from unrounded medians; ESP32-S3 numbers stay in prose for space.
