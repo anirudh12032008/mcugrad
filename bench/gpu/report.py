@@ -133,7 +133,8 @@ def m5():
            "GPU windows timed with events and synchronised before reading (docs/gpu-backend.md §6). "
            "`device` = input already on the GPU; `e2e` = with host<->device copies; `cpu` = the int8 C backend. "
            "fp32 GPU rows vs the int8 CPU rows are **cross-precision** (decision D7). "
-           "`correct` = the output check passed before timing.\n"]
+           "`correct` = the output check passed before timing. `spread` = noisy when p75 > 2 x p25: "
+           "the machine was not quiet, so treat that median as indicative only.\n"]
     if not any(r["impl"] == "mcugrad_cuda" for r in rows):
         out.append("mcugrad CUDA rows: " + PENDING + "\n")
     if not any(r["impl"].startswith("torch") for r in rows):
@@ -149,10 +150,11 @@ def m5():
                 ref = te.get((name, r["batch"], r["mode"]))
                 t.append([n, r["impl"], r["precision"], r["mode"],
                           f"{float(r['median_ms']):.4f} [{float(r['p25_ms']):.4f}-{float(r['p75_ms']):.4f}]",
-                          r["throughput_per_s"], f"{float(r['median_ms']) / ref:.2f}" if ref else "", r["correct"]])
+                          r["throughput_per_s"], f"{float(r['median_ms']) / ref:.2f}" if ref else "", r["correct"],
+                          "noisy" if float(r["p75_ms"]) > 2 * float(r["p25_ms"]) else ""])
         if t:
             out.append(f"## {name}\n\n" + table(["batch", "impl", "precision", "mode", "median ms [p25-p75]",
-                                                 "inferences/s", "time / torch_eager (same mode)", "correct"], t) + "\n")
+                                                 "inferences/s", "time / torch_eager (same mode)", "correct", "spread"], t) + "\n")
     return "\n".join(out)
 
 
