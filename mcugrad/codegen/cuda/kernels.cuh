@@ -539,7 +539,8 @@ MG_G void k_softmax_s8(const int8_t *x, const int32_t *lut, int8_t *y, long rows
  * Device memory, copies and timing. Under the host shim the "device" is ordinary memory. */
 #ifdef __CUDACC__
 static cudaStream_t mg_stream;
-#define MG_TRY(call) do { cudaError_t e_ = (call); if (e_ != cudaSuccess) return (int)e_; } while (0)
+/* (int) so the same macro wraps CUDA calls (cudaError_t) and our own int-returning helpers */
+#define MG_TRY(call) do { const int e_ = (int)(call); if (e_) return e_; } while (0)
 static int mg_dev_alloc(void **p, size_t n) { MG_TRY(cudaMalloc(p, n ? n : 1)); return 0; }
 static void mg_dev_free(void *p) { if (p) cudaFree(p); }
 static int mg_h2d(void *d, const void *h, size_t n) { MG_TRY(cudaMemcpyAsync(d, h, n, cudaMemcpyHostToDevice, mg_stream)); return 0; }

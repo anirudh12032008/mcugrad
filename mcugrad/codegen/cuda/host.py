@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import ctypes
+import functools
 import os
 import shutil
 import subprocess
@@ -19,11 +20,16 @@ HOST_FLAGS = ["-O2", "-std=c++14", "-x", "c++", "-Wall", "-Wextra", "-Werror", "
               "-fPIC", "-shared"]
 
 
-def gpu_arch() -> str:
-    """sm_XY of GPU 0 from nvidia-smi (compute_cap '7.5' -> 'sm_75')."""
-    out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
-                         capture_output=True, text=True, check=True).stdout.split()[0]
-    return "sm_" + out.replace(".", "")
+@functools.cache
+def gpu_arch() -> list[str]:
+    """["-arch=sm_XY"] for GPU 0 from nvidia-smi (compute_cap '7.5' -> sm_75); [] if the query
+    fails, which leaves nvcc on its default target (sm_75 per the nvcc docs)."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
+                             capture_output=True, text=True, check=True).stdout.split()[0]
+        return [f"-arch=sm_{out.replace('.', '')}"]
+    except (OSError, subprocess.CalledProcessError, IndexError):
+        return []
 
 
 def resolve_target(target: str = "auto") -> str:
@@ -37,7 +43,7 @@ def compile_cmd(target: str, src: str, out: str, profile: bool = False, extra=()
     if target == "cuda":
         # decision D3 requires `-Werror all-warnings` to pass; tests/test_cuda_fp32.py checks that on
         # the shipped models, while benchmark builds do not let a warning abort a whole GPU session
-        return ["nvcc", "-O3", f"-arch={gpu_arch()}", *(["-Werror", "all-warnings"] if werror else []), "-shared",
+        return ["nvcc", "-O3", *gpu_arch(), *(["-Werror", "all-warnings"] if werror else []), "-shared",
                 "-Xcompiler", "-fPIC", *defs, *extra, src, "-o", out]
     cxx = os.environ.get("CXX", "c++")
     return [cxx, *HOST_FLAGS, *defs, *extra, src, "-o", out]
