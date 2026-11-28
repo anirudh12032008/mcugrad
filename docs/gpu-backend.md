@@ -1,4 +1,4 @@
-# GPU backend: design (milestone G1, awaiting approval)
+# GPU backend: design (gpu-m1, approved 2026-11-28 with the recommended option for D1-D7)
 
 Goal: compile the same mcugrad graph IR to CUDA, run it on an NVIDIA GPU, and measure it against
 the existing C backend on CPU and against PyTorch on the same GPU. No cuDNN, cuBLAS, TensorRT,
@@ -9,10 +9,24 @@ pages did not confirm is marked **unverified** and is checked at runtime instead
 
 ---
 
-## 0. Decisions I need from you before G2
+## Changes since approval (found while building; also in docs/DECISIONS.md)
 
-Each has options and a recommendation. Nothing past this document gets written until these are
-answered.
+- `-Werror all-warnings` (D3) is enforced by a test, `tests/test_cuda_fp32.py::test_warning_free`,
+  not by every benchmark build. Nothing could be compiled with nvcc on the development machine, so
+  a single warning must not abort a whole Colab session. A warning shows up as a failing test.
+- The fp32 channel-blocked conv is **within tolerance, not bit-identical**, to the baseline. It
+  was measured at about 1e-6 on mnist_cnn on the host, because FMA contraction can differ. The int8
+  variants are byte-identical.
+- The CUDA backend accepts a constant first operand on elementwise ops: without `fold_const`, a
+  const-only `add` runs as a kernel. Conv and fc weights must still be constants, as in the C
+  backend.
+- G6 options are switches of `emit_cuda(opts=...)`: `graph`, `cblock` and `dp4a`. They were chosen
+  before any GPU profile existed, because no GPU was available. `results/GPU_MILESTONE_6.md` shows
+  whether the profile supports them.
+- Fuzz with `graph` runs with one job. A global-mode stream capture must not overlap another
+  thread's `cudaMalloc`.
+
+## 0. Decisions D1-D7 (answered: the recommended option of each)
 
 **D1. Where verification happens.** This machine has no NVIDIA GPU (Apple M5, no `nvcc`). So every
 GPU number comes from a Colab or Kaggle run you start, and its CSVs come back into `results/`.

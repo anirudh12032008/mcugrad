@@ -124,3 +124,38 @@ Measured on the host shim: the channel-blocked fp32 conv (`cblock`) differs from
 ~1e-6 on mnist_cnn, because the compiler may contract a different set of multiply-adds into FMA in
 the 4-accumulator loop. The claim was corrected to "within the fixed fp32 bound"; int8 variants
 (cblock, dp4a) are exact integer arithmetic and are byte-identical (tests/test_cuda_opts.py).
+
+## GPU backend kernels (plain words; source: mcugrad/codegen/cuda/kernels.cuh)
+
+Shared ideas first, because every kernel uses them.
+
+- **One thread, one output.** A kernel is launched with one thread per output element (256 threads per block, as many blocks as needed). Thread `i` turns its number back into coordinates (`n, y, x, channel`) and computes that one value from the inputs. No thread waits for or talks to another, which is why the same body also runs as a plain `for` loop on a CPU (the host shim) and gives the same answer.
+- **Channel fastest.** Activations are NHWC, so neighbouring threads (consecutive `i`) get consecutive channels of the same pixel. In a 32-thread warp they read the same input pixel (one broadcast load) and neighbouring weights or outputs (contiguous, so the hardware merges the accesses: "coalesced").
+- **Bounds instead of padding.** Zero padding is never materialised: a tap whose input row or column falls outside the image is skipped. In fp32 that is adding zero; in int8 it is the reference's rule that a padded tap reads the zero point and contributes `(zp - zp) * w = 0`.
+- **One arena, fixed offsets.** Every intermediate activation lives at a compile-time offset in one device buffer that `model_init` allocates once; buffers that are never alive together share bytes (the existing planner). Weights and per-layer constants sit in a second buffer uploaded once. Nothing is allocated while the model runs.
+- **int8 requant.** After an int32 sum, `mg_requant` scales it to the output grid exactly as `codegen/kernels/mg_int8.h` does: multiply by a 31-bit fixed-point multiplier with rounding (SRDHM, via a 64-bit product), shift right with round-half-away-from-zero (RDBPOT), add the output zero point, clamp. Integer maths has no rounding choices, so the GPU result is the simulator's result byte for byte.
+
+fp32 kernels:
+
+- **`k_conv_f32`** (regular and grouped convolution). Thread = one output value `(n, oy, ox, o)`. It starts from the bias (or 0), walks the kernel window row by row (`ky`), column by column (`kx`), skips taps outside the image, and adds `x * w` over the input channels of its group. Optional ReLU at the end. The order of additions is the reference interpreter's order; the GPU may still round differently because it fuses multiply-add (one rounding instead of two), hence the tolerance.
+- **`k_dwconv_f32`** (depthwise). Same as above, but each output channel reads exactly one input channel (`o / multiplier`), so there is no inner channel loop: a 3x3 depthwise output is 9 multiply-adds.
+- **`k_fc_f32`** (fully connected / matmul). Thread = `(n, m)`: dot product of input row `n` with weight column `m` (weights kept `[K, M]`, so a warp reads 32 consecutive `m` in one go), then bias, then optional ReLU.
+- **`k_pool_f32`** (max / average pool). Thread = one output: max over the in-bounds window (starting at minus infinity), or sum divided by the full window size (padded taps count as zeros, as in the reference).
+- **`k_bias_add_f32`, `k_batchnorm_f32`, `k_relu_f32`** (elementwise). Thread = one element. The channel of element `i` is `(i / inner) % C`; batchnorm's `gamma / sqrt(var + eps)` is computed once at compile time.
+- **`k_binary_f32`** (add / mul, numpy broadcasting). Thread = one output element. Each input has its own strides, with stride 0 on a dimension it is broadcast along, so a `[C]` bias and a full tensor use the same code. Residual `add` + ReLU is one launch.
+- **`k_pad`, `k_transpose`** (data movement, any element size). Thread = one output element: compute the input coordinate (subtract the pad offset, or permute the coordinates), copy the bytes, or write the pad value if outside.
+- **`k_softmax_f32`**. Thread = one row along the softmax axis (rows here are at most a few dozen long): find the max, sum `exp(x - max)`, divide.
+
+int8 kernels (same mappings, integer arithmetic):
+
+- **`k_conv_s8`, `k_dwconv_s8`, `k_fc_s8`**. As the fp32 versions, but the sum is `bias + Σ (x - x_zp) * w` in int32, then `mg_requant` with that output channel's multiplier and shift, then clamp (ReLU is the clamp's lower bound set to the output zero point).
+- **`k_affine_s8`** (unfused bias_add / relu in int8). Requant each element from the input grid to the output grid, add the quantized bias, clamp.
+- **`k_pool_s8`**. Max over in-bounds taps; average = sum divided by the number of in-bounds taps with round-half-away-from-zero (TFLite's rule, the simulator's rule).
+- **`k_add_s8`** (residual add). Both inputs are lifted to a common fine grid (`(x - zp) << 20`, then requant each), added, requantized to the output grid, clamped.
+- **`k_softmax_s8`**. Thread = one row: `d = max - x` indexes a 256-entry exp table built at compile time; the outputs are each entry over the row sum, in 1/256 steps.
+
+gpu-m6 optimised variants (switches of `emit_cuda(opts=...)`; "before" is the baseline above):
+
+- **`graph`** (CUDA Graph). The whole sequence of kernel launches is recorded once (`cudaStreamBeginCapture` ... `cudaStreamEndCapture`, `cudaGraphInstantiate`) and each inference replays it with one `cudaGraphLaunch`, so the CPU does one call instead of one per layer. Kernels and results are unchanged.
+- **`cblock`** (`k_conv_f32_c4`, `k_conv_s8_c4`). Each thread computes 4 neighbouring output channels of one pixel instead of 1. It loads each input value once and uses it 4 times, a quarter of the input loads, and keeps 4 running sums in registers. Used when the channels per group are a multiple of 4. int8 results are identical; fp32 results stay within tolerance (FMA contraction may differ).
+- **`dp4a`** (`k_conv_s8_v4`, and inside `k_conv_s8_c4`). The int8 inner loop takes 4 channels at a time as one 32-bit word and uses `__dp4a` (four int8 products summed in one instruction). The zero point is handled exactly: `Σ (x - zp) w = dp4a(x, w) - zp * dp4a(1111, w)`. Used when the channel counts are multiples of 4 (4-byte alignment); `__dp4a` is called only when compiling for compute capability >= 6.1, with a plain-C fallback otherwise.
