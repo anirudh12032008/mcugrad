@@ -5,7 +5,8 @@
 
 codegen.emit (the MCU backend, unchanged) re-emitted per batch via with_batch, built with the
 same flags as codegen/hosttest.py (cc -O2 -std=c99 ... -shared), single-threaded, called through
-ctypes. Each build is first checked byte-identical to quant.sim.run_int8 on real test images.
+ctypes. Each batch-1 build is checked byte-identical to quant.sim.run_int8 on real test images, and every
+sample of a batched build byte-identical to its batch-1 output.
 Timing: time.perf_counter_ns around windows of k calls (>= 2 ms), 20 warm-up calls discarded,
 30 windows, median per inference. The ctypes call overhead (~1 us) is included, which is the
 same host-to-model boundary the GPU numbers cross.
@@ -60,11 +61,17 @@ def main():
     for name in a.models.split(","):
         p = prepare(name)
         g1, xs = p["gq"], p["xq"]
+        lib1 = compile_and_load(emit(g1, model_name=name), tempfile.mkdtemp(prefix=f"mg_cpu_{name}_1_"))
+        ref1 = [run_c(lib1, x) for x in xs]
+        ok1 = all(r == run_int8(g1, {g1.inputs[0]: (x, p["shape"])})[g1.outputs[0]] for r, x in zip(ref1, xs))
         for n in BATCHES:
             g = with_batch(g1, n)
-            lib = compile_and_load(emit(g, model_name=name), tempfile.mkdtemp(prefix=f"mg_cpu_{name}_{n}_"))
+            lib = lib1 if n == 1 else compile_and_load(emit(g, model_name=name),
+                                                       tempfile.mkdtemp(prefix=f"mg_cpu_{name}_{n}_"))
             x = batch_input(xs, n)
-            ok = run_c(lib, x) == run_int8(g, {g.inputs[0]: (x, g.values[g.inputs[0]].shape)})[g.outputs[0]]
+            y = run_c(lib, x)
+            per = len(y) // n  # batch-1 outputs checked against the simulator; batched samples against them
+            ok = ok1 and all(y[i * per:(i + 1) * per] == ref1[i % len(xs)] for i in range(n))
             i8 = lib.model_run.argtypes[0]._type_
             xb, y = (i8 * len(x)).from_buffer(x), (i8 * lib.model_output_bytes)()
 
