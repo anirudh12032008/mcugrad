@@ -25,8 +25,19 @@ so the design checks it at runtime instead of relying on it.
   - The guide describes the stream-capture → instantiate → launch sequence. The setup happens in
     advance, which is why graphs reduce CPU launch cost.
   - Synchronous calls are not allowed during capture.
-  - **Unverified:** the guide's own examples disagree on the exact function arity. The Runtime
-    API Graph Management page settles it in G6.
+  - The guide's own examples disagree on arity; the Runtime API pages below settle it.
+- CUDA Runtime API, Graph Management:
+  https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__GRAPH.html
+  - `cudaGraphInstantiate(cudaGraphExec_t *pGraphExec, cudaGraph_t graph, unsigned long long flags=0)`,
+    `cudaGraphLaunch(cudaGraphExec_t, cudaStream_t)`, `cudaGraphExecDestroy(cudaGraphExec_t)`,
+    `cudaGraphDestroy(cudaGraph_t)`.
+- CUDA Runtime API, Stream Management:
+  https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__STREAM.html
+  - `cudaStreamBeginCapture(cudaStream_t, enum cudaStreamCaptureMode)` and
+    `cudaStreamEndCapture(cudaStream_t, cudaGraph_t *)`. Capture may not start on the legacy
+    stream; outside relaxed mode it must end on the same thread.
+  - `cudaStreamCaptureModeGlobal` is the mode the Programming Guide's capture example (§2.5.9.2)
+    uses. **Unverified:** the full enum, which lives on the Data Types page (not read).
 - CUDA Programming Guide, Compute Capabilities:
   https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html
   - Limits for compute capability 7.5: up to 1024 threads per block, 64 KB of shared memory per
@@ -62,6 +73,18 @@ so the design checks it at runtime instead of relying on it.
 - Nsight Systems User Guide: https://docs.nvidia.com/nsight-systems/UserGuide/index.html
   - Syntax: `nsys profile [options] app`.
 
+## Used but not confirmed from a page read for this work
+
+These come from memory. They are exercised by `bench/gpu/run_all.sh` under nvcc and are
+type-checked offline against `tests/cuda_stub/cuda_runtime.h`, which is itself written from these
+assumptions. They are not cited as documented:
+- `cudaMemcpyAsync` from pageable host memory, `cudaStreamCreate`/`cudaStreamDestroy`,
+  `cudaStreamSynchronize`, `cudaGetLastError` and `cudaEventCreate`/`cudaEventDestroy`
+  (signatures and semantics);
+- `__CUDA_ARCH__` as the device-pass macro;
+- nvcc's `-Werror all-warnings` spelling;
+- `torch.backends.cudnn.benchmark`.
+
 ## PyTorch (baseline only, `bench/gpu/`)
 
 - CUDA semantics (PyTorch 2.15): https://docs.pytorch.org/docs/2.15/notes/cuda.html
@@ -69,6 +92,11 @@ so the design checks it at runtime instead of relying on it.
   - Timing pattern: `torch.cuda.Event(enable_timing=True)` followed by
     `torch.cuda.synchronize()`.
   - TF32 for cuDNN convolutions defaults to on.
+  - New precision settings: `torch.backends.cuda.matmul.fp32_precision` and
+    `torch.backends.cudnn.conv.fp32_precision`, each `"ieee"` or `"tf32"`. They must not be mixed
+    with the old `allow_tf32` flags.
+  - CUDA Graphs: `torch.cuda.CUDAGraph`, `with torch.cuda.graph(g)`, a warm-up on a side stream
+    first, then `g.replay()`.
 - Quantization (PyTorch 2.15): https://docs.pytorch.org/docs/2.15/quantization.html
   - Quantization is moving to torchao.
   - The page does not document an int8 conv on CUDA, so no claim is made about one.
