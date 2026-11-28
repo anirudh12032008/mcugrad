@@ -27,11 +27,11 @@ import random
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from array import array
 from collections import Counter
-import threading
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

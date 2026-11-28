@@ -142,6 +142,17 @@ def test_with_batch_is_per_sample(tmp_path):
     assert list(y3) == [v for x in xs for v in run(lib1, x)]
 
 
+@pytest.mark.parametrize("make,shape,layout", MODELS, ids=["mnist", "mobilenet", "resnet"])
+def test_warning_free(tmp_path, make, shape, layout):
+    """Decision D3: model.cu builds with zero warnings -- nvcc -Werror all-warnings on a GPU host,
+    c++ -Wall -Wextra -Werror on the host shim -- for the fp32 build with every optimisation on."""
+    from mcugrad.codegen.cuda.emit import OPTS
+    m = make()
+    m.eval()
+    g = optimize(trace(m, Tensor(rnd(math.prod(shape)), shape, layout=layout)))
+    build(emit_cuda(g, opts=OPTS), str(tmp_path), werror=True).model_free()
+
+
 def test_no_allocation_in_inference_path():
     m = models.mnist_cnn()
     m.eval()
