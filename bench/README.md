@@ -17,6 +17,11 @@ Schemas for every CSV: `results/schema.md`. Never hand-edit outputs.
 | `bench_scale_rounding.py` | | `results/scale_rounding.csv` |
 | `check_doc_numbers.py` | `check-docs`, `lint` | fails if a `<!-- macro:NAME -->VALUE` annotation in `docs/*.md` or `README.md` differs from `paper/tables/numbers.tex` |
 | `fuzz_codegen.py` | `fuzz` | `results/fuzz_codegen.csv`, `results/notes/fuzz_codegen.md` |
+| `gpu/fuzz_cuda.py` | `gpu-fuzz` | `results/gpu_fuzz_<target>*.csv` (CUDA backend vs interp / int8 sim) |
+| `gpu/bench_gpu.py`, `gpu/torch_baseline.py`, `gpu/bench_cpu.py` | `gpu-colab`, `gpu-cpu` | `results/gpu_bench_*.csv` |
+| `gpu/profile_gpu.py` | `gpu-colab` | `results/gpu_profile.csv`, `results/gpu_opts.csv` |
+| `gpu/report.py` | `gpu-report` | `results/GPU_MILESTONE_{2..6}.md` |
+| `gpu/run_all.sh` | `gpu-colab` | all of the above on a CUDA GPU, zipped to `gpu_results.zip` |
 | `check_generated_c.sh` | | compile-only proof of every `firmware/generated/*/model.c` (host and ARM) |
 | `collect_static.py` | `m7-firmware`, `m8-tflm` | `results/device.csv`: static cells from `results/sizes/`, timing cells from captured logs in `results/logs/device/` |
 | `collect_linkmap.py` | | `results/sizes/linkmap.csv`, `results/sizes/LINKMAP.md` |

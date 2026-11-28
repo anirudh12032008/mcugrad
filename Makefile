@@ -1,5 +1,5 @@
 .PHONY: test kernels lint check-docs help m2-mnist m6-codegen m5-quant m5-quant-cifar ablations \
-        m7-firmware m8-tflm emu fuzz
+        m7-firmware m8-tflm emu fuzz gpu-fuzz gpu-cpu gpu-report gpu-colab
 
 help:
 	@echo "mcugrad targets: test kernels lint m2-mnist m5-quant m5-quant-cifar m6-codegen m7-firmware m8-tflm emu fuzz ablations"
@@ -46,6 +46,20 @@ m6-codegen:
 FUZZ_N ?= 1000
 fuzz:
 	python3 bench/fuzz_codegen.py --n $(FUZZ_N)
+
+# --- GPU backend (docs/gpu-backend.md) ----------------------------------------
+# gpu-fuzz: 1000 random models -> model.cu (host shim here, nvcc where it exists) vs the references.
+# gpu-cpu: the int8 C backend timed on this CPU at batch 1/32/256. gpu-report: regenerate
+# results/GPU_MILESTONE_{2..6}.md from results/gpu_*.csv. gpu-colab: everything, on a CUDA GPU.
+gpu-fuzz:
+	python3 bench/gpu/fuzz_cuda.py --n $(FUZZ_N)
+	python3 bench/gpu/fuzz_cuda.py --n $(FUZZ_N) --opts cblock,dp4a,graph
+gpu-cpu:
+	python3 bench/gpu/bench_cpu.py
+gpu-report:
+	python3 bench/gpu/report.py
+gpu-colab:
+	bash bench/gpu/run_all.sh
 
 # --- M7: on-device benchmark firmware ---------------------------------------
 # Override these if your toolchains live elsewhere (see results/MILESTONE_7.md).

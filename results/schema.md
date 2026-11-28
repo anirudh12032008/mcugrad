@@ -262,3 +262,27 @@ the generated C. Paired per-image statistics for a difference that two unpaired 
 | a_only_correct, b_only_correct | int | discordant pairs: correct under one build only |
 | both_correct, both_wrong | int | concordant pairs |
 | mcnemar_p | float | exact two-sided McNemar p-value on the discordant pairs |
+
+## gpu_fuzz_<target>[_nofmad][_opt-...].csv
+One row per seed of `bench/gpu/fuzz_cuda.py` (CUDA backend differential fuzz). `target` = `host`
+(model.cu compiled as host C++, decision D1b) or `cuda` (nvcc, real GPU); `device` names the GPU,
+driver and nvcc (or `host-shim`) plus any extra flags/opts.
+Columns: seed, target, device, fuse, per_channel, batch, input_shape, n_nodes, op_mix (fp32 IR op
+counts), fp32_stage (ok|mismatch|build|run|emit|generate = where it stopped), fp32_n_elems,
+fp32_n_bad (elements outside |y-r| <= 1e-4|r| + 1e-4 max|r|), fp32_worst_ratio (max err/bound),
+fp32_max_abs_err, int8_stage (ok|mismatch|rejected|...), int8_n_bytes, int8_n_mismatched, error, wall_s.
+`<name>_summary.txt` beside it records the git SHA the run used.
+
+## gpu_bench_cuda[...].csv, gpu_bench_torch.csv, gpu_bench_cpu_<platform>.csv, gpu_opts.csv
+One row per (impl, precision, model, batch, mode, opts). impl: mcugrad_cuda | torch_eager |
+torch_cudagraph | mcugrad_c_cpu. mode: device (input resident, kernels only) | e2e (with
+host<->device copies) | cpu. median_ms / p25_ms / p75_ms per inference over `repeats` windows of
+`iters` inferences after `warmup` discarded ones; throughput_per_s = batch / median.
+correct = 1 iff the output check before timing passed (fp32 §5 bound, int8 byte-identical, batched
+samples equal batch-1 runs). device = GPU | driver | nvcc (| torch, cuDNN, precision setting) or
+the CPU model; git = short SHA (+dirty if mcugrad/ or bench/gpu/ had uncommitted changes).
+
+## gpu_profile.csv
+Per-op profile of the slowest model (`bench/gpu/profile_gpu.py`): model, precision, batch, op_index,
+op (`<ir op>:<output value>`), median_ms (CUDA event before the launch to the next event, 30
+repeats), share_of_ops, sum_ops_ms, total_device_ms (same build without events), device, git.
