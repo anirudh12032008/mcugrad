@@ -6,9 +6,12 @@ trained int8 CNN on RP2040 / ESP32-S3. Research project: every number in results
 ## Hard rules
 - Core (`mcugrad/`) imports only the Python stdlib + our own `mcugrad._kernels` (C via ctypes).
   numpy is allowed ONLY under `tests/` (reference oracle) and `mcugrad/data/` (dataset loading).
-  No torch/tf/jax/tinygrad/onnx anywhere, including tests.
+  No torch/tf/jax/tinygrad/onnx anywhere, including tests. Sole exception: PyTorch as the
+  measured GPU baseline in `bench/gpu/torch_baseline.py` (docs/gpu-backend.md, D2).
 - Generated C: C99, `-Wall -Wextra -pedantic` clean, no malloc/free, no VLA, one static arena,
   int8 path never links libm. Must build with host gcc/clang, arm-none-eabi-gcc, xtensa-esp32s3-elf-gcc.
+  (MCU output only. The CUDA backend's model.cu is C++: `nvcc -Werror all-warnings` clean, no
+  allocation on the inference path, libraries beyond cudart forbidden: no cuDNN/cuBLAS/TensorRT.)
 - Never fabricate a measurement. If it can't run here, write the harness + exact on-device
   instructions in results/ and mark the cell "PENDING DEVICE".
 - Ask before major design decisions (IR, quantization, layout, file formats). 2-3 options + tradeoffs.

@@ -109,3 +109,18 @@ Seventeen findings; the dispositions:
 - G4/G5 prepared as scripts only (user's instruction): bench/fullpaper_resnet8_tflm.sh and bench/fullpaper_esp32s3_recapture.sh; `--resnet` added to bench_codegen.py and export_tflite.py (opt-in, existing rows untouched). Not run.
 - G8 closed for the abstract: body.tex never says "first bit-exact"; nanoglia distinction deferred to the full paper.
 
+
+## 2026-11-28 — GPU backend design (docs/gpu-backend.md, approved: "do everything yourself" = all recommended options)
+- D1 verification: one kernel source, two targets. `kernels.cuh` compiles with nvcc (GPU) and as host C++ through a loop shim, so the 1,000-model fuzz and int8 bit-exactness run without a GPU; Colab re-runs them on hardware. Rejected: GPU-only testing; emulating shared memory on the host.
+- D2 PyTorch: allowed only in `bench/gpu/torch_baseline.py`, never in `mcugrad/` or `tests/` (same isolation as TFLM in `firmware/tflm/`). CLAUDE.md updated.
+- D3 emitted CUDA is C++, so the C99 rule is scoped to the MCU output; the CUDA output must build with `nvcc -Werror all-warnings` and allocate nothing on the inference path. CLAUDE.md updated.
+- D4 reuse the existing `fuse`, `fold_const` and `planner/`; gpu-m4 adds the GPU-side fused epilogues, device arena planning and their tests (tests/test_cuda_{fusion,fold_const,planner}.py).
+- D5 names: tags `gpu-m1`..`gpu-m7`, reports `results/GPU_MILESTONE_N.md` (m1..m9 and MILESTONE_1..9 are taken).
+- D6 `docs/decisions.md` is this file on case-insensitive APFS; the per-kernel explanations are the section "GPU backend kernels" below.
+- D7 CPU baseline = the int8 C backend (`codegen.emit`, `cc -O2`, single thread), re-emitted per batch, run on the Colab host CPU (and on this Mac); fp32 GPU vs int8 CPU rows are labelled cross-precision.
+
+## 2026-11-28 — GPU backend: fp32 optimisations are not bit-identical
+Measured on the host shim: the channel-blocked fp32 conv (`cblock`) differs from the baseline by
+~1e-6 on mnist_cnn, because the compiler may contract a different set of multiply-adds into FMA in
+the 4-accumulator loop. The claim was corrected to "within the fixed fp32 bound"; int8 variants
+(cblock, dp4a) are exact integer arithmetic and are byte-identical (tests/test_cuda_opts.py).
