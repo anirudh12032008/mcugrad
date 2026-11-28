@@ -1,0 +1,10 @@
+impl,precision,model,batch,mode,opts,median_ms,p25_ms,p75_ms,throughput_per_s,iters,repeats,warmup,correct,device,git
+mcugrad_c_cpu,int8,mnist_cnn,1,cpu,cc -O2,0.35063,0.16572,0.68440,2852.0,18,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,mnist_cnn,32,cpu,cc -O2,10.63577,6.43595,30.82314,3008.7,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,mnist_cnn,256,cpu,cc -O2,152.77481,97.06080,235.47532,1675.7,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_mobilenet,1,cpu,cc -O2,0.89432,0.53364,1.73275,1118.2,6,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_mobilenet,32,cpu,cc -O2,63.09550,33.03885,110.41700,507.2,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_mobilenet,256,cpu,cc -O2,320.56981,283.91321,356.05802,798.6,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_resnet_tiny,1,cpu,cc -O2,4.90006,1.64729,9.65037,204.1,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_resnet_tiny,32,cpu,cc -O2,111.56694,104.75968,127.70842,286.8,1,30,20,1,arm64,44afe98+dirty
+mcugrad_c_cpu,int8,cifar_resnet_tiny,256,cpu,cc -O2,1066.22706,906.57530,1234.21169,240.1,1,30,20,1,arm64,44afe98+dirty

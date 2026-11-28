@@ -1,0 +1,5 @@
+code: ff17dc7
+seeds: 1000; device: host-shim [opts cblock,dp4a,graph]
+fp32: {'ok': 1000}; worst err/bound over all elements: 0.0261 (pass iff <= 1)
+int8: {'ok': 989, 'rejected': 11}; mismatched bytes: 0 of 180589
+models containing each fp32 IR op: add 364, avgpool2d 389, bias_add 266, conv2d 414, conv2d_fused 666, flatten 890, matmul 381, matmul_fused 552, maxpool2d 194, pad 215, relu 364, reshape 242, softmax 283, transpose 606
